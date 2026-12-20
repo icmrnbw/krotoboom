@@ -1,3 +1,4 @@
+using Krotoboom.Core;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,7 +12,14 @@ namespace Krotoboom.Game
         public Text Timer, TurnLabel, WindLabel, WeaponLabel, FuseLabel, CurtainTitle, CurtainHint, Center, Loading;
         public RectTransform WindArrow, WindBar;
         public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot;
-        public GameObject Curtain, FuseGo, RestartGo;
+        public GameObject Curtain, FuseGo, RestartGo, WeaponMenuGo;
+        public static readonly WeaponType[] MenuWeapons = { WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.MegaBomb };
+        public static string WeaponName(WeaponType w) => w switch
+        {
+            WeaponType.Grenade => "Граната", WeaponType.Dynamite => "Динамит", WeaponType.Airstrike => "Авиаудар",
+            WeaponType.MegaBomb => "Мегабомба", _ => "Ракетница",
+        };
+        public readonly RectTransform[] BtnWeapons = new RectTransform[MenuWeapons.Length];
         public Image[] TeamBars = new Image[2];
         public Text[] TeamBarLabels = new Text[2];
         readonly Font _font;
@@ -62,6 +70,18 @@ namespace Krotoboom.Game
             BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-425, 105), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 36, out WeaponLabel);
             BtnFuse = Button(Root, "Таймер 3 с", new Vector2(1, 0), new Vector2(-425, 245), new Vector2(300, 90), new Color(0.3f, 0.55f, 0.25f, 0.9f), 30, out FuseLabel);
             FuseGo = BtnFuse.gameObject;
+
+            // Weapon menu: a column above the weapon button.
+            var menu = new GameObject("WeaponMenu", typeof(RectTransform)).GetComponent<RectTransform>();
+            menu.SetParent(Root, false);
+            menu.anchorMin = menu.anchorMax = new Vector2(1, 0); menu.sizeDelta = Vector2.zero;
+            for (int i = 0; i < MenuWeapons.Length; i++)
+            {
+                var c = MenuWeapons[i] == WeaponType.MegaBomb ? new Color(0.75f, 0.2f, 0.25f, 0.95f) : new Color(0.2f, 0.2f, 0.27f, 0.92f);
+                BtnWeapons[i] = Button(menu, WeaponName(MenuWeapons[i]), Vector2.zero, new Vector2(-425, 250 + i * 105), new Vector2(300, 95), c, 32, out _);
+            }
+            WeaponMenuGo = menu.gameObject;
+            WeaponMenuGo.SetActive(false);
 
             Center = MakeText(Root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 200), new Vector2(1400, 80), Color.white);
 

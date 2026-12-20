@@ -81,6 +81,21 @@ namespace Krotoboom.Tests
             Assert.That(fired, "the bot took its shot");
             yield return Wait(3f);
             Shot(gm, "11_after_bot_shot");
+
+            // New weapons: megabomb on the enemy tower, then an airstrike.
+            gm.DebugNewMatch(vsBot: false);
+            yield return Wait(0.3f);
+            gm.DebugDismissCurtain();
+            yield return Wait(0.5f);
+            var a = gm.ActiveMole;
+            float fdir = a.Team == 0 ? 0f : Mathf.PI;
+            gm.DebugZoom(700, new Vector3(TwoTowersMap.Width / 2f, 1200, 0));
+            gm.DebugFollow();
+            gm.DebugFire(WeaponType.MegaBomb, fdir + (a.Team == 0 ? 0.7f : -0.7f), 1f);
+            yield return Wait(2.2f);
+            Shot(gm, "12_megabomb");
+            yield return Wait(2.5f);
+            Shot(gm, "13_megabomb_after");
         }
 
         static IEnumerator Wait(float s)

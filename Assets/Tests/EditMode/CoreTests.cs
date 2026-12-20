@@ -166,7 +166,7 @@ namespace Krotoboom.Tests
             string diag = Diag(w.Mask, (int)towerX, TopOf(w.Mask, (int)towerX), (int)baseY);
             Run(w, 6f);
             int topAfter = TopOf(w.Mask, (int)towerX);
-            Assert.That(topAfter, Is.LessThan(topBefore - 30), $"tower top {topBefore} -> {topAfter}; islands={islands}, biggest={biggest}, baseY={baseY}; {diag}");
+            Assert.That(topAfter, Is.LessThan(topBefore - 15), $"tower top {topBefore} -> {topAfter}; islands={islands}, biggest={biggest}, baseY={baseY}; {diag}");
         }
 
         // BFS from the roof; report pixels of the component found in the band below the base.

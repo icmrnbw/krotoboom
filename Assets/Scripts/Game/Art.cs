@@ -125,6 +125,24 @@ namespace Krotoboom.Game
             return Color.clear;
         }, 2f, new Vector2(0.5f, 0.5f));
 
+        public static Sprite Dynamite => _dynamite ??= MakeOutlined(14, 26, (x, y) =>
+        {
+            // red stick with a fuse
+            if (x >= 2 && x <= 11 && y >= 2 && y <= 19) return x < 5 ? new Color(0.65f, 0.12f, 0.1f) : new Color(0.88f, 0.2f, 0.16f);
+            if (y >= 2 && y <= 19 && (y == 6 || y == 15) && x >= 2 && x <= 11) return new Color(0.95f, 0.85f, 0.5f);
+            if (x >= 6 && x <= 7 && y > 19 && y <= 24) return new Color(0.3f, 0.25f, 0.2f);
+            return Color.clear;
+        }, 2f, new Vector2(0.5f, 0.15f));
+        static Sprite _dynamite;
+
+        public static Sprite MegaBomb => _megaBomb ??= MakeOutlined(28, 30, (x, y) =>
+        {
+            if (Ellipse(x, y, 14, 13, 12f, 12f)) return Ellipse(x, y, 10, 17, 3f, 3f) ? new Color(0.55f, 0.55f, 0.6f) : new Color(0.13f, 0.13f, 0.16f);
+            if (x >= 12 && x <= 16 && y >= 24 && y <= 27) return new Color(0.75f, 0.7f, 0.3f);
+            return Color.clear;
+        }, 1f, new Vector2(0.5f, 0.45f));
+        static Sprite _megaBomb;
+
         public static Sprite Grenade => _grenade ??= MakeOutlined(20, 24, (x, y) =>
         {
             // pine-cone grenade

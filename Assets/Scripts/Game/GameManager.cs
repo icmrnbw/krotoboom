@@ -81,6 +81,10 @@ namespace Krotoboom.Game
         int _walkDir;
         bool _jumpQueued, _flipQueued;
         float _lastJumpTap = -1;
+        Vector3 _lastBlast;
+        float _turnStartTime;
+        float _lastBlastTime = -100;
+        Vector2 _tapStart; float _tapStartTime; int _tapPointer = int.MinValue;
 
         void Awake()
         {
@@ -254,6 +258,7 @@ namespace Krotoboom.Game
             _active = PickMole(_team);
             if (_active == null) { GameOver(); return; }
             _world.Wind = _rng.Next(-10, 11);
+            _turnStartTime = Time.time;
             _timer = TurnTime;
             _shotFired = false;
             _followUser = false;
@@ -345,7 +350,8 @@ namespace Krotoboom.Game
                 _settleTime = _world.IsSettled() ? _settleTime + dt : 0;
                 _settleTotal += dt;
                 // Safety net: never let a turn hang, whatever the physics does.
-                if (_settleTime > 0.7f || _settleTotal > 12f) { _settleTotal = 0; EndTurn(); }
+                // Let the player take in the damage before the next turn.
+                if (_settleTime > 2.0f || _settleTotal > 14f) { _settleTotal = 0; EndTurn(); }
             }
 
             ConsumeEvents();
@@ -357,7 +363,8 @@ namespace Krotoboom.Game
         void Fire()
         {
             if (_shotFired || _active == null) return;
-            _world.Fire(_active, _weapon, _aimAngle, _aimPower, _fuse);
+            _world.Fire(_active, _weapon, _aimAngle, _aimPower, _weapon == WeaponType.Dynamite ? 4 : _fuse);
+            _hud.WeaponMenuGo.SetActive(false);
             _shotFired = true;
             _phase = Phase.Retreat;
             _timer = RetreatTime;
@@ -365,10 +372,22 @@ namespace Krotoboom.Game
             _vfx.Smoke(new Vector3(_active.X + Mathf.Cos(_aimAngle) * 16, _active.CenterY + Mathf.Sin(_aimAngle) * 16), 20);
         }
 
+        void CallAirstrike(float x)
+        {
+            if (_shotFired || _active == null) return;
+            _world.Airstrike(_active, x);
+            _shotFired = true;
+            _phase = Phase.Retreat;
+            _timer = RetreatTime;
+            _followUser = false;
+            _hud.WeaponMenuGo.SetActive(false);
+        }
+
         void ConsumeEvents()
         {
             foreach (var e in _world.Explosions)
             {
+                _lastBlast = new Vector3(e.X, e.Y, 0); _lastBlastTime = Time.time;
                 Color dirt = TerrainRenderer.ColorAt(_world.Mask, (int)e.X, (int)e.Y - (int)e.Radius - 6);
                 if (dirt.a == 0) dirt = new Color(0.55f, 0.38f, 0.22f);
                 _vfx.Explosion(new Vector2(e.X, e.Y), e.Radius, dirt);
@@ -475,11 +494,23 @@ namespace Krotoboom.Game
             {
                 if (!_projViews.TryGetValue(p, out var sr))
                 {
-                    sr = NewSprite("Projectile", p.Type == WeaponType.Rocket ? Art.Rocket : Art.Grenade, 22);
+                    var spr = p.Type switch
+                    {
+                        WeaponType.Rocket or WeaponType.AirMissile => Art.Rocket,
+                        WeaponType.Dynamite => Art.Dynamite,
+                        WeaponType.MegaBomb => Art.MegaBomb,
+                        _ => Art.Grenade,
+                    };
+                    sr = NewSprite("Projectile", spr, 22);
                     _projViews[p] = sr;
                 }
                 sr.transform.position = new Vector3(p.X, p.Y, 0);
-                if (p.Type == WeaponType.Rocket)
+                if (p.Type == WeaponType.Dynamite)
+                {
+                    sr.transform.rotation = Quaternion.identity;
+                    if (Time.frameCount % 3 == 0) _vfx.Smoke(new Vector2(p.X, p.Y + 22), 6); // burning fuse
+                }
+                else if (p.Type == WeaponType.Rocket || p.Type == WeaponType.AirMissile)
                 {
                     sr.transform.rotation = Quaternion.Euler(0, 0, p.Angle * Mathf.Rad2Deg);
                     if (Time.frameCount % 2 == 0) _vfx.Smoke(new Vector2(p.X, p.Y) - new Vector2(Mathf.Cos(p.Angle), Mathf.Sin(p.Angle)) * 12, 10);
@@ -541,15 +572,17 @@ namespace Krotoboom.Game
             if (!_followUser)
             {
                 Vector3 target = _cam.transform.position;
+                // What to watch, most exciting first: shots in the air, falling debris, moles
+                // sent flying, then the blast site until the turn is over, then the active mole.
+                FallingIsland biggest = null;
+                foreach (var f in _world.Islands) if (biggest == null || f.Island.Count > biggest.Island.Count) biggest = f;
+                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned);
+                bool afterShot = _shotFired || _phase == Phase.Settle;
                 if (_world.Projectiles.Count > 0) { var p = _world.Projectiles[0]; target = new Vector3(p.X, p.Y, 0); }
-                else if (_world.Islands.Count > 0) { var f = _world.Islands[0]; target = new Vector3(f.X, f.Y, 0); }
-                else if (_active != null && _phase != Phase.Settle) target = new Vector3(_active.X + (_aiming ? Mathf.Cos(_aimAngle) * 120 : 0), _active.Y + 60, 0);
-                else
-                {
-                    var flying = _world.Moles.Find(m => !m.Grounded && !m.Drowned);
-                    if (flying != null) target = new Vector3(flying.X, flying.Y, 0);
-                    else if (_active != null) target = new Vector3(_active.X, _active.Y + 60, 0);
-                }
+                else if (biggest != null) target = new Vector3(biggest.X, biggest.Y, 0);
+                else if (flying != null) target = new Vector3(flying.X, flying.Y, 0);
+                else if (afterShot && _lastBlastTime > _turnStartTime) target = _lastBlast + new Vector3(0, 40, 0);
+                else if (_active != null) target = new Vector3(_active.X + (_aiming ? Mathf.Cos(_aimAngle) * 120 : 0), _active.Y + 60, 0);
                 _camTarget = target;
                 var pos = Vector3.Lerp(_cam.transform.position, new Vector3(target.x, target.y, -10), 1f - Mathf.Exp(-dt * 4f));
                 _cam.transform.position = pos;
@@ -656,9 +689,15 @@ namespace Krotoboom.Game
                 if (p.Began)
                 {
                     if (IsOverUi(p.Pos)) { _uiPointers.Add(p.Id); OnUiTap(p.Pos); }
-                    else if (canAct && _phase == Phase.Play && !_shotFired && _aimPointer == int.MinValue && NearActive(p.Pos) && _weapon != WeaponType.Skip)
-                    { _aimPointer = p.Id; _aiming = true; _aimScreen = p.Pos; _aimPower = 0; }
-                    else if (free.Count < 2) { _panPointer = p.Id; _lastPan = p.Pos; }
+                    else if (canAct && _phase == Phase.Play && !_shotFired && _aimPointer == int.MinValue && NearActive(p.Pos) && _weapon == WeaponType.Dynamite)
+                        Fire(); // drop the dynamite at the mole's feet
+                    else if (canAct && _phase == Phase.Play && !_shotFired && _aimPointer == int.MinValue && NearActive(p.Pos) && Weapons.Aimed(_weapon))
+                    { _aimPointer = p.Id; _aiming = true; _aimScreen = p.Pos; _aimPower = 0; _hud.WeaponMenuGo.SetActive(false); }
+                    else if (free.Count < 2)
+                    {
+                        _panPointer = p.Id; _lastPan = p.Pos;
+                        _tapPointer = p.Id; _tapStart = p.Pos; _tapStartTime = Time.time;
+                    }
                 }
 
                 if (_uiPointers.Contains(p.Id))
@@ -687,6 +726,12 @@ namespace Krotoboom.Game
                     }
                 }
 
+                if (p.Ended && p.Id == _tapPointer)
+                {
+                    _tapPointer = int.MinValue;
+                    bool tap = Vector2.Distance(p.Pos, _tapStart) < Screen.height * 0.03f && Time.time - _tapStartTime < 0.5f;
+                    if (tap) OnMapTap(p.Pos, canAct);
+                }
                 if (p.Ended)
                 {
                     _uiPointers.Remove(p.Id);
@@ -705,9 +750,20 @@ namespace Krotoboom.Game
             }
         }
 
-        bool IsOverUi(Vector2 s) =>
-            _hud.Hit(_hud.BtnLeft, s) || _hud.Hit(_hud.BtnRight, s) || _hud.Hit(_hud.BtnJump, s) ||
-            _hud.Hit(_hud.BtnWeapon, s) || _hud.Hit(_hud.BtnFuse, s) || _hud.Hit(_hud.BtnSkip, s);
+        bool IsOverUi(Vector2 s)
+        {
+            foreach (var b in _hud.BtnWeapons) if (_hud.Hit(b, s)) return true;
+            return _hud.Hit(_hud.BtnLeft, s) || _hud.Hit(_hud.BtnRight, s) || _hud.Hit(_hud.BtnJump, s) ||
+                   _hud.Hit(_hud.BtnWeapon, s) || _hud.Hit(_hud.BtnFuse, s) || _hud.Hit(_hud.BtnSkip, s);
+        }
+
+        void OnMapTap(Vector2 screen, bool canAct)
+        {
+            if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
+            if (!canAct || _phase != Phase.Play || _shotFired || _weapon != WeaponType.Airstrike) return;
+            var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
+            CallAirstrike(w.x);
+        }
 
         void OnUiTap(Vector2 s)
         {
@@ -719,7 +775,10 @@ namespace Krotoboom.Game
                 _lastJumpTap = Time.time;
             }
             if (_hud.Hit(_hud.BtnWeapon, s) && _phase == Phase.Play && !_shotFired)
-                _weapon = _weapon == WeaponType.Rocket ? WeaponType.Grenade : WeaponType.Rocket;
+            { _hud.WeaponMenuGo.SetActive(!_hud.WeaponMenuGo.activeSelf); return; }
+            for (int i = 0; i < _hud.BtnWeapons.Length; i++)
+                if (_hud.Hit(_hud.BtnWeapons[i], s) && _phase == Phase.Play && !_shotFired)
+                { _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); return; }
             if (_hud.Hit(_hud.BtnFuse, s) && _phase == Phase.Play)
                 _fuse = _fuse % 5 + 1;
             if (_hud.Hit(_hud.BtnSkip, s) && _phase == Phase.Play)
@@ -841,12 +900,18 @@ namespace Krotoboom.Game
                 _hud.TeamBarLabels[t].text = $"{Art.TeamNames[t]}  {sum}";
             }
 
-            _hud.WeaponLabel.text = _weapon == WeaponType.Rocket ? "Ракетница" : "Граната";
-            _hud.FuseGo.SetActive(_weapon == WeaponType.Grenade);
+            _hud.WeaponLabel.text = Hud.WeaponName(_weapon);
+            _hud.FuseGo.SetActive(_weapon == WeaponType.Grenade && !_hud.WeaponMenuGo.activeSelf);
+            if (_phase != Phase.Play || _shotFired || BotTurn) _hud.WeaponMenuGo.SetActive(false);
             _hud.FuseLabel.text = $"Таймер {_fuse} с";
 
             string center = "";
-            if (_phase == Phase.Play && !_aiming && !_shotFired && _timer > TurnTime - 6f) center = "Тяните от крота назад, чтобы прицелиться";
+            if (_phase == Phase.Play && !_aiming && !_shotFired && !BotTurn)
+            {
+                if (_weapon == WeaponType.Dynamite) center = "Нажмите на крота, чтобы поставить динамит";
+                else if (_weapon == WeaponType.Airstrike) center = "Нажмите на карту, куда бить";
+                else if (_timer > TurnTime - 6f) center = "Тяните от крота назад, чтобы прицелиться";
+            }
             if (_aiming) center = $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (_phase == Phase.Retreat) center = "Отбегайте!";
             _hud.Center.text = center;

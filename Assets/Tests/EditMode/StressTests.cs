@@ -115,5 +115,57 @@ namespace Krotoboom.Tests
             UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns");
             Assert.That(turn, Is.LessThan(120), "bots finish a match");
         }
+    
+        static World Towers()
+        {
+            var spawns = new List<SpawnPoint>();
+            var w = new World(TwoTowersMap.Generate(12345, spawns, 3), TwoTowersMap.WaterLevel);
+            foreach (var s in spawns) w.AddMole(s.Team, "m", s.X, s.Y);
+            for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
+            return w;
+        }
+
+        [Test]
+        public void DynamiteSitsThenBlowsABigHole()
+        {
+            var w = Towers();
+            var me = w.Moles[0];
+            w.Fire(me, WeaponType.Dynamite, 0, 0, 4);
+            for (int i = 0; i < 60 * 3; i++) { w.Step(null, 0, false, false); Assert.That(w.Explosions.Count, Is.EqualTo(0), "not before the fuse"); }
+            for (int i = 0; i < 60 * 2 && w.Explosions.Count == 0; i++) w.Step(null, 0, false, false);
+            Assert.That(w.Explosions.Count, Is.EqualTo(1));
+            Assert.That(w.Explosions[0].Radius, Is.EqualTo(Weapons.Radius(WeaponType.Dynamite)));
+            Assert.That(System.Math.Abs(w.Explosions[0].X - me.X), Is.LessThan(40), "went off where it was dropped");
+        }
+
+        [Test]
+        public void AirstrikeDropsFiveMissilesOnTheTarget()
+        {
+            var w = Towers();
+            float target = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            w.Airstrike(w.Moles[0], target);
+            int booms = 0; float minX = float.MaxValue, maxX = float.MinValue;
+            for (int i = 0; i < 60 * 8; i++)
+            {
+                w.Step(null, 0, false, false);
+                foreach (var e in w.Explosions) { booms++; minX = System.Math.Min(minX, e.X); maxX = System.Math.Max(maxX, e.X); }
+                w.Explosions.Clear();
+            }
+            Assert.That(booms, Is.EqualTo(5));
+            Assert.That(minX, Is.GreaterThan(target - 200)); Assert.That(maxX, Is.LessThan(target + 200));
+        }
+
+        [Test]
+        public void MegaBombFloorsATowerInOneShot()
+        {
+            var w = Towers();
+            float tx = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            int top = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { top = y; break; }
+            w.Explode(tx, 900, Weapons.Radius(WeaponType.MegaBomb), Weapons.Damage(WeaponType.MegaBomb), Weapons.StoneFactor(WeaponType.MegaBomb));
+            Assert.That(w.Islands.Count, Is.GreaterThan(0), "the top comes loose");
+            for (int i = 0; i < 60 * 12 && w.Islands.Count > 0; i++) w.Step(null, 0, false, false);
+            int after = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { after = y; break; }
+            Assert.That(after, Is.LessThan(top - 200), $"tower top {top} -> {after}");
+        }
     }
 }

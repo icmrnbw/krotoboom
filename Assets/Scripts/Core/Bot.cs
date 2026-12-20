@@ -25,8 +25,8 @@ namespace Krotoboom.Core
             var best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Team == 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
             foreach (var weapon in new[] { WeaponType.Rocket, WeaponType.Grenade })
             {
-                int radius = weapon == WeaponType.Rocket ? World.RocketRadius : World.GrenadeRadius;
-                int damage = weapon == WeaponType.Rocket ? World.RocketDamage : World.GrenadeDamage;
+                int radius = Weapons.Radius(weapon);
+                int damage = Weapons.Damage(weapon);
                 for (int a = 0; a < 120; a++)
                 {
                     float angle = (float)(a * Math.PI * 2 / 120);

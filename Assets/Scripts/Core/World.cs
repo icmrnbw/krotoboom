@@ -3,7 +3,35 @@ using System.Collections.Generic;
 
 namespace Krotoboom.Core
 {
-    public enum WeaponType { Rocket = 0, Grenade = 1, Skip = 2 }
+    public enum WeaponType { Rocket = 0, Grenade = 1, Skip = 2, Dynamite = 3, Airstrike = 4, MegaBomb = 5, AirMissile = 6 }
+
+    /// <summary>Weapon tuning in one place.</summary>
+    public static class Weapons
+    {
+        public static int Radius(WeaponType t) => t switch
+        {
+            WeaponType.Grenade => 55, WeaponType.Dynamite => 95, WeaponType.MegaBomb => 300, WeaponType.AirMissile => 48, _ => 60,
+        };
+        public static int Damage(WeaponType t) => t switch
+        {
+            WeaponType.Grenade => 45, WeaponType.Dynamite => 75, WeaponType.MegaBomb => 70, WeaponType.AirMissile => 30, _ => 50,
+        };
+        /// <summary>Launch speed for a power 0..1.</summary>
+        public static float Speed(WeaponType t, float power) => t switch
+        {
+            WeaponType.Rocket or WeaponType.MegaBomb => 120f + power * 830f,
+            WeaponType.Dynamite => 0f,
+            _ => 100f + power * 620f,
+        };
+        /// <summary>How much of the radius also eats stone (pillars, foundations).</summary>
+        public static float StoneFactor(WeaponType t) => t switch
+        {
+            WeaponType.MegaBomb => 1f, WeaponType.Dynamite => 0.85f, _ => 0.6f,
+        };
+        public static bool Windy(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;
+        public static bool ExplodesOnImpact(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;
+        public static bool Aimed(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.Grenade || t == WeaponType.MegaBomb;
+    }
 
     public sealed class Mole
     {
@@ -32,6 +60,7 @@ namespace Krotoboom.Core
         public float Fuse;          // seconds, grenades
         public float Age;
         public int OwnerId;
+        public float Burrow = -1;   // mega bomb: seconds left drilling through terrain before it goes off
         public bool Dead;
         public float Angle;
     }
@@ -304,8 +333,10 @@ namespace Krotoboom.Core
         public static Projectile MakeProjectile(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
             // power 0..1
-            float speed = type == WeaponType.Rocket ? 120f + power * 830f : 100f + power * 620f;
+            float speed = Weapons.Speed(type, power);
             float cx = shooter.X, cy = shooter.CenterY + 2;
+            if (type == WeaponType.Dynamite)
+                return new Projectile { Type = type, X = cx + shooter.Facing * 8f, Y = shooter.Y + 6, Fuse = fuse, OwnerId = shooter.Id };
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             var p = new Projectile
             {
@@ -313,6 +344,20 @@ namespace Krotoboom.Core
                 Fuse = fuse, OwnerId = shooter.Id, Angle = angle
             };
             return p;
+        }
+
+        /// <summary>Five missiles dropped from the sky in a line across targetX (wind drifts them).</summary>
+        public void Airstrike(Mole caller, float targetX)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                float x = targetX + (i - 2) * 38f - Wind * 20f; // aimed upwind so they drift on target
+                Projectiles.Add(new Projectile
+                {
+                    Type = WeaponType.AirMissile, X = x, Y = Mask.Height + 40 + i * 30, VX = 0, VY = -380f,
+                    OwnerId = caller.Id, Angle = -(float)Math.PI / 2, Age = 1f,
+                });
+            }
         }
 
         /// <summary>
@@ -336,14 +381,14 @@ namespace Krotoboom.Core
         public void Predict(Mole shooter, WeaponType type, float angle, float power, float seconds, List<(float x, float y)> outPts)
         {
             outPts.Clear();
-            float speed = type == WeaponType.Rocket ? 120f + power * 830f : 100f + power * 620f;
+            float speed = Weapons.Speed(type, power);
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             float x = shooter.X + dx * 14f, y = shooter.CenterY + 2 + dy * 14f, vx = dx * speed, vy = dy * speed;
             int ticks = (int)(seconds / Dt);
             for (int t = 0; t < ticks; t++)
             {
                 vy -= Gravity * Dt;
-                if (type == WeaponType.Rocket) vx += Wind * WindAccel * Dt;
+                if (Weapons.Windy(type)) vx += Wind * WindAccel * Dt;
                 x += vx * Dt; y += vy * Dt;
                 if (Mask.Solid((int)x, (int)y)) break;
                 if (t % 3 == 0) outPts.Add((x, y));
@@ -372,8 +417,7 @@ namespace Krotoboom.Core
             int r = Integrate(p, true);
             if (r == 1)
             {
-                if (p.Type == WeaponType.Rocket) Explode(p.X, p.Y, RocketRadius, RocketDamage);
-                else Explode(p.X, p.Y, GrenadeRadius, GrenadeDamage);
+                Explode(p.X, p.Y, Weapons.Radius(p.Type), Weapons.Damage(p.Type), Weapons.StoneFactor(p.Type));
             }
             if (r != 0) p.Dead = true;
         }
@@ -383,17 +427,29 @@ namespace Krotoboom.Core
         {
             p.Age += Dt;
             p.VY -= Gravity * Dt;
-            if (p.Type == WeaponType.Rocket) p.VX += Wind * WindAccel * Dt;
+            if (Weapons.Windy(p.Type)) p.VX += Wind * WindAccel * Dt;
             float dx = p.VX * Dt, dy = p.VY * Dt;
             int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy))));
             float sx = dx / n, sy = dy / n;
-            int r = p.Type == WeaponType.Rocket ? 2 : 4;
+            int r = p.Type == WeaponType.MegaBomb ? 7 : p.Type == WeaponType.Grenade || p.Type == WeaponType.Dynamite ? 4 : 2;
+            if (p.Type == WeaponType.MegaBomb && p.Burrow >= 0)
+            {
+                // Drilling: no collisions, slows down, goes off when the timer ends.
+                p.X += dx * 0.6f; p.Y += dy * 0.6f;
+                p.Burrow -= Dt;
+                if (p.Burrow <= 0) return 1;
+                return 0;
+            }
             for (int i = 0; i < n; i++)
             {
                 float nx = p.X + sx, ny = p.Y + sy;
-                var mole = HitsMole(p, nx, ny);
+                var mole = p.Type == WeaponType.Dynamite ? null : HitsMole(p, nx, ny);
                 bool terrain = HitsTerrain(nx, ny, r);
-                if (p.Type == WeaponType.Rocket && (mole != null || terrain))
+                if (p.Type == WeaponType.MegaBomb && (mole != null || terrain))
+                {
+                    p.X = nx; p.Y = ny; p.Burrow = 0.4f; return 0; // bunker buster: bores in first
+                }
+                if (Weapons.ExplodesOnImpact(p.Type) && (mole != null || terrain))
                 {
                     p.X = nx; p.Y = ny; return 1;
                 }
@@ -405,7 +461,7 @@ namespace Krotoboom.Core
                     float vn = p.VX * nxn + p.VY * nyn;
                     if (vn < 0)
                     {
-                        float e = 0.45f;
+                        float e = p.Type == WeaponType.Dynamite ? 0.05f : 0.45f;
                         p.VX -= (1 + e) * vn * nxn; p.VY -= (1 + e) * vn * nyn;
                         // tangential friction
                         float tx = -nyn, ty = nxn; float vt = p.VX * tx + p.VY * ty;
@@ -420,7 +476,7 @@ namespace Krotoboom.Core
             }
             p.Angle = (float)Math.Atan2(p.VY, p.VX);
 
-            if (p.Type == WeaponType.Grenade)
+            if (p.Type == WeaponType.Grenade || p.Type == WeaponType.Dynamite)
             {
                 p.Fuse -= Dt;
                 if (p.Fuse <= 0) return 1;
@@ -434,11 +490,11 @@ namespace Krotoboom.Core
             return 0;
         }
 
-        public void Explode(float x, float y, int radius, int maxDamage)
+        public void Explode(float x, float y, int radius, int maxDamage, float stoneFactor = 0.6f)
         {
             Explosions.Add(new ExplosionEvent { X = x, Y = y, Radius = radius, Damage = maxDamage });
             int cx = (int)Math.Round(x), cy = (int)Math.Round(y);
-            Dirty.Add(Mask.Carve(cx, cy, radius));
+            Dirty.Add(Mask.Carve(cx, cy, radius, stoneFactor));
 
             foreach (var m in Moles)
             {
