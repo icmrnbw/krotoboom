@@ -67,6 +67,8 @@ namespace Krotoboom.Game
         readonly List<(float x, float y)> _pred = new List<(float, float)>();
         SpriteRenderer _marker, _powerRing;
         Transform _sky, _hills, _waterFront, _waterBack;
+        readonly List<SpriteRenderer> _cloudViews = new List<SpriteRenderer>();
+        WeatherView _weather;
 
         // --- input ---
         bool _aiming;
@@ -118,6 +120,7 @@ namespace Krotoboom.Game
             var spawns = new List<SpawnPoint>();
             var mask = TwoTowersMap.Generate(seed, spawns, MolesPerTeam);
             _world = new World(mask, TwoTowersMap.WaterLevel);
+            _world.InitWeather(_rng);
             int[] count = new int[2];
             foreach (var s in spawns)
                 _world.AddMole(s.Team, Names[s.Team][count[s.Team]++], s.X, s.Y);
@@ -130,6 +133,10 @@ namespace Krotoboom.Game
             _terrain.Init(mask);
             _vfx = new GameObject("Vfx").AddComponent<Vfx>();
             _vfx.transform.SetParent(transform, false);
+            _weather = new GameObject("Weather").AddComponent<WeatherView>();
+            _weather.transform.SetParent(transform, false);
+            _weather.Init(_cam, _sky.GetComponent<SpriteRenderer>(), _hills.GetComponent<SpriteRenderer>(), _cloudViews);
+            _weather.SetWeather(_world.Weather);
 
             foreach (var m in _world.Moles)
             {
@@ -244,9 +251,11 @@ namespace Krotoboom.Game
             body.transform.localScale = new Vector3(mask.Width + 6000, 3000, 1);
 
             // A few clouds.
+            _cloudViews.Clear();
             for (int i = 0; i < 14; i++)
             {
                 var c = NewSprite("Cloud", Art.Soft, -80);
+                _cloudViews.Add(c);
                 c.color = new Color(1, 1, 1, 0.8f);
                 c.transform.position = new Vector3(Random.Range(-500f, mask.Width + 500f), Random.Range(1500f, 2500f), 0);
                 c.transform.localScale = new Vector3(Random.Range(250f, 500f), Random.Range(90f, 150f), 1);
@@ -259,7 +268,9 @@ namespace Krotoboom.Game
         {
             _active = PickMole(_team);
             if (_active == null) { GameOver(); return; }
-            _world.Wind = _rng.Next(-10, 11);
+            var before = _world.Weather;
+            _world.NextTurnWeather(_rng);
+            _weather.SetWeather(_world.Weather);
             _turnStartTime = Time.time;
             _timer = TurnTime;
             _shotFired = false;
@@ -269,12 +280,13 @@ namespace Krotoboom.Game
             _hud.Curtain.SetActive(true);
             _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]}";
             _hud.CurtainTitle.color = Art.TeamColors[_team];
-            _hud.CurtainHint.text = $"Боец: {_active.Name}. Нажмите, чтобы начать ход";
+            string sky = _world.Weather != before ? $"Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $"Погода: {World.WeatherName(_world.Weather).ToLower()}";
+            _hud.CurtainHint.text = $"Боец: {_active.Name}. Нажмите, чтобы начать ход\n{sky}. Дальше: {World.WeatherName(_world.Forecast).ToLower()}";
             _hud.RestartGo.SetActive(false);
             if (BotTurn)
             {
                 _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]} (бот)";
-                _hud.CurtainHint.text = $"Боец: {_active.Name}";
+                _hud.CurtainHint.text = $"Боец: {_active.Name}\n{sky}";
                 _curtainAuto = 1.0f;
                 _botStage = 0; _botWalked = false; _botTask = null;
             }
@@ -432,6 +444,13 @@ namespace Krotoboom.Game
                 }
             }
             _world.Breaks.Clear();
+            foreach (var l in _world.Lightnings)
+            {
+                _weather.Lightning(l.X, l.Y);
+                _vfx.Shake = Mathf.Max(_vfx.Shake, 0.8f);
+                _lastBlast = new Vector3(l.X, l.Y, 0); _lastBlastTime = Time.time;
+            }
+            _world.Lightnings.Clear();
             _world.Bounces.Clear();
 
             if (!_world.Dirty.IsEmpty) { _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
@@ -574,7 +593,7 @@ namespace Krotoboom.Game
             // Aim preview
             if (_aiming && _active != null)
             {
-                float seconds = 0.35f + 0.25f * _aimPower;
+                float seconds = (0.35f + 0.25f * _aimPower) * (_world.Weather == WeatherKind.Fog ? 0.55f : 1f); // fog hides the path
                 _world.Predict(_active, _weapon, _aimAngle, _aimPower, seconds, _pred);
                 for (int i = 0; i < _aimDots.Count; i++)
                 {
@@ -603,6 +622,7 @@ namespace Krotoboom.Game
             _waterFront.position = new Vector3(_world.Mask.Width / 2f + Mathf.Sin(t * 0.7f) * 40f, TwoTowersMap.WaterLevel + 4 + wave, 0);
             _waterBack.position = new Vector3(_world.Mask.Width / 2f - Mathf.Sin(t * 0.5f) * 40f, TwoTowersMap.WaterLevel + 16 - wave, 0);
             _vfx.Wind = _world.Wind;
+            _weather.Wind = _world.Wind;
         }
 
         // ---------------- camera ----------------
@@ -914,6 +934,8 @@ namespace Krotoboom.Game
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; Fire(); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _cam.transform.position = new Vector3(at.x, at.y, -10); }
         public void DebugFollow() { _followUser = false; }
+        public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.SetWeather(k, instant: true); }
+        public void DebugStrike(float x) { _world.Strike(x); }
 
         // ---------------- HUD ----------------
 
@@ -930,7 +952,7 @@ namespace Krotoboom.Game
             _hud.WindArrow.anchoredPosition = new Vector2(w * 130f + Mathf.Sign(w) * 14f, 0);
             _hud.WindArrow.localScale = new Vector3(w < 0 ? -1 : 1, 1, 1);
             _hud.WindArrow.gameObject.SetActive(Mathf.Abs(w) > 0.001f);
-            _hud.WindLabel.text = _world.Wind == 0 ? "Ветра нет" : $"Ветер {Mathf.Abs(_world.Wind)}";
+            _hud.WindLabel.text = (_world.Wind == 0 ? "Ветра нет" : $"Ветер {Mathf.Abs(_world.Wind)}") + " · " + World.WeatherName(_world.Weather);
 
             for (int t = 0; t < 2; t++)
             {

@@ -47,7 +47,7 @@ namespace Krotoboom.Game
             var windBg = MakeImage(Root, Art.RoundRect, new Color(0, 0, 0, 0.45f), new Vector2(0.5f, 1), new Vector2(330, -60), new Vector2(300, 56));
             WindBar = MakeImage(windBg, Art.White, new Color(0.6f, 0.85f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 16)).rectTransform;
             WindArrow = MakeImage(windBg, Art.Triangle, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28, 30)).rectTransform;
-            WindLabel = MakeText(Root, "Ветер", 26, new Vector2(0.5f, 1), new Vector2(330, -108), new Vector2(300, 36), Color.white);
+            WindLabel = MakeText(Root, "Ветер", 26, new Vector2(0.5f, 1), new Vector2(330, -108), new Vector2(460, 36), Color.white);
 
             // Team bars (top-left)
             for (int t = 0; t < 2; t++)

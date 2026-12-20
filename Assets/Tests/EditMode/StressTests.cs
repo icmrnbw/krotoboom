@@ -212,5 +212,43 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 60 * 15 && !roof.Broken; i++) w.Step(null, 0, false, false);
             Assert.That(roof.Broken, Is.True, "straw burns away");
         }
+
+        [Test]
+        public void WeatherChangesAndSetsTheWind()
+        {
+            var w = Towers();
+            var rng = new Random(5);
+            w.InitWeather(rng);
+            var seen = new HashSet<WeatherKind>();
+            for (int t = 0; t < 300; t++)
+            {
+                var forecast = w.Forecast;
+                w.NextTurnWeather(rng);
+                Assert.That(w.Weather, Is.EqualTo(forecast), "the forecast comes true");
+                seen.Add(w.Weather);
+                Assert.That(Math.Abs(w.Wind), Is.LessThanOrEqualTo(10));
+                if (w.Weather == WeatherKind.Fog) Assert.That(Math.Abs(w.Wind), Is.LessThanOrEqualTo(2));
+                if (w.Weather == WeatherKind.Windy) Assert.That(Math.Abs(w.Wind), Is.GreaterThanOrEqualTo(5));
+            }
+            Assert.That(seen.Count, Is.EqualTo(6), "every kind of weather shows up");
+        }
+
+        [Test]
+        public void StormThrowsLightningAndRainPutsOutFire()
+        {
+            var w = Towers();
+            w.Weather = WeatherKind.Storm;
+            int strikes = 0;
+            for (int i = 0; i < 60 * 30; i++) { w.Step(null, 0, false, false); strikes += w.Lightnings.Count; w.Lightnings.Clear(); }
+            Assert.That(strikes, Is.GreaterThanOrEqualTo(2), "lightning strikes during a storm");
+
+            var r = Towers();
+            r.Weather = WeatherKind.Rain;
+            var burning = new List<Block>();
+            foreach (var b in r.Blocks) if (b != null && b.Mat == Mat.Wood) { b.Burning = true; burning.Add(b); }
+            for (int i = 0; i < 60 * 10; i++) r.Step(null, 0, false, false);
+            int still = 0; foreach (var b in burning) if (!b.Broken && b.Burning) still++;
+            Assert.That(still, Is.LessThan(burning.Count / 3), "rain puts most fires out");
+        }
     }
 }

@@ -172,7 +172,7 @@ namespace Krotoboom.Core
                 // Fire reaches a bit further than the blast.
                 float fireReach = reach * 1.5f + 20f;
                 if (d < fireReach && Materials.Flammability(b.Mat) > 0
-                    && _rng.NextDouble() < Materials.Flammability(b.Mat) * (0.5 + 0.5 * (1f - d / fireReach)))
+                    && _rng.NextDouble() < Materials.Flammability(b.Mat) * (0.5 + 0.5 * (1f - d / fireReach)) * FireFactor)
                     Ignite(b);
                 if (d >= reach) continue;
                 float k = 1f - d / reach;
@@ -362,6 +362,7 @@ namespace Krotoboom.Core
                 b.Charred = Math.Min(1f, b.Charred + rate * Dt / b.MaxHp);
                 DamageBlock(b, rate * Dt);
                 if (b.Broken) continue;
+                if (spread && DouseChance > 0 && _rng.NextDouble() < DouseChance) { b.Burning = false; continue; } // rain puts it out
                 if (spread)
                 {
                     if (b.Static) Dirty.Add(BlockRect(b)); // charring
@@ -372,7 +373,7 @@ namespace Krotoboom.Core
                         if (o.Broken || o.Burning || Materials.Flammability(o.Mat) <= 0) continue;
                         BlockBounds(o, out float a0, out float b0, out float a1, out float b1);
                         if (a0 > x1 + 4 || a1 < x0 - 4 || b0 > y1 + 4 || b1 < y0 - 4) continue;
-                        if (_rng.NextDouble() < Materials.Flammability(o.Mat) * 0.35) Ignite(o);
+                        if (_rng.NextDouble() < Materials.Flammability(o.Mat) * 0.35 * FireFactor) Ignite(o);
                     }
                     if (Tick % 60 == 0)
                         foreach (var m in Moles)

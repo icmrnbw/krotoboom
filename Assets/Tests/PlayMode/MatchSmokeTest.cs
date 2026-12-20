@@ -96,6 +96,30 @@ namespace Krotoboom.Tests
             Shot(gm, "12_megabomb");
             yield return Wait(2.5f);
             Shot(gm, "13_megabomb_after");
+
+            // Weather: rain, storm with a lightning strike on a tower, snow, fog.
+            gm.DebugNewMatch(vsBot: false);
+            yield return Wait(0.3f);
+            gm.DebugDismissCurtain();
+            yield return Wait(0.3f);
+            float lx = 330 + TwoTowersMap.TowerWidth / 2f;
+            gm.DebugZoom(520, new Vector3(lx + 300, 1400, 0));
+            gm.DebugWeather(WeatherKind.Rain);
+            yield return Wait(0.6f);
+            Shot(gm, "14_rain");
+            gm.DebugWeather(WeatherKind.Storm);
+            yield return Wait(0.3f);
+            gm.DebugStrike(lx + 60);
+            yield return Wait(0.06f);
+            Shot(gm, "15_storm_lightning");
+            yield return Wait(1.5f);
+            Shot(gm, "16_storm_after");
+            gm.DebugWeather(WeatherKind.Snow);
+            yield return Wait(1.0f);
+            Shot(gm, "17_snow");
+            gm.DebugWeather(WeatherKind.Fog);
+            yield return Wait(0.6f);
+            Shot(gm, "18_fog");
         }
 
         static IEnumerator Wait(float s)

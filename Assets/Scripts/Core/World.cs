@@ -159,6 +159,7 @@ namespace Krotoboom.Core
             }
             StepBodies();
             StepFire();
+            StepWeather();
             if (_structureDirty) UpdateSupport();
             Islands.RemoveAll(f => f.Done);
         }
