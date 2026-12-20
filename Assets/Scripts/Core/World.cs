@@ -273,7 +273,7 @@ namespace Krotoboom.Core
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
             // power 0..1
-            float speed = type == WeaponType.Rocket ? 120f + power * 780f : 100f + power * 620f;
+            float speed = type == WeaponType.Rocket ? 120f + power * 830f : 100f + power * 620f;
             float cx = shooter.X, cy = shooter.CenterY + 2;
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             var p = new Projectile
@@ -289,7 +289,7 @@ namespace Krotoboom.Core
         public void Predict(Mole shooter, WeaponType type, float angle, float power, float seconds, List<(float x, float y)> outPts)
         {
             outPts.Clear();
-            float speed = type == WeaponType.Rocket ? 120f + power * 780f : 100f + power * 620f;
+            float speed = type == WeaponType.Rocket ? 120f + power * 830f : 100f + power * 620f;
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             float x = shooter.X + dx * 14f, y = shooter.CenterY + 2 + dy * 14f, vx = dx * speed, vy = dy * speed;
             int ticks = (int)(seconds / Dt);

@@ -56,11 +56,11 @@ namespace Krotoboom.Game
             // Movement (bottom-left)
             BtnLeft = IconButton(Root, Art.Triangle, true, new Vector2(0, 0), new Vector2(120, 120), new Vector2(170, 170));
             BtnRight = IconButton(Root, Art.Triangle, false, new Vector2(0, 0), new Vector2(310, 120), new Vector2(170, 170));
-            BtnJump = Button(Root, "Прыжок", new Vector2(0, 0), new Vector2(500, 120), new Vector2(170, 170), new Color(0.15f, 0.15f, 0.2f, 0.55f), 30, out _);
 
-            // Weapon (bottom-right)
-            BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-170, 120), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 36, out WeaponLabel);
-            BtnFuse = Button(Root, "Таймер 3 с", new Vector2(1, 0), new Vector2(-170, 270), new Vector2(300, 90), new Color(0.3f, 0.55f, 0.25f, 0.9f), 30, out FuseLabel);
+            // Right thumb: jump in the corner (double tap = backflip), weapon beside it.
+            BtnJump = Button(Root, "Прыжок", new Vector2(1, 0), new Vector2(-135, 135), new Vector2(200, 200), new Color(0.15f, 0.15f, 0.2f, 0.6f), 34, out _);
+            BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-425, 105), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 36, out WeaponLabel);
+            BtnFuse = Button(Root, "Таймер 3 с", new Vector2(1, 0), new Vector2(-425, 245), new Vector2(300, 90), new Color(0.3f, 0.55f, 0.25f, 0.9f), 30, out FuseLabel);
             FuseGo = BtnFuse.gameObject;
 
             Center = MakeText(Root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 200), new Vector2(1400, 80), Color.white);

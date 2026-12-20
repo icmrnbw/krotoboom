@@ -14,7 +14,7 @@ namespace Krotoboom.Core
     /// </summary>
     public static class TwoTowersMap
     {
-        public const int Width = 6144;
+        public const int Width = 2900; // towers ~1350 px apart: a full-power rocket reaches the enemy
         public const int Height = 2560;
         public const int WaterLevel = 220;
 
@@ -35,14 +35,14 @@ namespace Krotoboom.Core
             var ground = new int[Width];
             for (int x = 0; x < half; x++)
             {
-                float t = x / (float)half;           // 0 at left edge, 1 at centre
-                // Hill plateau under the tower, falling into the valley.
-                float hill = 720f * Smooth(1f - Clamp01((t - 0.26f) / 0.30f));
+                // Hill plateau under the tower (ends ~60 px past it), falling into the valley.
+                float hill = 720f * Smooth(1f - Clamp01((x - 830f) / 330f));
                 float valley = 90f;
-                // Island in the valley around t = 0.78
-                float island = 260f * Bump(t, 0.80f, 0.07f);
+                // A small island in the middle of the valley.
+                float island = 230f * Bump(x / (float)half, 1.0f, 0.10f);
                 float noise = (Perlin(ox + x * 0.004f) - 0.5f) * 90f + (Perlin(ox * 2 + x * 0.02f) - 0.5f) * 16f;
                 float h = Math.Max(valley + island, hill + 60f) + noise;
+                h *= 0.25f + 0.75f * Smooth(Clamp01((x - 20f) / 260f)); // outer edge slopes into the sea
                 ground[x] = (int)Math.Max(40, h);
             }
             for (int x = half; x < Width; x++) ground[x] = ground[Width - 1 - x];
@@ -52,7 +52,7 @@ namespace Krotoboom.Core
                     m.Data[y * Width + x] = Mat.Dirt;
 
             // Pebbles of stone in the dirt for variety.
-            for (int i = 0; i < 70; i++)
+            for (int i = 0; i < 35; i++)
             {
                 int cx = rnd.Next(0, half), cy = rnd.Next(30, Math.Max(31, ground[cx] - 30));
                 int r = rnd.Next(10, 28);
