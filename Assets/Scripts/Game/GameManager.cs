@@ -389,23 +389,31 @@ namespace Krotoboom.Game
             {
                 if (f.Done)
                 {   // tiny crumbs: just particles
-                    _vfx.Debris(new Vector2(f.Island.OriginX + f.Island.Width / 2f, f.Island.OriginY + f.Island.Height / 2f), Mathf.Min(20, f.Island.Count / 6 + 3), new Color(0.55f, 0.38f, 0.22f));
+                    _vfx.Debris(new Vector2(f.X, f.Y), Mathf.Min(20, f.Island.Count / 6 + 3), new Color(0.55f, 0.38f, 0.22f));
                     continue;
                 }
-                _islandViews[f] = MakeIslandView(f.Island);
+                _islandViews[f] = MakeIslandView(f);
             }
             _world.NewIslands.Clear();
 
             foreach (var f in _world.LandedIslands)
-                _vfx.Dust(new Vector2(f.X + f.Island.Width / 2f, f.Y), f.Island.Width, new Color(0.75f, 0.65f, 0.55f));
+                _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.5f), Mathf.Min(300f, f.Radius * 1.5f), new Color(0.75f, 0.65f, 0.55f));
             _world.LandedIslands.Clear();
+            foreach (var f in _world.Shattered)
+            {
+                _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.4f), Mathf.Min(400f, f.Radius * 2f), new Color(0.75f, 0.65f, 0.55f));
+                _vfx.Debris(new Vector2(f.X, f.Y), 24, new Color(0.7f, 0.35f, 0.25f));
+                _vfx.Shake = Mathf.Max(_vfx.Shake, Mathf.Min(1f, 0.3f + f.Island.Count / 20000f));
+            }
+            _world.Shattered.Clear();
             _world.Bounces.Clear();
 
             if (!_world.Dirty.IsEmpty) { _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
         }
 
-        SpriteRenderer MakeIslandView(Island isl)
+        SpriteRenderer MakeIslandView(FallingIsland f)
         {
+            var isl = f.Island;
             var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6);
             for (int y = 0; y < isl.Height; y++)
                 for (int x = 0; x < isl.Width; x++)
@@ -416,7 +424,11 @@ namespace Krotoboom.Game
                 for (int x = 0; x < tmp.Width; x++)
                     px[y * tmp.Width + x] = TerrainRenderer.ColorAt(tmp, x, y);
             tex.SetPixels32(px); tex.Apply(false, true);
-            var sr = NewSprite("Island", Sprite.Create(tex, new Rect(0, 0, tmp.Width, tmp.Height), Vector2.zero, 1f, 0, SpriteMeshType.FullRect), 1);
+            // Pivot at the centre of mass so the sprite turns like the body.
+            var pivot = new Vector2((f.Cx + 3) / tmp.Width, (f.Cy + 3) / tmp.Height);
+            var sr = NewSprite("Island", Sprite.Create(tex, new Rect(0, 0, tmp.Width, tmp.Height), pivot, 1f, 0, SpriteMeshType.FullRect), 1);
+            sr.transform.position = new Vector3(f.X, f.Y, 0);
+            sr.transform.rotation = Quaternion.Euler(0, 0, f.Angle * Mathf.Rad2Deg);
             return sr;
         }
 
@@ -483,7 +495,8 @@ namespace Krotoboom.Game
             foreach (var kv in _islandViews)
             {
                 if (kv.Key.Done) { gone.Add(kv.Key); continue; }
-                kv.Value.transform.position = new Vector3(kv.Key.X - 3, kv.Key.Y - 3, 0);
+                kv.Value.transform.position = new Vector3(kv.Key.X, kv.Key.Y, 0);
+                kv.Value.transform.rotation = Quaternion.Euler(0, 0, kv.Key.Angle * Mathf.Rad2Deg);
             }
             foreach (var f in gone) { Destroy(_islandViews[f].gameObject); _islandViews.Remove(f); }
 
@@ -529,7 +542,7 @@ namespace Krotoboom.Game
             {
                 Vector3 target = _cam.transform.position;
                 if (_world.Projectiles.Count > 0) { var p = _world.Projectiles[0]; target = new Vector3(p.X, p.Y, 0); }
-                else if (_world.Islands.Count > 0) { var f = _world.Islands[0]; target = new Vector3(f.X + f.Island.Width / 2f, f.Y + f.Island.Height / 2f, 0); }
+                else if (_world.Islands.Count > 0) { var f = _world.Islands[0]; target = new Vector3(f.X, f.Y, 0); }
                 else if (_active != null && _phase != Phase.Settle) target = new Vector3(_active.X + (_aiming ? Mathf.Cos(_aimAngle) * 120 : 0), _active.Y + 60, 0);
                 else
                 {

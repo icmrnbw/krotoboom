@@ -36,13 +36,22 @@ namespace Krotoboom.Core
         public float Angle;
     }
 
+    /// <summary>
+    /// A piece of terrain knocked loose: a rigid body (position, angle, spin) that slides, tumbles
+    /// and shatters until it comes to rest, then is baked back into the terrain mask.
+    /// </summary>
     public sealed class FallingIsland
     {
         public Island Island;
-        public int X, Y;            // current origin
-        public float VY, Acc;
+        public float Cx, Cy;        // centre of mass in island pixels
+        public float X, Y;          // centre of mass in the world
+        public float Angle;         // radians
+        public float VX, VY, W;     // velocity and spin (rad/s)
+        public float InvMass, InvInertia, Radius;
+        public int Generation;      // 0 = cut from the terrain, 1+ = shattered piece
+        public float SleepTime, Age, RestX, RestY, RestAngle;
         public bool Done, Sunk;
-        public readonly List<int> Edge = new List<int>(); // index into pixels: pixels with empty below
+        public readonly List<(float x, float y)> Hull = new List<(float, float)>(); // solid edge pixels, relative to centre
         public readonly HashSet<int> Crushed = new HashSet<int>();
     }
 
@@ -54,7 +63,7 @@ namespace Krotoboom.Core
     /// The game simulation: terrain, moles, projectiles and falling islands at a fixed 60 ticks/s.
     /// No UnityEngine dependency. (Prototype uses floats; the plan is fixed-point for online.)
     /// </summary>
-    public sealed class World
+    public sealed partial class World
     {
         public const float Dt = 1f / 60f;
         public const float Gravity = 620f;
@@ -450,17 +459,14 @@ namespace Krotoboom.Core
 
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {
-                if (isl.Count < 150) { Dirty.Add(Rect(isl)); NewIslands.Add(new FallingIsland { Island = isl, X = isl.OriginX, Y = isl.OriginY, Done = true }); continue; }
-                var f = new FallingIsland { Island = isl, X = isl.OriginX, Y = isl.OriginY };
-                for (int py = 0; py < isl.Height; py++)
-                    for (int px = 0; px < isl.Width; px++)
-                    {
-                        int i = py * isl.Width + px;
-                        if (!Mat.IsSolid(isl.Pixels[i])) continue;
-                        if (py == 0 || !Mat.IsSolid(isl.Pixels[i - isl.Width])) f.Edge.Add(i);
-                    }
-                Islands.Add(f); NewIslands.Add(f);
                 Dirty.Add(Rect(isl));
+                var f = MakeRigid(isl, 0);
+                if (f == null) continue;
+                // A kick from the blast: away from the centre, with some spin.
+                float ddx = f.X - x, ddy = f.Y - y; float dl = (float)Math.Sqrt(ddx * ddx + ddy * ddy) + 1f;
+                float kick = 2000f * maxDamage / (f.Island.Count + 2000f);
+                f.VX += ddx / dl * kick; f.VY += ddy / dl * kick;
+                f.W += (ddx > 0 ? -1 : 1) * kick * 0.004f;
             }
             // Ground may have vanished under anyone.
             foreach (var m in Moles) if (m.Grounded && !m.Drowned && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
@@ -468,72 +474,5 @@ namespace Krotoboom.Core
 
         static DirtyRect Rect(Island isl) => new DirtyRect { XMin = isl.OriginX, YMin = isl.OriginY, XMax = isl.OriginX + isl.Width, YMax = isl.OriginY + isl.Height };
 
-        // ---------------- falling islands ----------------
-
-        void StepIsland(FallingIsland f)
-        {
-            if (f.Done) return;
-            f.VY -= Gravity * Dt;
-            if (f.VY < -800f) f.VY = -800f;
-            f.Acc += f.VY * Dt;
-            var isl = f.Island;
-            while (f.Acc <= -1f)
-            {
-                f.Acc += 1f;
-                bool blocked = false;
-                foreach (int i in f.Edge)
-                {
-                    int px = i % isl.Width, py = i / isl.Width;
-                    if (Mask.Solid(f.X + px, f.Y + py - 1)) { blocked = true; break; }
-                }
-                if (blocked)
-                {
-                    Dirty.Add(Mask.Stamp(isl, f.X, f.Y));
-                    f.Done = true;
-                    LandedIslands.Add(f);
-                    foreach (var m in Moles) Unstick(m);
-                    return;
-                }
-                f.Y -= 1;
-                CarryMoles(f);
-                if (f.Y + isl.Height < WaterLevel - 20)
-                {
-                    f.Done = true; f.Sunk = true;
-                    Splashes.Add(new SplashEvent { X = f.X + isl.Width * 0.5f, Size = 3f });
-                    return;
-                }
-            }
-        }
-
-        void CarryMoles(FallingIsland f)
-        {
-            var isl = f.Island;
-            foreach (var m in Moles)
-            {
-                if (m.Drowned) continue;
-                int mx = (int)Math.Round(m.X), my = (int)Math.Round(m.Y);
-                if (mx + Mole.HalfW < f.X || mx - Mole.HalfW >= f.X + isl.Width) continue;
-                if (my + Mole.H < f.Y || my >= f.Y + isl.Height) continue;
-                // Is any island pixel inside the mole box?
-                bool overlap = false;
-                for (int y = my; y < my + Mole.H && !overlap; y += 2)
-                    for (int x = mx - Mole.HalfW; x <= mx + Mole.HalfW && !overlap; x += 2)
-                    {
-                        int lx = x - f.X, ly = y - f.Y;
-                        if (lx < 0 || ly < 0 || lx >= isl.Width || ly >= isl.Height) continue;
-                        if (Mat.IsSolid(isl.Pixels[ly * isl.Width + lx])) overlap = true;
-                    }
-                if (!overlap) continue;
-                // Pushed down by the falling block; crushed if there is ground below.
-                if (!BoxHit(m.X, m.Y - 1)) { m.Y -= 1; m.Grounded = false; if (m.VY > f.VY) m.VY = f.VY; }
-                else if (f.Crushed.Add(m.Id))
-                {
-                    Hurt(m, 30);
-                    m.Knocked = true; m.Grounded = false;
-                    m.VX = (m.X < f.X + isl.Width * 0.5f ? -1 : 1) * 260f; m.VY = 160f;
-                    m.X += m.VX > 0 ? 6 : -6;
-                }
-            }
-        }
     }
 }

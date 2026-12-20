@@ -66,17 +66,19 @@ namespace Krotoboom.Tests
         {
             var t = new TerrainMask(300, 400);
             for (int y = 0; y < 20; y++) for (int x = 0; x < 300; x++) t.Set(x, y, Mat.Dirt);
-            for (int y = 20; y < 300; y++) for (int x = 140; x < 160; x++) t.Set(x, y, Mat.Brick);
+            for (int y = 20; y < 300; y++) for (int x = 120; x < 180; x++) t.Set(x, y, Mat.Brick);
             for (int y = 300; y < 330; y++) for (int x = 80; x < 220; x++) t.Set(x, y, Mat.Brick);
             var w = new World(t, 0);
-            w.Explode(150, 150, 20, 0);
+            w.Explode(150, 150, 34, 0);
             Assert.That(w.Islands.Count, Is.EqualTo(1));
-            Run(w, 3f);
-            Assert.That(w.Islands.Count, Is.EqualTo(0), "island landed");
-            Assert.That(w.LandedIslands.Count, Is.EqualTo(1));
-            // The top fell ~40 px onto the stump of the pillar (stump top at ~130).
-            Assert.That(t.Solid(100, 275), Is.True, "slab stamped back lower down");
-            Assert.That(t.Solid(100, 315), Is.False, "old slab position is empty");
+            Run(w, 4f);
+            Assert.That(w.Islands.Count, Is.EqualTo(0), "island came to rest");
+            Assert.That(w.LandedIslands.Count, Is.GreaterThanOrEqualTo(1));
+            // The top half (pillar piece + slab) dropped onto the stump and was baked back.
+            int slabRow = 0;
+            for (int y = 200; y < 300; y++) { int n = 0; for (int x = 0; x < 300; x++) if (t.Solid(x, y)) n++; if (n > 100) slabRow = y; }
+            Assert.That(slabRow, Is.GreaterThan(0), "slab baked back lower down");
+            for (int x = 0; x < 300; x++) Assert.That(t.Solid(x, 315), Is.False, "old slab position is empty");
         }
 
         [Test]
