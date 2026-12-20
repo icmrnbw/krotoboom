@@ -90,7 +90,8 @@ namespace Krotoboom.Game
             {
                 if ((v & Mat.BackWall) == 0) return default;
                 var bw = Base(Mat.Brick, x, y);
-                return new Color32((byte)(bw.r * 0.42f), (byte)(bw.g * 0.36f), (byte)(bw.b * 0.4f), 255);
+                float k = (v & Mat.Burnt) != 0 ? 0.55f : 1f; // scorched by an explosion
+                return new Color32((byte)(bw.r * 0.42f * k), (byte)(bw.g * 0.36f * k), (byte)(bw.b * 0.4f * k), 255);
             }
 
             // Distance to air (0..3) for the dark outline.

@@ -38,7 +38,7 @@ namespace Krotoboom.Game
         int _team;
         readonly int[] _nextMole = new int[2];
         Mole _active;
-        float _timer, _settleTime;
+        float _timer, _settleTime, _settleTotal;
         System.Random _rng;
         WeaponType _weapon = WeaponType.Rocket;
         int _fuse = 3;
@@ -305,7 +305,9 @@ namespace Krotoboom.Game
             if (_phase == Phase.Settle)
             {
                 _settleTime = _world.IsSettled() ? _settleTime + dt : 0;
-                if (_settleTime > 0.7f) EndTurn();
+                _settleTotal += dt;
+                // Safety net: never let a turn hang, whatever the physics does.
+                if (_settleTime > 0.7f || _settleTotal > 12f) { _settleTotal = 0; EndTurn(); }
             }
 
             ConsumeEvents();

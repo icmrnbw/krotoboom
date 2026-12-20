@@ -135,13 +135,9 @@ namespace Krotoboom.Core
             return Mask.BoxSolid(xi - Mole.HalfW, yi, xi + Mole.HalfW, yi + Mole.H - 1);
         }
 
-        bool GroundBelow(Mole m)
-        {
-            int xi = (int)Math.Round(m.X), yi = (int)Math.Round(m.Y);
-            for (int x = xi - Mole.HalfW + 2; x <= xi + Mole.HalfW - 2; x++)
-                if (Mask.Solid(x, yi - 1)) return true;
-            return false;
-        }
+        // Must agree exactly with the landing test in StepMole, otherwise a mole on a ledge
+        // flips between "landed" and "falling" every tick and the turn never settles.
+        bool GroundBelow(Mole m) => BoxHit(m.X, m.Y - 1);
 
         void StepMole(Mole m, int dir, bool jump, bool backflip)
         {
@@ -190,7 +186,7 @@ namespace Krotoboom.Core
                     }
                     if (sy != 0)
                     {
-                        if (!BoxHit(m.X, m.Y + sy)) m.Y += sy;
+                        if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy)) m.Y += sy;
                         else if (sy < 0)
                         {
                             float speed = (float)Math.Sqrt(m.VX * m.VX + m.VY * m.VY);

@@ -117,7 +117,7 @@ namespace Krotoboom.Core
                     byte t = (byte)(v & Mat.TypeMask);
                     if (t == Mat.Air)
                     {
-                        if ((v & Mat.BackWall) != 0 && d2 <= r2) { Data[row + x] = Mat.Air; dirty.Add(x, y); }
+                        if ((v & Mat.BackWall) != 0 && d2 <= r2 && (v & Mat.Burnt) == 0) { Data[row + x] = (byte)(Mat.BackWall | Mat.Burnt); dirty.Add(x, y); } // scorch, keep the wall
                         continue;
                     }
                     bool remove = t == Mat.Stone ? d2 <= sr2 : d2 <= r2;
@@ -253,9 +253,10 @@ namespace Krotoboom.Core
                 for (int x = 0; x < isl.Width; x++)
                 {
                     int i = (isl.OriginY + y) * Width + isl.OriginX + x;
-                    if (Data[i] != Mat.BackWall) continue;
+                    byte v = Data[i];
+                    if (Mat.Type(v) != Mat.Air || (v & Mat.BackWall) == 0) continue;
                     int j = y * isl.Width + x;
-                    if (isl.Pixels[j] == Mat.Air) isl.Pixels[j] = Mat.BackWall;
+                    if (isl.Pixels[j] == Mat.Air) isl.Pixels[j] = v;
                     Data[i] = Mat.Air;
                 }
         }
