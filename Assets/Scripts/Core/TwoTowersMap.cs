@@ -87,9 +87,10 @@ namespace Krotoboom.Core
         static float SpawnX(int x0, int floor, bool facingRight, float offset)
             => StairsOnRight(floor, facingRight) ? x0 + offset : x0 + TowerWidth - offset;
 
-        // Materials floor by floor: heavy at the bottom, light and flammable at the top.
-        static readonly byte[] WallMat = { Mat.RConcrete, Mat.Concrete, Mat.Brick, Mat.Brick, Mat.Wood, Mat.Straw };
-        static readonly byte[] SlabMat = { Mat.RConcrete, Mat.Concrete, Mat.Steel, Mat.Concrete, Mat.Steel, Mat.Wood, Mat.Wood };
+        // Like a real mid-rise: reinforced concrete frame at the bottom, concrete and steel in the
+        // middle, load-bearing brick on top; floors are monolithic slabs; a thatched roof.
+        static readonly byte[] WallMat = { Mat.RConcrete, Mat.RConcrete, Mat.Concrete, Mat.Concrete, Mat.Brick, Mat.Brick };
+        static readonly byte[] SlabMat = { Mat.RConcrete, Mat.RConcrete, Mat.RConcrete, Mat.Steel, Mat.Concrete, Mat.Concrete, Mat.Concrete };
 
         /// <summary>
         /// A tower as an open frame of building blocks (no back wall: the sky shows through).
@@ -119,14 +120,13 @@ namespace Krotoboom.Core
 
                 int floorTop = y + Slab, ceil = y + FloorHeight;
                 byte wm = WallMat[f];
-                // Outer wall: two blocks.
+                // Outer wall: a column the height of the floor.
                 int ox0 = facingRight ? x0 : x1 - Wall, ox1 = ox0 + Wall;
-                Block(m, ox0, floorTop, ox1, floorTop + 64, wm);
-                Block(m, ox0, floorTop + 64, ox1, ceil, wm);
+                Block(m, ox0, floorTop, ox1, ceil, wm);
                 // Wall facing the enemy: low sill, open window, glass, lintel. The window frame runs
                 // around the opening in depth, so the sill carries what is above it.
                 int ex0 = facingRight ? x1 - Wall : x0, ex1 = ex0 + Wall;
-                int sill = Block(m, ex0, floorTop, ex1, floorTop + 8, wm);
+                int sill = Block(m, ex0, floorTop, ex1, floorTop + 10, wm);
                 int glass = Block(m, ex0, floorTop + 86, ex1, floorTop + 108, Mat.Glass);
                 int lintel = Block(m, ex0, floorTop + 108, ex1, ceil, wm);
                 m.Links.Add((sill, glass)); m.Links.Add((sill, lintel));

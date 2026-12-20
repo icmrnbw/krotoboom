@@ -245,7 +245,7 @@ namespace Krotoboom.Tests
             var r = Towers();
             r.Weather = WeatherKind.Rain;
             var burning = new List<Block>();
-            foreach (var b in r.Blocks) if (b != null && b.Mat == Mat.Wood) { b.Burning = true; burning.Add(b); }
+            foreach (var b in r.Blocks) if (b != null && b.Mat == Mat.Stairs) { b.Burning = true; burning.Add(b); }
             for (int i = 0; i < 60 * 10; i++) r.Step(null, 0, false, false);
             int still = 0; foreach (var b in burning) if (!b.Broken && b.Burning) still++;
             Assert.That(still, Is.LessThan(burning.Count / 3), "rain puts most fires out");

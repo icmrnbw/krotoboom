@@ -9,8 +9,8 @@ namespace Krotoboom.Core
         /// <summary>Hit points of a block.</summary>
         public static int Hp(byte m) => m switch
         {
-            Mat.Straw => 18, Mat.Wood => 60, Mat.Stairs => 60, Mat.Glass => 8, Mat.Brick => 90,
-            Mat.Concrete => 150, Mat.Steel => 230, Mat.RConcrete => 320, _ => 100,
+            Mat.Straw => 40, Mat.Wood => 120, Mat.Stairs => 120, Mat.Glass => 12, Mat.Brick => 220,
+            Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, _ => 200,
         };
         /// <summary>Mass per pixel.</summary>
         public static float Density(byte m) => m switch
@@ -178,16 +178,11 @@ namespace Krotoboom.Core
                 float k = 1f - d / reach;
                 DamageBlock(b, maxDamage * power * k);
                 if (b.Broken) continue;
-                // Light blocks get thrown.
+                // A block built into the structure stays put unless destroyed; loose ones get thrown.
+                if (b.Body == null) continue;
                 float kick = 9000f * maxDamage * k / (b.Mass + 1500f);
                 BlockCenter(b, out float bx, out float by);
                 float dx = bx - x, dy = by - y; float dl = (float)Math.Sqrt(dx * dx + dy * dy) + 1f;
-                if (b.Body == null)
-                {
-                    if (kick < 90f) continue;
-                    Release(b);
-                    if (b.Body == null) continue;
-                }
                 var f = b.Body;
                 f.VX += dx / dl * kick; f.VY += dy / dl * kick + kick * 0.25f;
                 f.W += (dx > 0 ? -1 : 1) * kick * 0.012f;
@@ -260,7 +255,7 @@ namespace Krotoboom.Core
             {
                 if (la >= n || lb >= n) continue;
                 var A = Blocks[la]; var B = Blocks[lb];
-                if (!A.Static || !B.Static || A.Releases > 0 || B.Releases > 0) continue;
+                if (!A.Static || !B.Static || A.Rubble || B.Rubble) continue;
                 AddEdge(edges, la, lb, Joint.Rests);
             }
             var into = new List<Edge>[n];
@@ -271,7 +266,7 @@ namespace Krotoboom.Core
             var banned = new HashSet<long>();
             var dist = new int[n]; var parent = new Edge[n]; var order = new List<int>(n); var done = new bool[n];
             var load = new float[n];
-            for (int pass = 0; pass < 12; pass++)
+            for (int pass = 0; pass < 80; pass++)
             {
                 // Dijkstra from the ground (node 0); resting costs 1, glue costs 4.
                 for (int i = 0; i < n; i++) { dist[i] = int.MaxValue; done[i] = false; }
@@ -295,7 +290,9 @@ namespace Krotoboom.Core
                 }
                 // Weight carried through each joint.
                 for (int i = 0; i < n; i++) load[i] = 0;
-                bool cut = false;
+                // Only the most overloaded joint snaps per pass: the load then finds another way
+                // (each floor can hang from its own slab), which is how real frames share weight.
+                float worst = 1f; long worstKey = -1;
                 for (int k = order.Count - 1; k >= 1; k--)
                 {
                     int id = order[k];
@@ -305,11 +302,13 @@ namespace Krotoboom.Core
                     {
                         byte ma = Blocks[id].Mat, mb = e.From == 0 ? Mat.RConcrete : Blocks[e.From].Mat;
                         float cap = Math.Min(Materials.Glue(ma), Materials.Glue(mb)) * e.Len;
-                        if (load[id] > cap) { banned.Add(Key(e.From, e.To, e.Kind)); cut = true; }
+                        float ratio = load[id] / Math.Max(1f, cap);
+                        if (ratio > worst) { worst = ratio; worstKey = Key(e.From, e.To, e.Kind); }
                     }
                     load[e.From] += load[id];
                 }
-                if (!cut) break;
+                if (worstKey < 0) break;
+                banned.Add(worstKey);
             }
             for (int id = 1; id < n; id++)
             {

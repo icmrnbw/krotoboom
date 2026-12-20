@@ -31,7 +31,7 @@ namespace Krotoboom.Core
         /// <summary>Damage to building blocks relative to damage to moles.</summary>
         public static float BlockPower(WeaponType t) => t switch
         {
-            WeaponType.MegaBomb => 5f, WeaponType.Dynamite => 3.2f, WeaponType.Rocket => 2.2f, _ => 2f,
+            WeaponType.MegaBomb => 14f, WeaponType.Dynamite => 3.5f, WeaponType.Rocket => 2.2f, _ => 2f,
         };
         public static bool Windy(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;
         public static bool ExplodesOnImpact(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;

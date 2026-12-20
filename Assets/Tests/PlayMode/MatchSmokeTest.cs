@@ -51,7 +51,7 @@ namespace Krotoboom.Tests
             float baseY = 0;
             foreach (var m in w.Moles) if (m.Team == enemy) baseY = baseY == 0 ? m.Y : Mathf.Min(baseY, m.Y);
             gm.DebugZoom(900, new Vector3(towerX, 1300, 0));
-            for (int i = -3; i <= 3; i++) w.Explode(towerX + i * 70, baseY - 30, 75, 10);
+            for (int i = -3; i <= 3; i++) w.Explode(towerX + i * 70, baseY - 30, 75, 50, 1f, 14f);
             yield return Wait(0.6f);
             Shot(gm, "06_collapse_start");
             yield return Wait(2.5f);
