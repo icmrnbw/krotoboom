@@ -1,0 +1,99 @@
+using System.Collections;
+using System.IO;
+using Krotoboom.Core;
+using Krotoboom.Game;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Krotoboom.Tests
+{
+    /// <summary>
+    /// Starts a match, fires, knocks down the enemy tower base and saves screenshots
+    /// (when a GPU/virtual display is available) to KROTO_SHOTS.
+    /// </summary>
+    public class MatchSmokeTest
+    {
+        string _dir;
+
+        [UnityTest]
+        public IEnumerator PlayAFewTurns()
+        {
+            _dir = System.Environment.GetEnvironmentVariable("KROTO_SHOTS");
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++)
+            {
+                gm = Object.FindAnyObjectByType<GameManager>();
+                yield return null;
+            }
+            Assert.That(gm != null && gm.IsReady, "match started");
+            Shot(gm, "01_curtain");
+            gm.DebugDismissCurtain();
+            yield return Wait(1f);
+            Shot(gm, "02_turn_start");
+
+            var me = gm.ActiveMole;
+            float dir = me.Team == 0 ? 0f : Mathf.PI;
+            gm.DebugAim(dir + (me.Team == 0 ? 0.35f : -0.35f), 0.75f);
+            yield return Wait(0.3f);
+            Shot(gm, "03_aiming");
+
+            gm.DebugFire(WeaponType.Rocket, dir + (me.Team == 0 ? 0.2f : -0.2f), 0.95f);
+            yield return Wait(0.25f);
+            Shot(gm, "04_rocket_flight");
+            yield return Wait(4f);
+            Shot(gm, "05_after_shot");
+
+            // Blow up the base of the enemy tower to test collapse.
+            var w = gm.SimWorld;
+            int enemy = 1 - me.Team;
+            float towerX = enemy == 1 ? TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f : 330 + TwoTowersMap.TowerWidth / 2f;
+            float baseY = 0;
+            foreach (var m in w.Moles) if (m.Team == enemy) baseY = baseY == 0 ? m.Y : Mathf.Min(baseY, m.Y);
+            gm.DebugZoom(900, new Vector3(towerX, 1300, 0));
+            for (int i = -3; i <= 3; i++) w.Explode(towerX + i * 70, baseY - 30, 75, 10);
+            yield return Wait(0.6f);
+            Shot(gm, "06_collapse_start");
+            yield return Wait(2.5f);
+            Shot(gm, "07_collapse_end");
+
+            gm.DebugZoom(1280, new Vector3(TwoTowersMap.Width / 2f, 1280, 0));
+            yield return Wait(0.5f);
+            Shot(gm, "08_whole_map");
+
+            gm.DebugFollow();
+            yield return Wait(8f);
+            Shot(gm, "09_next_turn");
+            Assert.That(w.Moles.Count, Is.EqualTo(6));
+        }
+
+        static IEnumerator Wait(float s)
+        {
+            float end = Time.time + s;
+            while (Time.time < end) yield return null;
+        }
+
+        void Shot(GameManager gm, string name)
+        {
+            if (string.IsNullOrEmpty(_dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            Directory.CreateDirectory(_dir);
+            int w = 1600, h = 720;
+            var rt = new RenderTexture(w, h, 24);
+            var cam = gm.Cam;
+            var canvas = gm.HudCanvas;
+            var prevMode = canvas.renderMode;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam; canvas.planeDistance = 5;
+            cam.targetTexture = rt;
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            File.WriteAllBytes(Path.Combine(_dir, name + ".png"), tex.EncodeToPNG());
+            RenderTexture.active = null; cam.targetTexture = null;
+            canvas.renderMode = prevMode;
+            Object.Destroy(tex); rt.Release();
+        }
+    }
+}

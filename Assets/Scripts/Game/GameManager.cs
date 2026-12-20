@@ -1,0 +1,740 @@
+using System.Collections;
+using System.Collections.Generic;
+using Krotoboom.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+
+namespace Krotoboom.Game
+{
+    /// <summary>
+    /// Prototype of the «Две башни» match: hot-seat turns, slingshot aiming, rocket and grenade.
+    /// Created automatically when the app starts.
+    /// </summary>
+    public sealed class GameManager : MonoBehaviour
+    {
+        enum Phase { Loading, Curtain, Play, Retreat, Settle, GameOver }
+
+        const int MolesPerTeam = 3;
+        const float TurnTime = 45f, RetreatTime = 3f;
+        static readonly string[][] Names =
+        {
+            new[] { "Копуша", "Бур", "Нюх", "Совок", "Жора", "Тоша" },
+            new[] { "Ямка", "Лопух", "Хвост", "Бублик", "Шмыг", "Кротя" },
+        };
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (FindAnyObjectByType<GameManager>() != null) return;
+            new GameObject("GameManager").AddComponent<GameManager>();
+        }
+
+        // --- simulation ---
+        World _world;
+        float _acc;
+        Phase _phase = Phase.Loading;
+        int _team;
+        readonly int[] _nextMole = new int[2];
+        Mole _active;
+        float _timer, _settleTime;
+        System.Random _rng;
+        WeaponType _weapon = WeaponType.Rocket;
+        int _fuse = 3;
+        bool _shotFired;
+
+        // --- views ---
+        Camera _cam;
+        TerrainRenderer _terrain;
+        Vfx _vfx;
+        Hud _hud;
+        readonly Dictionary<Mole, SpriteRenderer> _moleViews = new Dictionary<Mole, SpriteRenderer>();
+        readonly Dictionary<Projectile, SpriteRenderer> _projViews = new Dictionary<Projectile, SpriteRenderer>();
+        readonly Dictionary<FallingIsland, SpriteRenderer> _islandViews = new Dictionary<FallingIsland, SpriteRenderer>();
+        readonly List<SpriteRenderer> _aimDots = new List<SpriteRenderer>();
+        readonly List<(float x, float y)> _pred = new List<(float, float)>();
+        SpriteRenderer _marker, _powerRing;
+        Transform _sky, _hills, _waterFront, _waterBack;
+
+        // --- input ---
+        bool _aiming;
+        Vector2 _aimScreen;
+        float _aimAngle, _aimPower;
+        bool _panning;
+        Vector2 _lastPan;
+        float _pinchDist;
+        bool _followUser; // user moved the camera manually
+        Vector3 _camTarget;
+        float _zoom = 300f;
+        int _walkDir;
+        bool _jumpQueued, _flipQueued;
+        float _lastJumpTap = -1;
+
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            EnhancedTouchSupport.Enable();
+            _cam = Camera.main;
+            if (_cam == null) _cam = new GameObject("Main Camera").AddComponent<Camera>();
+            _cam.orthographic = true;
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            _cam.backgroundColor = new Color(0.55f, 0.8f, 0.97f);
+            _cam.nearClipPlane = -100; _cam.farClipPlane = 100;
+            _hud = new Hud();
+        }
+
+        IEnumerator Start()
+        {
+            yield return null; // let "Загрузка…" render
+            NewMatch();
+        }
+
+        void NewMatch()
+        {
+            foreach (Transform c in transform) Destroy(c.gameObject);
+            _moleViews.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
+            foreach (var l in _hud.MoleLabels.Values) Destroy(l.gameObject);
+            _hud.MoleLabels.Clear();
+
+            int seed = System.Environment.TickCount;
+            _rng = new System.Random(seed);
+            var spawns = new List<SpawnPoint>();
+            var mask = TwoTowersMap.Generate(seed, spawns, MolesPerTeam);
+            _world = new World(mask, TwoTowersMap.WaterLevel);
+            int[] count = new int[2];
+            foreach (var s in spawns)
+                _world.AddMole(s.Team, Names[s.Team][count[s.Team]++], s.X, s.Y);
+
+            BuildScenery(mask);
+            _terrain = new GameObject("Terrain").AddComponent<TerrainRenderer>();
+            _terrain.transform.SetParent(transform, false);
+            _terrain.Init(mask);
+            _vfx = new GameObject("Vfx").AddComponent<Vfx>();
+            _vfx.transform.SetParent(transform, false);
+
+            foreach (var m in _world.Moles)
+            {
+                var go = new GameObject(m.Name);
+                go.transform.SetParent(transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = Art.Mole(m.Team, 0); sr.sortingOrder = 20;
+                _moleViews[m] = sr;
+                _hud.MoleLabel(m.Id, Art.TeamColors[m.Team]);
+            }
+            _marker = NewSprite("Marker", Art.Triangle, 25);
+            _marker.transform.localScale = new Vector3(16, 18, 1);
+            _marker.transform.rotation = Quaternion.Euler(0, 0, -90);
+            _powerRing = NewSprite("Power", Art.Circle, 24);
+            _powerRing.enabled = false;
+            for (int i = 0; i < 40; i++)
+            {
+                var d = NewSprite("Dot", Art.Circle, 26);
+                d.transform.localScale = Vector3.one * 5f; d.enabled = false;
+                _aimDots.Add(d);
+            }
+
+            _team = _rng.Next(2);
+            _nextMole[0] = _nextMole[1] = 0;
+            _hud.Loading.gameObject.SetActive(false);
+            _hud.RestartGo.SetActive(false);
+            BeginTurn();
+            _cam.transform.position = new Vector3(_active.X, _active.Y + 60, -10);
+        }
+
+        SpriteRenderer NewSprite(string name, Sprite s, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = s; sr.sortingOrder = order;
+            return sr;
+        }
+
+        // ---------------- scenery ----------------
+
+        void BuildScenery(TerrainMask mask)
+        {
+            // Sky gradient follows the camera.
+            var skyTex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++)
+                skyTex.SetPixel(0, y, Color.Lerp(new Color(0.98f, 0.9f, 0.75f), new Color(0.38f, 0.66f, 0.95f), y / 63f));
+            skyTex.Apply();
+            var sky = NewSprite("Sky", Sprite.Create(skyTex, new Rect(0, 0, 1, 64), new Vector2(0.5f, 0.5f), 1f), -100);
+            _sky = sky.transform;
+
+            // Distant hills: procedural silhouette with parallax.
+            int hw = 1024, hh = 256;
+            var ht = new Texture2D(hw, hh, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
+            var px = new Color32[hw * hh];
+            for (int x = 0; x < hw; x++)
+            {
+                float h1 = 120 + 60 * Mathf.Sin(x * 0.0123f) + 30 * Mathf.Sin(x * 0.037f + 1);
+                float h2 = 70 + 40 * Mathf.Sin(x * 0.019f + 2) + 15 * Mathf.Sin(x * 0.07f);
+                for (int y = 0; y < hh; y++)
+                {
+                    Color32 c = default;
+                    if (y < h1) c = new Color32(150, 190, 170, 255);
+                    if (y < h2) c = new Color32(118, 166, 130, 255);
+                    px[y * hw + x] = c;
+                }
+            }
+            ht.SetPixels32(px); ht.Apply();
+            var hills = NewSprite("Hills", Sprite.Create(ht, new Rect(0, 0, hw, hh), new Vector2(0.5f, 0f), 0.4f, 0, SpriteMeshType.FullRect), -90);
+            hills.drawMode = SpriteDrawMode.Tiled;
+            hills.size = new Vector2(mask.Width * 2f, hh / 0.4f);
+            _hills = hills.transform;
+
+            // Water: back layer behind terrain, front layer in front with transparency.
+            var wtex = new Texture2D(128, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 128; x++)
+                {
+                    float crest = 24 + 4 * Mathf.Sin(x / 128f * Mathf.PI * 4);
+                    Color c = y > crest ? Color.clear : (y > crest - 3 ? new Color(0.85f, 0.95f, 1f) : new Color(0.25f, 0.55f, 0.85f));
+                    wtex.SetPixel(x, y, c);
+                }
+            wtex.Apply();
+            var wsprite = Sprite.Create(wtex, new Rect(0, 0, 128, 32), new Vector2(0.5f, 1f), 1f, 0, SpriteMeshType.FullRect);
+            var back = NewSprite("WaterBack", wsprite, -5);
+            back.drawMode = SpriteDrawMode.Tiled; back.size = new Vector2(mask.Width + 6000, 32);
+            back.color = new Color(0.8f, 0.9f, 1f, 1f);
+            back.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel + 18, 0);
+            _waterBack = back.transform;
+            var front = NewSprite("WaterFront", wsprite, 50);
+            front.drawMode = SpriteDrawMode.Tiled; front.size = new Vector2(mask.Width + 6000, 32);
+            front.color = new Color(1, 1, 1, 0.75f);
+            front.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel + 4, 0);
+            _waterFront = front.transform;
+            var body = NewSprite("WaterBody", Art.White, 49);
+            body.color = new Color(0.22f, 0.5f, 0.82f, 0.85f);
+            body.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel - 18 - 1500, 0);
+            body.transform.localScale = new Vector3(mask.Width + 6000, 3000, 1);
+
+            // A few clouds.
+            for (int i = 0; i < 14; i++)
+            {
+                var c = NewSprite("Cloud", Art.Soft, -80);
+                c.color = new Color(1, 1, 1, 0.8f);
+                c.transform.position = new Vector3(Random.Range(-500f, mask.Width + 500f), Random.Range(1500f, 2500f), 0);
+                c.transform.localScale = new Vector3(Random.Range(250f, 500f), Random.Range(90f, 150f), 1);
+            }
+        }
+
+        // ---------------- turns ----------------
+
+        void BeginTurn()
+        {
+            _active = PickMole(_team);
+            if (_active == null) { GameOver(); return; }
+            _world.Wind = _rng.Next(-10, 11);
+            _timer = TurnTime;
+            _shotFired = false;
+            _followUser = false;
+            _aiming = false;
+            _phase = Phase.Curtain;
+            _hud.Curtain.SetActive(true);
+            _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]}";
+            _hud.CurtainTitle.color = Art.TeamColors[_team];
+            _hud.CurtainHint.text = $"Боец: {_active.Name}. Нажмите, чтобы начать ход";
+            _hud.RestartGo.SetActive(false);
+        }
+
+        Mole PickMole(int team)
+        {
+            var list = _world.Moles.FindAll(m => m.Team == team && m.Alive);
+            if (list.Count == 0) return null;
+            var mole = list[_nextMole[team] % list.Count];
+            _nextMole[team]++;
+            return mole;
+        }
+
+        void EndTurn()
+        {
+            // Moles knocked to zero health become tombstones.
+            foreach (var m in _world.Moles)
+                if (m.Alive && m.Hp <= 0) { m.Alive = false; _vfx.Smoke(new Vector3(m.X, m.CenterY), 40); }
+            bool a = _world.Moles.Exists(m => m.Team == 0 && m.Alive);
+            bool b = _world.Moles.Exists(m => m.Team == 1 && m.Alive);
+            if (!a || !b) { GameOver(); return; }
+            _team = 1 - _team;
+            BeginTurn();
+        }
+
+        void GameOver()
+        {
+            _phase = Phase.GameOver;
+            bool a = _world.Moles.Exists(m => m.Team == 0 && m.Alive);
+            bool b = _world.Moles.Exists(m => m.Team == 1 && m.Alive);
+            _hud.Curtain.SetActive(true);
+            if (a == b) { _hud.CurtainTitle.text = "Ничья!"; _hud.CurtainTitle.color = Color.white; }
+            else { int w = a ? 0 : 1; _hud.CurtainTitle.text = $"Победили {Art.TeamNames[w]}!"; _hud.CurtainTitle.color = Art.TeamColors[w]; }
+            _hud.CurtainHint.text = "Башня соперника пала";
+            _hud.RestartGo.SetActive(true);
+        }
+
+        // ---------------- frame ----------------
+
+        void Update()
+        {
+            if (_phase == Phase.Loading || _world == null) return;
+            float dt = Time.deltaTime;
+            HandleInput();
+
+            if (_phase == Phase.Play || _phase == Phase.Retreat)
+            {
+                _timer -= dt;
+                if (_phase == Phase.Play && _timer <= 0) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
+                if (_phase == Phase.Retreat && _timer <= 0) { _phase = Phase.Settle; _settleTime = 0; }
+                if (_active != null && !_active.Alive) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
+            }
+
+            // Fixed-step simulation.
+            _acc += Mathf.Min(dt, 0.1f);
+            int ticks = 0;
+            while (_acc >= World.Dt && ticks < 6)
+            {
+                bool control = _phase == Phase.Play || _phase == Phase.Retreat;
+                int walk = control && !_aiming ? _walkDir : 0;
+                _world.Step(control ? _active : null, walk, control && _jumpQueued, control && _flipQueued);
+                _jumpQueued = _flipQueued = false;
+                _acc -= World.Dt; ticks++;
+            }
+
+            if (_phase == Phase.Settle)
+            {
+                _settleTime = _world.IsSettled() ? _settleTime + dt : 0;
+                if (_settleTime > 0.7f) EndTurn();
+            }
+
+            ConsumeEvents();
+            UpdateViews(dt);
+            UpdateCamera(dt);
+            UpdateHud(dt);
+        }
+
+        void Fire()
+        {
+            if (_shotFired || _active == null) return;
+            _world.Fire(_active, _weapon, _aimAngle, _aimPower, _fuse);
+            _shotFired = true;
+            _phase = Phase.Retreat;
+            _timer = RetreatTime;
+            _followUser = false;
+            _vfx.Smoke(new Vector3(_active.X + Mathf.Cos(_aimAngle) * 16, _active.CenterY + Mathf.Sin(_aimAngle) * 16), 20);
+        }
+
+        void ConsumeEvents()
+        {
+            foreach (var e in _world.Explosions)
+            {
+                Color dirt = TerrainRenderer.ColorAt(_world.Mask, (int)e.X, (int)e.Y - (int)e.Radius - 6);
+                if (dirt.a == 0) dirt = new Color(0.55f, 0.38f, 0.22f);
+                _vfx.Explosion(new Vector2(e.X, e.Y), e.Radius, dirt);
+            }
+            _world.Explosions.Clear();
+
+            foreach (var d in _world.Damages)
+            {
+                var m = _world.Moles[d.MoleId];
+                _hud.Popup($"-{d.Amount}", new Vector3(m.X, m.Y + 30), Color.Lerp(Art.TeamColors[m.Team], Color.white, 0.35f));
+            }
+            _world.Damages.Clear();
+
+            foreach (var s in _world.Splashes) _vfx.Splash(s.X, TwoTowersMap.WaterLevel, s.Size);
+            _world.Splashes.Clear();
+
+            foreach (var f in _world.NewIslands)
+            {
+                if (f.Done)
+                {   // tiny crumbs: just particles
+                    _vfx.Debris(new Vector2(f.Island.OriginX + f.Island.Width / 2f, f.Island.OriginY + f.Island.Height / 2f), Mathf.Min(20, f.Island.Count / 6 + 3), new Color(0.55f, 0.38f, 0.22f));
+                    continue;
+                }
+                _islandViews[f] = MakeIslandView(f.Island);
+            }
+            _world.NewIslands.Clear();
+
+            foreach (var f in _world.LandedIslands)
+                _vfx.Dust(new Vector2(f.X + f.Island.Width / 2f, f.Y), f.Island.Width, new Color(0.75f, 0.65f, 0.55f));
+            _world.LandedIslands.Clear();
+            _world.Bounces.Clear();
+
+            if (!_world.Dirty.IsEmpty) { _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
+        }
+
+        SpriteRenderer MakeIslandView(Island isl)
+        {
+            var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6);
+            for (int y = 0; y < isl.Height; y++)
+                for (int x = 0; x < isl.Width; x++)
+                    tmp.Data[(y + 3) * tmp.Width + x + 3] = isl.Pixels[y * isl.Width + x];
+            var tex = new Texture2D(tmp.Width, tmp.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[tmp.Width * tmp.Height];
+            for (int y = 0; y < tmp.Height; y++)
+                for (int x = 0; x < tmp.Width; x++)
+                    px[y * tmp.Width + x] = TerrainRenderer.ColorAt(tmp, x, y);
+            tex.SetPixels32(px); tex.Apply(false, true);
+            var sr = NewSprite("Island", Sprite.Create(tex, new Rect(0, 0, tmp.Width, tmp.Height), Vector2.zero, 1f, 0, SpriteMeshType.FullRect), 1);
+            return sr;
+        }
+
+        void UpdateViews(float dt)
+        {
+            float t = Time.time;
+            foreach (var kv in _moleViews)
+            {
+                var m = kv.Key; var sr = kv.Value;
+                if (m.Drowned) { sr.enabled = false; _hud.MoleLabel(m.Id, Color.white).gameObject.SetActive(false); continue; }
+                if (!m.Alive) { sr.sprite = Art.Tomb; sr.flipX = false; }
+                else
+                {
+                    int pose = m.Knocked || (!m.Grounded && m.VY < -150) ? 2 : (m.WalkingThisTick && ((int)(t * 8) % 2 == 0) ? 1 : 0);
+                    if (_aiming && m == _active) pose = 0;
+                    // Moles get scared when the active player aims near them.
+                    if (_aiming && m != _active && m.Team != _team && Mathf.Abs(m.X - _active.X) < 900) pose = 2;
+                    sr.sprite = Art.Mole(m.Team, pose);
+                    bool faceRight = m.Facing > 0;
+                    if (_aiming && m == _active) faceRight = Mathf.Cos(_aimAngle) >= 0;
+                    sr.flipX = !faceRight;
+                }
+                float squash = m.Alive && m.Grounded && m == _active && _phase == Phase.Play ? 1f + 0.04f * Mathf.Sin(t * 6f) : 1f;
+                sr.transform.position = new Vector3(m.X, m.Y - 1, 0);
+                sr.transform.localScale = new Vector3(1f / squash, squash, 1);
+
+                var label = _hud.MoleLabel(m.Id, Art.TeamColors[m.Team]);
+                label.gameObject.SetActive(m.Alive && _phase != Phase.Curtain);
+                label.text = $"{m.Name}\n{m.Hp}";
+                _hud.PlaceAtWorld(label.rectTransform, _cam, new Vector3(m.X, m.Y + 44));
+            }
+
+            // Active mole marker
+            bool showMarker = _active != null && _active.Alive && (_phase == Phase.Play);
+            _marker.enabled = showMarker && !_aiming;
+            if (showMarker)
+            {
+                _marker.color = Art.TeamColors[_team];
+                _marker.transform.position = new Vector3(_active.X, _active.Y + 72 + 6 * Mathf.Sin(t * 5), 0);
+            }
+
+            // Projectiles
+            foreach (var p in _world.Projectiles)
+            {
+                if (!_projViews.TryGetValue(p, out var sr))
+                {
+                    sr = NewSprite("Projectile", p.Type == WeaponType.Rocket ? Art.Rocket : Art.Grenade, 22);
+                    _projViews[p] = sr;
+                }
+                sr.transform.position = new Vector3(p.X, p.Y, 0);
+                if (p.Type == WeaponType.Rocket)
+                {
+                    sr.transform.rotation = Quaternion.Euler(0, 0, p.Angle * Mathf.Rad2Deg);
+                    if (Time.frameCount % 2 == 0) _vfx.Smoke(new Vector2(p.X, p.Y) - new Vector2(Mathf.Cos(p.Angle), Mathf.Sin(p.Angle)) * 12, 10);
+                }
+                else sr.transform.Rotate(0, 0, -p.VX * dt * 3f);
+            }
+            var stale = new List<Projectile>();
+            foreach (var kv in _projViews) if (!_world.Projectiles.Contains(kv.Key)) stale.Add(kv.Key);
+            foreach (var p in stale) { Destroy(_projViews[p].gameObject); _projViews.Remove(p); }
+
+            // Falling islands
+            var gone = new List<FallingIsland>();
+            foreach (var kv in _islandViews)
+            {
+                if (kv.Key.Done) { gone.Add(kv.Key); continue; }
+                kv.Value.transform.position = new Vector3(kv.Key.X - 3, kv.Key.Y - 3, 0);
+            }
+            foreach (var f in gone) { Destroy(_islandViews[f].gameObject); _islandViews.Remove(f); }
+
+            // Aim preview
+            if (_aiming && _active != null)
+            {
+                float seconds = 0.35f + 0.25f * _aimPower;
+                _world.Predict(_active, _weapon, _aimAngle, _aimPower, seconds, _pred);
+                for (int i = 0; i < _aimDots.Count; i++)
+                {
+                    bool on = i < _pred.Count;
+                    _aimDots[i].enabled = on;
+                    if (on)
+                    {
+                        _aimDots[i].transform.position = new Vector3(_pred[i].x, _pred[i].y, 0);
+                        _aimDots[i].color = new Color(1, 1, 1, 1f - i / (float)_pred.Count * 0.6f);
+                    }
+                }
+                _powerRing.enabled = true;
+                _powerRing.color = new Color(1f, 1f - _aimPower, 0.2f, 0.35f);
+                float r = 20 + 60 * _aimPower;
+                _powerRing.transform.position = new Vector3(_active.X, _active.CenterY, 0);
+                _powerRing.transform.localScale = Vector3.one * r * 2;
+            }
+            else
+            {
+                foreach (var d in _aimDots) d.enabled = false;
+                _powerRing.enabled = false;
+            }
+
+            // Water bob
+            float wave = Mathf.Sin(t * 1.3f) * 3f;
+            _waterFront.position = new Vector3(_world.Mask.Width / 2f + Mathf.Sin(t * 0.7f) * 40f, TwoTowersMap.WaterLevel + 4 + wave, 0);
+            _waterBack.position = new Vector3(_world.Mask.Width / 2f - Mathf.Sin(t * 0.5f) * 40f, TwoTowersMap.WaterLevel + 16 - wave, 0);
+            _vfx.Wind = _world.Wind;
+        }
+
+        // ---------------- camera ----------------
+
+        void UpdateCamera(float dt)
+        {
+            if (!_followUser)
+            {
+                Vector3 target = _cam.transform.position;
+                if (_world.Projectiles.Count > 0) { var p = _world.Projectiles[0]; target = new Vector3(p.X, p.Y, 0); }
+                else if (_world.Islands.Count > 0) { var f = _world.Islands[0]; target = new Vector3(f.X + f.Island.Width / 2f, f.Y + f.Island.Height / 2f, 0); }
+                else if (_active != null && _phase != Phase.Settle) target = new Vector3(_active.X + (_aiming ? Mathf.Cos(_aimAngle) * 120 : 0), _active.Y + 60, 0);
+                else
+                {
+                    var flying = _world.Moles.Find(m => !m.Grounded && !m.Drowned);
+                    if (flying != null) target = new Vector3(flying.X, flying.Y, 0);
+                    else if (_active != null) target = new Vector3(_active.X, _active.Y + 60, 0);
+                }
+                _camTarget = target;
+                var pos = Vector3.Lerp(_cam.transform.position, new Vector3(target.x, target.y, -10), 1f - Mathf.Exp(-dt * 4f));
+                _cam.transform.position = pos;
+            }
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, _zoom, 1f - Mathf.Exp(-dt * 8f));
+            ClampCamera();
+
+            // Shake (visual only)
+            Vector3 basePos = _cam.transform.position;
+            if (_vfx.Shake > 0)
+            {
+                float s = _vfx.Shake * 14f;
+                _cam.transform.position = basePos + new Vector3(Random.Range(-s, s), Random.Range(-s, s), 0);
+            }
+
+            // Sky and hills follow with parallax.
+            float h = _cam.orthographicSize, w = h * _cam.aspect;
+            _sky.position = new Vector3(basePos.x, basePos.y, 0);
+            _sky.localScale = new Vector3(w * 3f, h * 3f / 64f, 1);
+            _hills.position = new Vector3(basePos.x * 0.6f + _world.Mask.Width * 0.2f, basePos.y * 0.6f + 100f, 0);
+        }
+
+        void ClampCamera()
+        {
+            float h = _cam.orthographicSize, w = h * _cam.aspect;
+            var p = _cam.transform.position;
+            float W = _world.Mask.Width, H = _world.Mask.Height;
+            p.x = w * 2 >= W + 400 ? W / 2 : Mathf.Clamp(p.x, w - 200, W + 200 - w);
+            p.y = h * 2 >= H ? H / 2 : Mathf.Clamp(p.y, h + 20, H - h);
+            p.z = -10;
+            _cam.transform.position = p;
+        }
+
+        // ---------------- input ----------------
+
+        struct Ptr { public int Id; public Vector2 Pos; public bool Began, Ended; }
+        readonly List<Ptr> _ptrs = new List<Ptr>();
+
+        void CollectPointers()
+        {
+            _ptrs.Clear();
+            foreach (var t in Touch.activeTouches)
+            {
+                var ph = t.phase;
+                _ptrs.Add(new Ptr
+                {
+                    Id = t.touchId, Pos = t.screenPosition,
+                    Began = ph == UnityEngine.InputSystem.TouchPhase.Began,
+                    Ended = ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled
+                });
+            }
+            if (_ptrs.Count == 0 && Mouse.current != null)
+            {
+                var m = Mouse.current;
+                if (m.leftButton.isPressed || m.leftButton.wasReleasedThisFrame)
+                    _ptrs.Add(new Ptr { Id = -1, Pos = m.position.ReadValue(), Began = m.leftButton.wasPressedThisFrame, Ended = m.leftButton.wasReleasedThisFrame });
+                float scroll = m.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f) _zoom = Mathf.Clamp(_zoom * (scroll > 0 ? 0.9f : 1.1f), 120f, 1300f);
+            }
+        }
+
+        int _aimPointer = int.MinValue, _panPointer = int.MinValue;
+        readonly HashSet<int> _uiPointers = new HashSet<int>();
+
+        void HandleInput()
+        {
+            CollectPointers();
+            _walkDir = 0;
+            var kb = Keyboard.current;
+
+            if (_phase == Phase.Curtain || _phase == Phase.GameOver)
+            {
+                foreach (var p in _ptrs)
+                {
+                    if (!p.Began) continue;
+                    if (_phase == Phase.GameOver) { if (_hud.Hit(_hud.BtnRestart, p.Pos)) { _hud.Loading.gameObject.SetActive(true); NewMatch(); } }
+                    else { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+                }
+                if (_phase == Phase.Curtain && kb != null && kb.spaceKey.wasPressedThisFrame) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+                return;
+            }
+
+            bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
+
+            // Pinch zoom with two non-UI fingers.
+            var free = _ptrs.FindAll(p => !_uiPointers.Contains(p.Id) && p.Id != _aimPointer);
+            if (free.Count >= 2)
+            {
+                float d = Vector2.Distance(free[0].Pos, free[1].Pos);
+                if (_pinchDist > 0) _zoom = Mathf.Clamp(_zoom * _pinchDist / Mathf.Max(1, d), 120f, 1300f);
+                _pinchDist = d;
+                _panPointer = int.MinValue;
+            }
+            else _pinchDist = 0;
+
+            foreach (var p in _ptrs)
+            {
+                if (p.Began)
+                {
+                    if (IsOverUi(p.Pos)) { _uiPointers.Add(p.Id); OnUiTap(p.Pos); }
+                    else if (canAct && _phase == Phase.Play && !_shotFired && _aimPointer == int.MinValue && NearActive(p.Pos) && _weapon != WeaponType.Skip)
+                    { _aimPointer = p.Id; _aiming = true; _aimScreen = p.Pos; _aimPower = 0; }
+                    else if (free.Count < 2) { _panPointer = p.Id; _lastPan = p.Pos; }
+                }
+
+                if (_uiPointers.Contains(p.Id))
+                {
+                    if (canAct && _hud.Hit(_hud.BtnLeft, p.Pos)) _walkDir = -1;
+                    if (canAct && _hud.Hit(_hud.BtnRight, p.Pos)) _walkDir = 1;
+                }
+                else if (p.Id == _aimPointer)
+                {
+                    UpdateAim(p.Pos);
+                    if (p.Ended)
+                    {
+                        _aimPointer = int.MinValue; _aiming = false;
+                        if (_aimPower > 0.06f && _phase == Phase.Play) Fire();
+                    }
+                }
+                else if (p.Id == _panPointer && free.Count < 2)
+                {
+                    Vector2 delta = p.Pos - _lastPan;
+                    if (delta.sqrMagnitude > 4f || _followUser)
+                    {
+                        float k = _cam.orthographicSize * 2f / Screen.height;
+                        _cam.transform.position -= new Vector3(delta.x * k, delta.y * k, 0);
+                        _followUser = true;
+                        _lastPan = p.Pos;
+                    }
+                }
+
+                if (p.Ended)
+                {
+                    _uiPointers.Remove(p.Id);
+                    if (p.Id == _panPointer) _panPointer = int.MinValue;
+                }
+            }
+            if (_ptrs.Count == 0) { _uiPointers.Clear(); _panPointer = int.MinValue; if (_aimPointer != int.MinValue) { _aimPointer = int.MinValue; _aiming = false; } }
+
+            // Keyboard (editor / desktop testing)
+            if (kb != null && canAct)
+            {
+                if (kb.leftArrowKey.isPressed || kb.aKey.isPressed) _walkDir = -1;
+                if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) _walkDir = 1;
+                if (kb.enterKey.wasPressedThisFrame) _jumpQueued = true;
+                if (kb.backspaceKey.wasPressedThisFrame) _flipQueued = true;
+            }
+        }
+
+        bool IsOverUi(Vector2 s) =>
+            _hud.Hit(_hud.BtnLeft, s) || _hud.Hit(_hud.BtnRight, s) || _hud.Hit(_hud.BtnJump, s) ||
+            _hud.Hit(_hud.BtnWeapon, s) || _hud.Hit(_hud.BtnFuse, s) || _hud.Hit(_hud.BtnSkip, s);
+
+        void OnUiTap(Vector2 s)
+        {
+            bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
+            if (_hud.Hit(_hud.BtnJump, s) && canAct)
+            {
+                if (Time.time - _lastJumpTap < 0.3f) _flipQueued = true; else _jumpQueued = true;
+                _lastJumpTap = Time.time;
+            }
+            if (_hud.Hit(_hud.BtnWeapon, s) && _phase == Phase.Play && !_shotFired)
+                _weapon = _weapon == WeaponType.Rocket ? WeaponType.Grenade : WeaponType.Rocket;
+            if (_hud.Hit(_hud.BtnFuse, s) && _phase == Phase.Play)
+                _fuse = _fuse % 5 + 1;
+            if (_hud.Hit(_hud.BtnSkip, s) && _phase == Phase.Play)
+            { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
+        }
+
+        bool NearActive(Vector2 screen)
+        {
+            if (_active == null || !_active.Alive) return false;
+            Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.CenterY, 0));
+            float px = Screen.height * 0.12f; // generous finger radius
+            return Vector2.Distance(ms, screen) < px;
+        }
+
+        void UpdateAim(Vector2 finger)
+        {
+            Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.CenterY, 0));
+            Vector2 pull = ms - finger; // slingshot: pull back to shoot forward
+            float maxPull = Screen.height * 0.32f;
+            float len = pull.magnitude;
+            if (len < Screen.height * 0.03f) { _aimPower = 0; return; }
+            _aimAngle = Mathf.Atan2(pull.y, pull.x);
+            _aimPower = Mathf.Clamp01(len / maxPull);
+            if (Mathf.Abs(Mathf.Cos(_aimAngle)) > 0.05f) _active.Facing = Mathf.Cos(_aimAngle) > 0 ? 1 : -1;
+        }
+
+        // ---------------- test hooks ----------------
+
+        public bool IsReady => _phase != Phase.Loading && _world != null;
+        public World SimWorld => _world;
+        public Camera Cam => _cam;
+        public Canvas HudCanvas => _hud.Root.GetComponent<Canvas>();
+        public Mole ActiveMole => _active;
+        public void DebugDismissCurtain() { if (_phase == Phase.Curtain) { _hud.Curtain.SetActive(false); _phase = Phase.Play; } }
+        public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; }
+        public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; Fire(); }
+        public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _cam.transform.position = new Vector3(at.x, at.y, -10); }
+        public void DebugFollow() { _followUser = false; }
+
+        // ---------------- HUD ----------------
+
+        void UpdateHud(float dt)
+        {
+            _hud.Timer.text = _phase == Phase.Settle ? "…" : Mathf.CeilToInt(Mathf.Max(0, _timer)).ToString();
+            _hud.Timer.color = _phase == Phase.Retreat ? new Color(1f, 0.5f, 0.4f) : Color.white;
+            _hud.TurnLabel.text = _active != null ? $"{Art.TeamNames[_team]}: {_active.Name}" : "";
+            _hud.TurnLabel.color = Art.TeamColors[_team];
+
+            float w = _world.Wind / 10f;
+            _hud.WindBar.sizeDelta = new Vector2(Mathf.Abs(w) * 130f, 16);
+            _hud.WindBar.anchoredPosition = new Vector2(w * 65f, 0);
+            _hud.WindArrow.anchoredPosition = new Vector2(w * 130f + Mathf.Sign(w) * 14f, 0);
+            _hud.WindArrow.localScale = new Vector3(w < 0 ? -1 : 1, 1, 1);
+            _hud.WindArrow.gameObject.SetActive(Mathf.Abs(w) > 0.001f);
+            _hud.WindLabel.text = _world.Wind == 0 ? "Ветра нет" : $"Ветер {Mathf.Abs(_world.Wind)}";
+
+            for (int t = 0; t < 2; t++)
+            {
+                int sum = 0, max = 0;
+                foreach (var m in _world.Moles) if (m.Team == t) { max += 100; if (m.Alive) sum += m.Hp; }
+                _hud.TeamBars[t].rectTransform.sizeDelta = new Vector2(360f * sum / Mathf.Max(1, max), 26);
+                _hud.TeamBarLabels[t].text = $"{Art.TeamNames[t]}  {sum}";
+            }
+
+            _hud.WeaponLabel.text = _weapon == WeaponType.Rocket ? "Ракетница" : "Граната";
+            _hud.FuseGo.SetActive(_weapon == WeaponType.Grenade);
+            _hud.FuseLabel.text = $"Таймер {_fuse} с";
+
+            string center = "";
+            if (_phase == Phase.Play && !_aiming && !_shotFired && _timer > TurnTime - 6f) center = "Тяните от крота назад, чтобы прицелиться";
+            if (_aiming) center = $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
+            if (_phase == Phase.Retreat) center = "Отбегайте!";
+            _hud.Center.text = center;
+
+            _hud.UpdatePopups(_cam, dt);
+        }
+    }
+}
