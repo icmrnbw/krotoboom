@@ -52,11 +52,12 @@ namespace Krotoboom.Tests
         }
     
         [Test]
-        public void EverySpawnedMoleCanWalkUpTheStairs()
+        public void EverySpawnedMoleCanReachBothWallsAndClimbTheStairs()
         {
             var fails = new List<string>();
             for (int mi = 0; mi < 6; mi++)
             {
+                bool climbed = false;
                 foreach (int dir in new[] { -1, 1 })
                 {
                     var spawns = new List<SpawnPoint>();
@@ -65,11 +66,15 @@ namespace Krotoboom.Tests
                     for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
                     var m = w.Moles[mi];
                     float y0 = m.Y;
-                    for (int i = 0; i < 60 * 10; i++) w.Step(m, dir, false, false);
-                    if (m.Y - y0 > TwoTowersMap.FloorHeight * 0.8f) goto ok;
-                    if (dir == 1) fails.Add($"mole{mi} at x={m.X:F0} y0={y0:F0} y={m.Y:F0}");
+                    // Walk to the wall (window or stairs side) on the same floor.
+                    for (int i = 0; i < 60 * 5; i++) w.Step(m, dir, false, false);
+                    if (System.Math.Abs(m.Y - y0) > 1) fails.Add($"mole{mi} dir{dir}: left its floor walking to the wall (dy={m.Y - y0:F0})");
+                    float wallX = m.X;
+                    // Turn round, hop on to the stairs and walk up.
+                    for (int i = 0; i < 60 * 10; i++) w.Step(m, -dir, i == 3, false);
+                    if (m.Y - y0 > TwoTowersMap.FloorHeight - 2) climbed = true;
                 }
-                ok:;
+                if (!climbed) fails.Add($"mole{mi}: could not climb to the next floor");
             }
             Assert.That(fails, Is.Empty, string.Join("\n", fails));
         }

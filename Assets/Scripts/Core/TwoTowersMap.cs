@@ -75,7 +75,7 @@ namespace Krotoboom.Core
                 int f = floorsOrder[i % floorsOrder.Length];
                 float floorY = baseY + Slab + f * FloorHeight;
                 // Stand in the open half of the floor, away from the staircase.
-                float offset = Wall + 119 + (i % 2) * 35; // past the stairwell hole from below, short of this floor's ramp
+                float offset = Wall + 50 + (i % 2) * 40; // between the wall and the stairwell from below
                 spawns.Add(new SpawnPoint { Team = 0, X = SpawnX(leftX, f, true, offset), Y = floorY + 2 });
                 spawns.Add(new SpawnPoint { Team = 1, X = SpawnX(rightX, f, false, offset), Y = floorY + 2 });
             }
@@ -114,48 +114,39 @@ namespace Krotoboom.Core
                 if (f == FloorCount) break;
 
                 int floorTop = y + Slab;
-                // Windows: wide on the side facing the enemy, narrow on the back.
-                // Windows only on the side facing the enemy; the back wall is the tower's backbone.
-                int winY0 = floorTop + 34, winY1 = floorTop + 100;
-                // Only on floors whose stairs climb on the window side: there the stair strip bridges
-                // the opening. Elsewhere the wall piece is what holds the floor above to the tower.
-                if (StairsOnRight(f, facingRight) == facingRight)
-                {
-                    if (facingRight) Fill(m, x1 - Wall, winY0, x1, winY1, Mat.Air);
-                    else Fill(m, x0, winY0, x0 + Wall, winY1, Mat.Air);
-                }
+                // A window on every floor, on the side facing the enemy, low enough to shoot from.
+                // (The back wall fills it and keeps the wall pieces attached to each other.)
+                int winY0 = floorTop + 8, winY1 = floorTop + 86;
+                if (facingRight) Fill(m, x1 - Wall, winY0, x1, winY1, Mat.Air);
+                else Fill(m, x0, winY0, x0 + Wall, winY1, Mat.Air);
 
-                // Stairs to the next floor: a hole in the ceiling slab and a stepped ramp under it.
+                // Stairs to the next floor: a wooden flight that starts by the wall on its side and
+                // climbs towards the middle; the hole in the ceiling is over its upper part, so a mole
+                // walks off the top step straight onto the next floor.
                 if (f < FloorCount)
                 {
-                    bool holeOnRight = StairsOnRight(f, facingRight);
-                    int holeW = 90;
-                    // Keep a strip of slab against the wall: a hole touching the wall would cut
-                    // the floors above off the tower's backbone.
-                    const int keep = 16;
-                    int hx0 = holeOnRight ? x1 - Wall - keep - holeW : x0 + Wall + keep;
-                    int kx0 = holeOnRight ? x1 - Wall - keep : x0 + Wall;
-                    int floorTopK = floorTop, nextYK = y + FloorHeight;
-                    ramps.Add(() => Fill(m, kx0, floorTopK, kx0 + keep, nextYK, Mat.Brick)); // no pocket behind the ramp
+                    bool right = StairsOnRight(f, facingRight);
+                    int wallIn = right ? x1 - Wall : x0 + Wall;   // inner face of the wall on the stairs side
+                    int dir = right ? -1 : 1;                      // towards the middle of the tower
+                    int stepsCount = FloorHeight / 6;              // 6 px up per step...
+                    const int d0 = 10, stepW = 8;                  // ...8 px across, starting 10 px from the wall
+                    int topD = d0 + stepsCount * stepW;            // where the next floor begins
+                    const int holeW = 90;
                     int nextY = y + FloorHeight;
-                    holes.Add((hx0, nextY, hx0 + holeW, nextY + Slab)); // cut after all slabs are laid
-                    // Steps: 6 px up every 8 px across, rising towards the hole.
-                    int rise = FloorHeight; // from floorTop up to next floorTop
-                    int stepsCount = rise / 6;
-                    int run = stepsCount * 8;
-                    int startX = holeOnRight ? hx0 + holeW - run : hx0 + run;
+                    int ha = wallIn + dir * (topD - holeW), hb = wallIn + dir * topD;
+                    holes.Add((Math.Min(ha, hb), nextY, Math.Max(ha, hb), nextY + Slab)); // cut after all slabs are laid
                     int floorTopC = floorTop;
-                    ramps.Add(() => {
-                    int floorTop = floorTopC; // ramps go in after the holes, or the holes would eat the top steps
-                    for (int s = 0; s < stepsCount; s++)
+                    ramps.Add(() =>
                     {
-                        int sy = floorTop + s * 6;
-                        int sx = holeOnRight ? startX + s * 8 : startX - s * 8;
-                        int a = holeOnRight ? sx : sx - 8;
-                        int b = a + 8 + 0;
-                        Fill(m, Math.Max(x0 + Wall, a), sy, Math.Min(x1 - Wall, b), sy + 6, Mat.Brick);
-                        Fill(m, Math.Max(x0 + Wall, a), floorTop, Math.Min(x1 - Wall, b), sy, Mat.Brick); // solid: nothing can hide under it
-                    }
+                        for (int s = 0; s < stepsCount; s++)
+                        {
+                            int sy = floorTopC + s * 6;
+                            // Tread plus a thin stringer. The flight starts a hop above the floor, so moles
+                            // can walk beneath it (to the window) and jump on to climb.
+                            if (sy - 8 < floorTopC + 12) continue;
+                            int ea = wallIn + dir * (d0 + s * stepW), eb = wallIn + dir * (d0 + (s + 1) * stepW);
+                            Fill(m, Math.Min(ea, eb), sy - 8, Math.Max(ea, eb), sy + 6, Mat.Wood);
+                        }
                     });
                 }
             }

@@ -129,10 +129,23 @@ namespace Krotoboom.Core
 
         // ---------------- moles ----------------
 
-        bool BoxHit(float x, float y)
+        /// <summary>
+        /// Mole collision box. Wood (stairs) only counts at the feet row, so moles walk up stairs
+        /// but pass under and jump through them; nothing can get boxed in beneath a staircase.
+        /// </summary>
+        bool BoxHit(float x, float y, bool woodAtFeet = true)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
-            return Mask.BoxSolid(xi - Mole.HalfW, yi, xi + Mole.HalfW, yi + Mole.H - 1);
+            for (int py = yi; py <= yi + Mole.H - 1; py++)
+                for (int px = xi - Mole.HalfW; px <= xi + Mole.HalfW; px++)
+                {
+                    if (!Mask.InBounds(px, py)) continue;
+                    byte t = Mat.Type(Mask.Data[py * Mask.Width + px]);
+                    if (t == Mat.Air) continue;
+                    if (t == Mat.Wood && (py != yi || !woodAtFeet)) continue;
+                    return true;
+                }
+            return false;
         }
 
         // Must agree exactly with the landing test in StepMole, otherwise a mole on a ledge
@@ -186,7 +199,7 @@ namespace Krotoboom.Core
                     }
                     if (sy != 0)
                     {
-                        if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy)) m.Y += sy;
+                        if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy, woodAtFeet: sy < 0)) m.Y += sy;
                         else if (sy < 0)
                         {
                             float speed = (float)Math.Sqrt(m.VX * m.VX + m.VY * m.VY);
@@ -400,7 +413,6 @@ namespace Krotoboom.Core
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {
                 if (isl.Count < 150) { Dirty.Add(Rect(isl)); NewIslands.Add(new FallingIsland { Island = isl, X = isl.OriginX, Y = isl.OriginY, Done = true }); continue; }
-                if (isl.Count >= 2000) Mask.LiftBackWall(isl);
                 var f = new FallingIsland { Island = isl, X = isl.OriginX, Y = isl.OriginY };
                 for (int py = 0; py < isl.Height; py++)
                     for (int px = 0; px < isl.Width; px++)

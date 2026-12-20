@@ -10,6 +10,8 @@ namespace Krotoboom.Core
         public const byte Dirt = 1;
         public const byte Brick = 2;
         public const byte Stone = 3;
+        /// <summary>Wooden stairs: solid for shots, but moles only stand on it (one-way from below).</summary>
+        public const byte Wood = 4;
         public const byte TypeMask = 0x0F;
         public const byte Burnt = 0x10;
         /// <summary>Decorative wall behind air (tower interiors). Not solid.</summary>
@@ -17,6 +19,8 @@ namespace Krotoboom.Core
 
         public static byte Type(byte v) => (byte)(v & TypeMask);
         public static bool IsSolid(byte v) => (v & TypeMask) != Air;
+        /// <summary>Holds the structure together: solid material or the tower back wall.</summary>
+        public static bool IsStructural(byte v) => (v & TypeMask) != Air || (v & BackWall) != 0;
     }
 
     /// <summary>A rectangle of changed pixels, inclusive min, exclusive max.</summary>
@@ -117,7 +121,14 @@ namespace Krotoboom.Core
                     byte t = (byte)(v & Mat.TypeMask);
                     if (t == Mat.Air)
                     {
-                        if ((v & Mat.BackWall) != 0 && d2 <= r2 && (v & Mat.Burnt) == 0) { Data[row + x] = (byte)(Mat.BackWall | Mat.Burnt); dirty.Add(x, y); } // scorch, keep the wall
+                        if ((v & Mat.BackWall) != 0)
+                        {
+                            // Breach in the back wall (it holds the tower together, so it must go too),
+                            // scorched around the edge.
+                            if (d2 <= r2) Data[row + x] = Mat.Air;
+                            else Data[row + x] = (byte)(v | Mat.Burnt);
+                            dirty.Add(x, y);
+                        }
                         continue;
                     }
                     bool remove = t == Mat.Stone ? d2 <= sr2 : d2 <= r2;
@@ -159,7 +170,7 @@ namespace Krotoboom.Core
                 {
                     int x = cx + (int)Math.Round(Math.Cos(a) * (seedR + ring));
                     int y = cy + (int)Math.Round(Math.Sin(a) * (seedR + ring));
-                    if (!Solid(x, y)) continue;
+                    if (!InBounds(x, y) || !Mat.IsStructural(Data[y * Width + x])) continue;
                     int idx = y * Width + x;
                     if (Visited(idx)) continue;
                     if (!ExploreFloating(idx, maxIslandPixels)) continue;
@@ -202,7 +213,7 @@ namespace Krotoboom.Core
         {
             if (!InBounds(x, y)) return;
             int i = y * Width + x;
-            if ((Data[i] & Mat.TypeMask) == 0) return;
+            if (!Mat.IsStructural(Data[i])) return;
             if (Visited(i))
             {
                 // Visited by an earlier search, which only stops early on an anchor.
@@ -239,7 +250,9 @@ namespace Krotoboom.Core
                 isl.Pixels[(y - minY) * isl.Width + (x - minX)] = Data[i];
                 Data[i] = Mat.Air;
             }
-            isl.Count = _component.Count;
+            int solid = 0;
+            foreach (var i in _component) if (Mat.IsSolid(isl.Pixels[(i / Width - minY) * isl.Width + (i % Width - minX)])) solid++;
+            isl.Count = solid; // back wall pixels ride along but don't count
             return isl;
         }
 

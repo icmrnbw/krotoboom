@@ -155,6 +155,13 @@ namespace Krotoboom.Game
                     float k = Noise(((x + off) / bw) * 5, row * 11) * 0.18f;
                     return Shade(new Color32(150, 156, 170, 255), k - 0.08f + n * 0.05f);
                 }
+                case Mat.Wood:
+                {
+                    // Planks along the stairs with dark seams.
+                    bool seam = (y % 7) == 0 || ((x + (y / 7) * 13) % 31) == 0;
+                    if (seam) return new Color32(96, 62, 34, 255);
+                    return Shade(new Color32(176, 122, 70, 255), n * 0.1f - 0.05f);
+                }
             }
             return new Color32(255, 0, 255, 255);
         }
