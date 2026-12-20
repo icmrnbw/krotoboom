@@ -10,7 +10,7 @@ namespace Krotoboom.Game
         public RectTransform Root;
         public Text Timer, TurnLabel, WindLabel, WeaponLabel, FuseLabel, CurtainTitle, CurtainHint, Center, Loading;
         public RectTransform WindArrow, WindBar;
-        public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnRestart;
+        public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot;
         public GameObject Curtain, FuseGo, RestartGo;
         public Image[] TeamBars = new Image[2];
         public Text[] TeamBarLabels = new Text[2];
@@ -71,8 +71,13 @@ namespace Krotoboom.Game
             Curtain = cur.gameObject;
             CurtainTitle = MakeText(cur.rectTransform, "", 90, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1600, 140), Color.white);
             CurtainHint = MakeText(cur.rectTransform, "Нажмите, чтобы начать ход", 40, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1400, 70), new Color(1, 1, 1, 0.8f));
-            BtnRestart = Button(cur.rectTransform, "Ещё раз", new Vector2(0.5f, 0.5f), new Vector2(0, -200), new Vector2(360, 120), new Color(0.95f, 0.6f, 0.15f, 1f), 44, out _);
-            RestartGo = BtnRestart.gameObject;
+            // Mode choice: at start and after a match.
+            var modes = new GameObject("Modes", typeof(RectTransform)).GetComponent<RectTransform>();
+            modes.SetParent(cur.rectTransform, false);
+            modes.anchorMin = modes.anchorMax = new Vector2(0.5f, 0.5f); modes.sizeDelta = Vector2.zero;
+            BtnHotseat = Button(modes, "Двое на одном телефоне", new Vector2(0.5f, 0.5f), new Vector2(-300, -210), new Vector2(540, 130), new Color(0.3f, 0.55f, 0.85f, 1f), 38, out _);
+            BtnVsBot = Button(modes, "Против бота", new Vector2(0.5f, 0.5f), new Vector2(300, -210), new Vector2(540, 130), new Color(0.95f, 0.6f, 0.15f, 1f), 38, out _);
+            RestartGo = modes.gameObject;
             RestartGo.SetActive(false);
 
             Loading = MakeText(Root, "Загрузка…", 60, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 100), Color.white);

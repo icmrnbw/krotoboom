@@ -78,5 +78,42 @@ namespace Krotoboom.Tests
             }
             Assert.That(fails, Is.Empty, string.Join("\n", fails));
         }
+    
+        [Test]
+        public void BotVersusBotFinishesAMatch()
+        {
+            var spawns = new List<SpawnPoint>();
+            var g = new World(TwoTowersMap.Generate(777, spawns, 3), TwoTowersMap.WaterLevel);
+            foreach (var s in spawns) g.AddMole(s.Team, "m", s.X, s.Y);
+            for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
+            var rng = new Random(5);
+            int team = 0; int[] next = { 0, 0 };
+            int turn = 0;
+            for (; turn < 120; turn++)
+            {
+                var list = g.Moles.FindAll(m => m.Team == team && m.Alive);
+                var me = list[next[team]++ % list.Count];
+                g.Wind = rng.Next(-10, 11);
+                var plan = Bot.Plan(g, me, rng);
+                if (plan.WalkDir != 0)
+                {
+                    for (int i = 0; i < 240; i++) g.Step(me, plan.WalkDir, false, false);
+                    plan = Bot.Plan(g, me, rng, allowWalk: false);
+                }
+                g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+                int settled = 0;
+                for (int t = 0; t < 60 * 15 && settled < 40; t++)
+                {
+                    g.Step(null, 0, false, false);
+                    g.Explosions.Clear(); g.Damages.Clear(); g.NewIslands.Clear(); g.LandedIslands.Clear(); g.Bounces.Clear(); g.Splashes.Clear();
+                    settled = g.IsSettled() ? settled + 1 : 0;
+                }
+                foreach (var m in g.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
+                if (!g.Moles.Exists(m => m.Team == 0 && m.Alive) || !g.Moles.Exists(m => m.Team == 1 && m.Alive)) break;
+                team = 1 - team;
+            }
+            UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns");
+            Assert.That(turn, Is.LessThan(120), "bots finish a match");
+        }
     }
 }

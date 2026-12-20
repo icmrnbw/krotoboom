@@ -285,6 +285,15 @@ namespace Krotoboom.Core
 
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
+            var p = MakeProjectile(shooter, type, angle, power, fuse);
+            Projectiles.Add(p);
+            return p;
+        }
+
+        public const int RocketRadius = 60, RocketDamage = 50, GrenadeRadius = 55, GrenadeDamage = 45;
+
+        public static Projectile MakeProjectile(Mole shooter, WeaponType type, float angle, float power, float fuse)
+        {
             // power 0..1
             float speed = type == WeaponType.Rocket ? 120f + power * 830f : 100f + power * 620f;
             float cx = shooter.X, cy = shooter.CenterY + 2;
@@ -294,8 +303,24 @@ namespace Krotoboom.Core
                 Type = type, X = cx + dx * 14f, Y = cy + dy * 14f, VX = dx * speed, VY = dy * speed,
                 Fuse = fuse, OwnerId = shooter.Id, Angle = angle
             };
-            Projectiles.Add(p);
             return p;
+        }
+
+        /// <summary>
+        /// Flies a shot through the current world without changing anything (for the bot).
+        /// Returns true and the blast centre if it explodes; false if it drowns or leaves the map.
+        /// </summary>
+        public bool SimulateShot(Mole shooter, WeaponType type, float angle, float power, float fuse, out float x, out float y)
+        {
+            var p = MakeProjectile(shooter, type, angle, power, fuse);
+            for (int t = 0; t < 60 * 8; t++)
+            {
+                int r = Integrate(p, false);
+                if (r == 1) { x = p.X; y = p.Y; return true; }
+                if (r == 2) break;
+            }
+            x = p.X; y = p.Y;
+            return false;
         }
 
         /// <summary>Same physics as StepProjectile, used for the aiming preview.</summary>
@@ -335,6 +360,18 @@ namespace Krotoboom.Core
 
         void StepProjectile(Projectile p)
         {
+            int r = Integrate(p, true);
+            if (r == 1)
+            {
+                if (p.Type == WeaponType.Rocket) Explode(p.X, p.Y, RocketRadius, RocketDamage);
+                else Explode(p.X, p.Y, GrenadeRadius, GrenadeDamage);
+            }
+            if (r != 0) p.Dead = true;
+        }
+
+        /// <summary>One tick of projectile flight. 0 = flying, 1 = explodes at (p.X, p.Y), 2 = gone.</summary>
+        int Integrate(Projectile p, bool events)
+        {
             p.Age += Dt;
             p.VY -= Gravity * Dt;
             if (p.Type == WeaponType.Rocket) p.VX += Wind * WindAccel * Dt;
@@ -349,7 +386,7 @@ namespace Krotoboom.Core
                 bool terrain = HitsTerrain(nx, ny, r);
                 if (p.Type == WeaponType.Rocket && (mole != null || terrain))
                 {
-                    p.X = nx; p.Y = ny; Explode(p.X, p.Y, 60, 50); p.Dead = true; return;
+                    p.X = nx; p.Y = ny; return 1;
                 }
                 if (terrain || mole != null)
                 {
@@ -364,7 +401,7 @@ namespace Krotoboom.Core
                         // tangential friction
                         float tx = -nyn, ty = nxn; float vt = p.VX * tx + p.VY * ty;
                         p.VX -= vt * 0.15f * tx; p.VY -= vt * 0.15f * ty;
-                        if (Math.Abs(vn) > 60f) Bounces.Add(p);
+                        if (events && Math.Abs(vn) > 60f) Bounces.Add(p);
                     }
                     // nudge out of the surface
                     if (terrain && HitsTerrain(p.X, p.Y, r)) { p.X += nxn; p.Y += nyn; }
@@ -377,14 +414,15 @@ namespace Krotoboom.Core
             if (p.Type == WeaponType.Grenade)
             {
                 p.Fuse -= Dt;
-                if (p.Fuse <= 0) { Explode(p.X, p.Y, 55, 45); p.Dead = true; return; }
+                if (p.Fuse <= 0) return 1;
             }
             if (p.Y < WaterLevel - 8)
             {
-                Splashes.Add(new SplashEvent { X = p.X, Size = 0.5f });
-                p.Dead = true;
+                if (events) Splashes.Add(new SplashEvent { X = p.X, Size = 0.5f });
+                return 2;
             }
-            else if (p.X < -300 || p.X > Mask.Width + 300) p.Dead = true;
+            if (p.X < -300 || p.X > Mask.Width + 300) return 2;
+            return 0;
         }
 
         public void Explode(float x, float y, int radius, int maxDamage)

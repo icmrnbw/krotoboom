@@ -14,7 +14,7 @@ namespace Krotoboom.Game
     /// </summary>
     public sealed class GameManager : MonoBehaviour
     {
-        enum Phase { Loading, Curtain, Play, Retreat, Settle, GameOver }
+        enum Phase { Loading, Menu, Curtain, Play, Retreat, Settle, GameOver }
 
         const int MolesPerTeam = 3;
         const float TurnTime = 45f, RetreatTime = 3f;
@@ -43,6 +43,17 @@ namespace Krotoboom.Game
         WeaponType _weapon = WeaponType.Rocket;
         int _fuse = 3;
         bool _shotFired;
+
+        // --- computer opponent (plays the Blue team) ---
+        const int BotTeam = 1;
+        bool _vsBot;
+        bool BotTurn => _vsBot && _team == BotTeam;
+        int _botStage;
+        float _botT, _botLastX, _curtainAuto;
+        int _botStill;
+        bool _botWalked;
+        BotPlan _botPlan;
+        System.Threading.Tasks.Task<BotPlan> _botTask;
 
         // --- views ---
         Camera _cam;
@@ -88,10 +99,10 @@ namespace Krotoboom.Game
         IEnumerator Start()
         {
             yield return null; // let "Загрузка…" render
-            NewMatch();
+            NewMatch(showMenu: true);
         }
 
-        void NewMatch()
+        void NewMatch(bool showMenu)
         {
             foreach (Transform c in transform) Destroy(c.gameObject);
             _moleViews.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
@@ -138,8 +149,22 @@ namespace Krotoboom.Game
             _team = _rng.Next(2);
             _nextMole[0] = _nextMole[1] = 0;
             _hud.Loading.gameObject.SetActive(false);
-            _hud.RestartGo.SetActive(false);
-            BeginTurn();
+            if (showMenu)
+            {
+                // Mode choice over the freshly built map.
+                _phase = Phase.Menu;
+                _active = _world.Moles[0];
+                _hud.Curtain.SetActive(true);
+                _hud.CurtainTitle.text = "Кротобум";
+                _hud.CurtainTitle.color = new Color(1f, 0.78f, 0.3f);
+                _hud.CurtainHint.text = "Выберите режим игры";
+                _hud.RestartGo.SetActive(true);
+            }
+            else
+            {
+                _hud.RestartGo.SetActive(false);
+                BeginTurn();
+            }
             _cam.transform.position = new Vector3(_active.X, _active.Y + 60, -10);
         }
 
@@ -239,6 +264,13 @@ namespace Krotoboom.Game
             _hud.CurtainTitle.color = Art.TeamColors[_team];
             _hud.CurtainHint.text = $"Боец: {_active.Name}. Нажмите, чтобы начать ход";
             _hud.RestartGo.SetActive(false);
+            if (BotTurn)
+            {
+                _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]} (бот)";
+                _hud.CurtainHint.text = $"Боец: {_active.Name}";
+                _curtainAuto = 1.0f;
+                _botStage = 0; _botWalked = false; _botTask = null;
+            }
         }
 
         Mole PickMole(int team)
@@ -281,6 +313,12 @@ namespace Krotoboom.Game
             if (_phase == Phase.Loading || _world == null) return;
             float dt = Time.deltaTime;
             HandleInput();
+            if (_phase == Phase.Curtain && BotTurn)
+            {
+                _curtainAuto -= dt;
+                if (_curtainAuto <= 0) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+            }
+            if (_phase == Phase.Play && BotTurn && !_shotFired) BotUpdate(dt);
 
             if (_phase == Phase.Play || _phase == Phase.Retreat)
             {
@@ -569,19 +607,25 @@ namespace Krotoboom.Game
             _walkDir = 0;
             var kb = Keyboard.current;
 
-            if (_phase == Phase.Curtain || _phase == Phase.GameOver)
+            if (_phase == Phase.Curtain || _phase == Phase.GameOver || _phase == Phase.Menu)
             {
                 foreach (var p in _ptrs)
                 {
                     if (!p.Began) continue;
-                    if (_phase == Phase.GameOver) { if (_hud.Hit(_hud.BtnRestart, p.Pos)) { _hud.Loading.gameObject.SetActive(true); NewMatch(); } }
-                    else { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+                    if (_phase == Phase.Menu || _phase == Phase.GameOver)
+                    {
+                        bool hot = _hud.Hit(_hud.BtnHotseat, p.Pos), bot = _hud.Hit(_hud.BtnVsBot, p.Pos);
+                        if (!hot && !bot) continue;
+                        StartMode(bot);
+                        break;
+                    }
+                    if (!BotTurn) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
                 }
-                if (_phase == Phase.Curtain && kb != null && kb.spaceKey.wasPressedThisFrame) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+                if (_phase == Phase.Curtain && !BotTurn && kb != null && kb.spaceKey.wasPressedThisFrame) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
                 return;
             }
 
-            bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
+            bool canAct = (_phase == Phase.Play || _phase == Phase.Retreat) && !BotTurn;
 
             // Pinch zoom with two non-UI fingers.
             var free = _ptrs.FindAll(p => !_uiPointers.Contains(p.Id) && p.Id != _aimPointer);
@@ -654,6 +698,7 @@ namespace Krotoboom.Game
 
         void OnUiTap(Vector2 s)
         {
+            if (BotTurn) return;
             bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
             if (_hud.Hit(_hud.BtnJump, s) && canAct)
             {
@@ -688,6 +733,52 @@ namespace Krotoboom.Game
             if (Mathf.Abs(Mathf.Cos(_aimAngle)) > 0.05f) _active.Facing = Mathf.Cos(_aimAngle) > 0 ? 1 : -1;
         }
 
+        void StartMode(bool vsBot)
+        {
+            _vsBot = vsBot;
+            if (_phase == Phase.Menu) { _hud.RestartGo.SetActive(false); BeginTurn(); }
+            else { _hud.Loading.gameObject.SetActive(true); NewMatch(showMenu: false); }
+        }
+
+        // ---------------- computer opponent ----------------
+
+        void BotUpdate(float dt)
+        {
+            switch (_botStage)
+            {
+                case 0: // think (off the main thread; the world is quiet during the turn)
+                    if (!_active.Grounded) return;
+                    var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = !_botWalked;
+                    _botTask = System.Threading.Tasks.Task.Run(() => Bot.Plan(world, me, rng, 0.025f, walk));
+                    _botStage = 1; _botT = 0;
+                    break;
+                case 1:
+                    _botT += dt;
+                    if (!_botTask.IsCompleted || _botT < 0.7f) return;
+                    if (_botTask.IsFaulted) { Debug.LogException(_botTask.Exception); _botTask = null; _phase = Phase.Settle; _settleTime = 0; return; }
+                    _botPlan = _botTask.Result; _botTask = null;
+                    _botT = 0;
+                    if (_botPlan.WalkDir != 0) { _botWalked = true; _botStage = 2; _botStill = 0; _botLastX = _active.X; }
+                    else { _botStage = 3; _weapon = _botPlan.Weapon; _fuse = _botPlan.Fuse; }
+                    break;
+                case 2: // walk towards the enemy until stopped, then think again
+                    _walkDir = _botPlan.WalkDir;
+                    _botT += dt;
+                    _botStill = Mathf.Abs(_active.X - _botLastX) < 0.01f ? _botStill + 1 : 0;
+                    _botLastX = _active.X;
+                    if (_botT > 4f || _botStill > 10) { _walkDir = 0; _botStage = 0; }
+                    break;
+                case 3: // show the aim, then shoot
+                    _botT += dt;
+                    _aiming = true;
+                    _aimAngle = _botPlan.Angle;
+                    _aimPower = _botPlan.Power * Mathf.Clamp01(_botT / 1.0f);
+                    if (Mathf.Abs(Mathf.Cos(_aimAngle)) > 0.05f) _active.Facing = Mathf.Cos(_aimAngle) > 0 ? 1 : -1;
+                    if (_botT > 1.3f) { _aiming = false; _aimPower = _botPlan.Power; Fire(); _botStage = 4; }
+                    break;
+            }
+        }
+
         // ---------------- test hooks ----------------
 
         public bool IsReady => _phase != Phase.Loading && _world != null;
@@ -695,7 +786,18 @@ namespace Krotoboom.Game
         public Camera Cam => _cam;
         public Canvas HudCanvas => _hud.Root.GetComponent<Canvas>();
         public Mole ActiveMole => _active;
-        public void DebugDismissCurtain() { if (_phase == Phase.Curtain) { _hud.Curtain.SetActive(false); _phase = Phase.Play; } }
+        public void DebugDismissCurtain()
+        {
+            if (_phase == Phase.Menu) StartMode(false);
+            if (_phase == Phase.Curtain) { _hud.Curtain.SetActive(false); _phase = Phase.Play; }
+        }
+        public void DebugStartVsBot() { if (_phase == Phase.Menu) StartMode(true); }
+        public bool IsBotTurn => BotTurn;
+        public bool ShotFired => _shotFired;
+        public bool IsAiming => _aiming;
+        public void DebugNewMatch(bool vsBot) { _vsBot = vsBot; NewMatch(showMenu: false); }
+        public void DebugSkip() { if (_phase == Phase.Play) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; } }
+        public int Team => _team;
         public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; }
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; Fire(); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _cam.transform.position = new Vector3(at.x, at.y, -10); }

@@ -65,6 +65,22 @@ namespace Krotoboom.Tests
             yield return Wait(8f);
             Shot(gm, "09_next_turn");
             Assert.That(w.Moles.Count, Is.EqualTo(6));
+
+            // Versus the bot: it has to take its turn on its own.
+            gm.DebugNewMatch(vsBot: true);
+            yield return Wait(0.5f);
+            if (!gm.IsBotTurn) { gm.DebugDismissCurtain(); yield return Wait(0.3f); gm.DebugSkip(); }
+            float until = Time.time + 30f;
+            bool fired = false, aimShot = false;
+            while (Time.time < until && !fired)
+            {
+                if (gm.IsBotTurn && gm.IsAiming && !aimShot) { yield return Wait(0.6f); Shot(gm, "10_bot_aiming"); aimShot = true; }
+                fired = gm.IsBotTurn && gm.ShotFired;
+                yield return null;
+            }
+            Assert.That(fired, "the bot took its shot");
+            yield return Wait(3f);
+            Shot(gm, "11_after_bot_shot");
         }
 
         static IEnumerator Wait(float s)
