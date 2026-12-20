@@ -19,7 +19,7 @@ namespace Krotoboom.EditorTools
         {
             PlayerSettings.companyName = CompanyName;
             PlayerSettings.productName = ProductName;
-            PlayerSettings.bundleVersion = "0.7.1";
+            PlayerSettings.bundleVersion = "0.8.0";
 
             var android = NamedBuildTarget.Android;
             PlayerSettings.SetApplicationIdentifier(android, AndroidPackage);
@@ -27,7 +27,7 @@ namespace Krotoboom.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
-            PlayerSettings.Android.bundleVersionCode = 11;
+            PlayerSettings.Android.bundleVersionCode = 12;
 
             // Landscape game: lock to landscape both ways.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

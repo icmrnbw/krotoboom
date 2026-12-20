@@ -4,28 +4,25 @@ using System.Collections.Generic;
 namespace Krotoboom.Core
 {
     /// <summary>
-    /// Rigid bodies: building blocks that lost their support and loose lumps of ground. They fall,
-    /// slide, tumble, knock into each other, take impact damage and are written back into the mask
-    /// when they come to rest. Pure C# with no engine physics, so an authoritative host can run it.
+    /// Loose lumps of ground: they fall, slide, tumble and knock into each other, and are written
+    /// back into the mask when they come to rest. (Building blocks use the Box2D physics instead.)
     /// </summary>
     public sealed partial class World
     {
         public const int CrumbPixels = 60;      // smaller loose bits just turn into dust
         const float Restitution = 0.12f, Friction = 0.7f;
-        const float ImpactSafe = 140f;          // impacts slower than this do no damage
-        const float ImpactDamageK = 0.22f;
         const int MaxDebris = 220;
         const int PairHull = 160;               // hull points used against other bodies
 
         /// <summary>Makes a rigid body from loose pixels and adds it to the world (or dust if tiny).</summary>
-        FallingIsland MakeRigid(Island isl, int generation, Block block = null)
+        FallingIsland MakeRigid(Island isl, int generation)
         {
-            if ((isl.Count < CrumbPixels && block == null) || isl.Count < 12 || Islands.Count >= MaxDebris)
+            if (isl.Count < CrumbPixels || Islands.Count >= MaxDebris)
             {
                 NewIslands.Add(new FallingIsland { Island = isl, X = isl.OriginX + isl.Width * 0.5f, Y = isl.OriginY + isl.Height * 0.5f, Done = true });
                 return null;
             }
-            var f = new FallingIsland { Island = isl, Generation = generation, Block = block };
+            var f = new FallingIsland { Island = isl, Generation = generation };
             double sx = 0, sy = 0; int n = 0;
             int w = isl.Width, h = isl.Height;
             for (int y = 0; y < h; y++)
@@ -51,13 +48,12 @@ namespace Krotoboom.Core
             for (int i = 0; i < hull.Count; i += stride) f.Hull.Add(hull[i]);
             int ps = Math.Max(1, (f.Hull.Count + PairHull - 1) / PairHull);
             for (int i = 0; i < f.Hull.Count; i += ps) f.PairHull.Add(f.Hull[i]);
-            float density = block != null ? Materials.Density(block.Mat) : 1.5f;
+            float density = 1.5f;
             f.Mass = n * density;
             f.InvMass = 1f / f.Mass;
             f.InvInertia = (float)(1.0 / Math.Max(1.0, inertia * density));
             f.Radius = (float)Math.Sqrt(r2max) + 1f;
             f.X = isl.OriginX + f.Cx; f.Y = isl.OriginY + f.Cy;
-            if (block != null) block.Body = f;
             Islands.Add(f); NewIslands.Add(f);
             return f;
         }
@@ -70,7 +66,7 @@ namespace Krotoboom.Core
             foreach (var f in Islands)
             {
                 if (f.Done) continue;
-                f.Age += Dt; f.Impact = 0; f.HitBlock = null; f.HitSpeed = 0;
+                f.Age += Dt; f.Impact = 0;
                 float speed = (float)Math.Sqrt(f.VX * f.VX + f.VY * f.VY) + Math.Abs(f.W) * f.Radius;
                 sub = Math.Max(sub, Math.Min(8, (int)Math.Ceiling(speed * Dt / 3f)));
             }
@@ -82,9 +78,8 @@ namespace Krotoboom.Core
                     if (f.Done) continue;
                     f.VY -= Gravity * h;
                     f.X += f.VX * h; f.Y += f.VY * h; f.Angle += f.W * h;
-                    float imp = Collide(f, out Block hit);
+                    float imp = Collide(f);
                     if (imp > f.Impact) f.Impact = imp;
-                    if (hit != null && imp > f.HitSpeed) { f.HitSpeed = imp; f.HitBlock = hit; }
                 }
                 CollidePairs();
             }
@@ -97,19 +92,15 @@ namespace Krotoboom.Core
                 if (f.Y + f.Radius < WaterLevel - 10)
                 {
                     f.Done = true; f.Sunk = true;
-                    if (f.Block != null) { f.Block.Broken = true; f.Block.Body = null; }
                     Splashes.Add(new SplashEvent { X = f.X, Size = Math.Min(4f, 1f + f.Island.Count / 4000f) });
                     continue;
                 }
                 if (f.X < -400 || f.X > Mask.Width + 400)
                 {
                     f.Done = true; f.Sunk = true;
-                    if (f.Block != null) { f.Block.Broken = true; f.Block.Body = null; }
                     continue;
                 }
                 PushMoles(f);
-                ImpactDamage(f);
-                if (f.Done) continue;
 
                 // At rest when it has hardly moved over the last quarter second (contacts make the
                 // velocity flicker, so judge by displacement).
@@ -125,40 +116,18 @@ namespace Krotoboom.Core
             }
         }
 
-        void ImpactDamage(FallingIsland f)
+        /// <summary>Resolves contacts with the mask. Returns the hardest impact speed.</summary>
+        float Collide(FallingIsland f)
         {
-            if (f.Block != null && f.Block.HitCooldown > 0) f.Block.HitCooldown -= Dt;
-            float v = Math.Max(f.Impact, f.HitSpeed);
-            if (v <= ImpactSafe) return;
-            float e = (v - ImpactSafe) * ImpactDamageK;
-            if (f.HitBlock != null && f.HitBlock != f.Block && !f.HitBlock.Broken && f.HitBlock.HitCooldown <= 0)
-            {
-                float k = Math.Min(1f, f.Mass / 3000f);
-                DamageBlock(f.HitBlock, e * Materials.Fragility(f.HitBlock.Mat) * k);
-                f.HitBlock.HitCooldown = 0.2f;
-            }
-            if (f.Block != null && f.Block.HitCooldown <= 0)
-            {
-                f.Block.HitCooldown = 0.2f;
-                DamageBlock(f.Block, e * Materials.Fragility(f.Block.Mat));
-            }
-        }
-
-        /// <summary>Resolves contacts with the mask. Returns the hardest impact speed and the block it hit.</summary>
-        float Collide(FallingIsland f, out Block hitBlock)
-        {
-            hitBlock = null;
             float c = (float)Math.Cos(f.Angle), sn = (float)Math.Sin(f.Angle);
             var contacts = _contacts; contacts.Clear();
             float pushX = 0, pushY = 0;
-            int hitOwner = 0;
             foreach (var (lx, ly) in f.Hull)
             {
                 float rx = lx * c - ly * sn, ry = lx * sn + ly * c;
                 float wx = f.X + rx, wy = f.Y + ry;
                 int ix = (int)Math.Floor(wx), iy = (int)Math.Floor(wy);
                 if (!Mask.Solid(ix, iy)) continue;
-                if (Mask.Owner != null && hitOwner == 0) hitOwner = Mask.Owner[iy * Mask.Width + ix];
                 Mask.Normal(wx, wy, 4, out float nx, out float ny);
                 if (nx == 0 && ny == 0) { nx = 0; ny = 1; }
                 int depth = 1;
@@ -167,7 +136,6 @@ namespace Krotoboom.Core
                 contacts.Add((rx, ry, nx, ny));
             }
             if (contacts.Count == 0) return 0;
-            if (hitOwner != 0) hitBlock = Blocks[hitOwner];
             // Rolling/scraping losses so resting pieces settle instead of creeping.
             f.W *= 0.97f; f.VX *= 0.995f;
 
@@ -273,8 +241,6 @@ namespace Krotoboom.Core
                 float jn = -(1 + e) * vn / denom;
                 if (-vn > a.Impact) a.Impact = -vn;
                 if (-vn > b.Impact) b.Impact = -vn;
-                if (b.Block != null && -vn > a.HitSpeed) { a.HitSpeed = -vn; a.HitBlock = b.Block; }
-                if (a.Block != null && -vn > b.HitSpeed) { b.HitSpeed = -vn; b.HitBlock = a.Block; }
                 Apply(a, b, rax, ray, rbx, rby, nx * jn, ny * jn);
                 // Friction.
                 float tx = -ny, ty = nx;
@@ -327,7 +293,7 @@ namespace Krotoboom.Core
             return iy * f.Island.Width + ix;
         }
 
-        /// <summary>Writes the piece back into the mask at its current pose (as the same block, if it is one).</summary>
+        /// <summary>Writes the piece back into the mask at its current pose.</summary>
         void Bake(FallingIsland f)
         {
             float c = (float)Math.Cos(f.Angle), sn = (float)Math.Sin(f.Angle);
@@ -335,8 +301,6 @@ namespace Krotoboom.Core
             int x0 = (int)f.X - r, x1 = (int)f.X + r, y0 = (int)f.Y - r, y1 = (int)f.Y + r;
             var dirty = DirtyRect.Empty;
             var px = f.Island.Pixels;
-            var b = f.Block;
-            ushort id = (ushort)(b?.Id ?? 0);
             for (int y = Math.Max(0, y0); y <= Math.Min(Mask.Height - 1, y1); y++)
                 for (int x = Math.Max(0, x0); x <= Math.Min(Mask.Width - 1, x1); x++)
                 {
@@ -347,18 +311,10 @@ namespace Krotoboom.Core
                     int i = y * Mask.Width + x;
                     if (Mat.IsSolid(Mask.Data[i])) continue;
                     Mask.Data[i] = v;
-                    if (Mask.Owner != null) Mask.Owner[i] = id;
-                    if (b != null) b.Pixels.Add(i);
                     dirty.Add(x, y);
                 }
-            Dirty.Add(dirty);
+            Dirty.Add(dirty); GroundDirty.Add(dirty);
             f.Done = true;
-            if (b != null)
-            {
-                b.Body = null; b.Rubble = true;
-                RefreshBounds(b);
-                _structureDirty = true;
-            }
             LandedIslands.Add(f);
             foreach (var m in Moles) Unstick(m);
         }

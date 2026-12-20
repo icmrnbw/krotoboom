@@ -60,21 +60,16 @@ namespace Krotoboom.Core
     {
         public readonly int Width, Height;
         public readonly byte[] Data;
-        /// <summary>Which building block a pixel belongs to (0 = ground). Null for scratch masks.</summary>
-        public ushort[] Owner;
-        /// <summary>Material of each block id placed by a map generator (index 0 unused).</summary>
-        public readonly List<byte> BlockMats = new List<byte> { 0 };
-        /// <summary>Hidden joints set by the map: (a, b) means block b rests on block a (e.g. a window frame).</summary>
-        public readonly List<(int a, int b)> Links = new List<(int, int)>();
+        /// <summary>Building blocks the map places on top of the ground (they live in the physics, not in the mask).</summary>
+        public readonly List<BlockSpec> BlockSpecs = new List<BlockSpec>();
 
-        public TerrainMask(int width, int height, bool owners = false)
+        public TerrainMask(int width, int height)
         {
             Width = width; Height = height;
             Data = new byte[width * height];
-            if (owners) Owner = new ushort[width * height];
         }
 
-        public bool IsGround(int i) => (Data[i] & Mat.TypeMask) != 0 && (Owner == null || Owner[i] == 0);
+        public bool IsGround(int i) => (Data[i] & Mat.TypeMask) != 0;
 
         public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
@@ -110,7 +105,7 @@ namespace Krotoboom.Core
         }
 
         /// <summary>
-        /// Carves a circle in the ground (building blocks are left alone). Stone resists: it is only removed within stoneRadiusFactor * r.
+        /// Carves a circle in the ground. Stone resists: it is only removed within stoneRadiusFactor * r.
         /// Leaves a burnt rim a few pixels wide. Returns the changed area.
         /// </summary>
         public DirtyRect Carve(int cx, int cy, int r, float stoneRadiusFactor = 0.55f, int rim = 4)
@@ -131,7 +126,6 @@ namespace Krotoboom.Core
                     byte v = Data[row + x];
                     byte t = (byte)(v & Mat.TypeMask);
                     if (t == Mat.Air) continue;
-                    if (Owner != null && Owner[row + x] != 0) continue; // building blocks take damage as a whole
                     bool remove = t == Mat.Stone ? d2 <= sr2 : d2 <= r2;
                     if (remove) Data[row + x] = Mat.Air;
                     else Data[row + x] = (byte)(v | Mat.Burnt);
@@ -268,7 +262,6 @@ namespace Krotoboom.Core
                     if (!InBounds(wx, wy)) continue;
                     int i = wy * Width + wx;
                     Data[i] = v;
-                    if (Owner != null) Owner[i] = 0;
                     dirty.Add(wx, wy);
                 }
             return dirty;

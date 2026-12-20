@@ -106,7 +106,7 @@ namespace Krotoboom.Core
         public void Strike(float x)
         {
             int xi = (int)x, y = Mask.Height - 1;
-            while (y > 0 && !Mask.Solid(xi, y)) y--;
+            while (y > 0 && !SolidAt(x, y)) y -= y > 300 ? 2 : 1;
             // A mole standing out in the open is the tallest thing around.
             foreach (var m in Moles)
                 if (m.Alive && !m.Drowned && Math.Abs(m.X - x) < 10 && m.Y + Mole.H > y) { y = (int)(m.Y + Mole.H); break; }
@@ -114,11 +114,8 @@ namespace Krotoboom.Core
             Lightnings.Add(new LightningEvent { X = x, Y = y });
             Explode(x, y, 34, 22, 0.6f, 1.5f);
             float reach = 70f;
-            for (int id = 1; id < Blocks.Count; id++)
-            {
-                var b = Blocks[id];
-                if (!b.Broken && DistanceTo(b, x, y) < reach && Materials.Flammability(b.Mat) > 0) Ignite(b);
-            }
+            foreach (var b in Blocks)
+                if (!b.Broken && Materials.Flammability(b.Mat) > 0 && DistanceTo(b, x, y) < reach) b.Burning = true;
         }
     }
 }

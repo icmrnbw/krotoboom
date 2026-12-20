@@ -81,9 +81,6 @@ namespace Krotoboom.Game
             _tex[idx].Apply(false, false);
         }
 
-        /// <summary>Damage (0..1) and charring (0..1) of a building block, set by the game.</summary>
-        public static System.Func<int, Vector2> BlockState;
-
         /// <summary>Colour of one pixel. Shared with moving blocks (their scratch mask carries owners too).</summary>
         public static Color32 ColorAt(TerrainMask m, int x, int y)
         {
@@ -94,17 +91,7 @@ namespace Krotoboom.Game
             // Distance to air (0..3) for the dark outline.
             if (NearAir(m, x, y, 2)) return t == Mat.Glass ? new Color32(70, 110, 130, 255) : Outline;
 
-            int owner = m.Owner != null ? m.Owner[y * m.Width + x] : 0;
             Color32 c = Base(t, x, y);
-            if (owner != 0)
-            {
-                // Seams between neighbouring blocks.
-                if (Seam(m, x, y, owner)) return Shade(c, -0.55f);
-                var st = BlockState != null ? BlockState(owner) : Vector2.zero;
-                if (st.x > 0.2f && Crack(owner, x, y, st.x)) c = Shade(c, -0.6f);
-                if (st.y > 0) c = Lerp(c, new Color32(34, 24, 20, c.a), Mathf.Min(0.85f, st.y));
-                return c;
-            }
             // Grass on top of dirt.
             if (t == Mat.Dirt)
             {
@@ -119,20 +106,8 @@ namespace Krotoboom.Game
             return c;
         }
 
-        static bool Seam(TerrainMask m, int x, int y, int owner)
-        {
-            return Other(m, x + 1, y, owner) || Other(m, x - 1, y, owner) || Other(m, x, y + 1, owner) || Other(m, x, y - 1, owner);
-        }
-
-        static bool Other(TerrainMask m, int x, int y, int owner)
-        {
-            if (!m.InBounds(x, y)) return false;
-            int i = y * m.Width + x;
-            return (m.Data[i] & Mat.TypeMask) != 0 && m.Owner[i] != owner;
-        }
-
         /// <summary>Cracks: edges of a random cell pattern per block; more of them as damage grows.</summary>
-        static bool Crack(int owner, int x, int y, float damage)
+        public static bool Crack(int owner, int x, int y, float damage)
         {
             const int cell = 16;
             int gx = Mathf.FloorToInt(x / (float)cell), gy = Mathf.FloorToInt(y / (float)cell);
@@ -163,7 +138,7 @@ namespace Krotoboom.Game
             return false;
         }
 
-        static Color32 Base(byte t, int x, int y)
+        public static Color32 Base(byte t, int x, int y)
         {
             float n = Noise(x, y);
             switch (t)
@@ -262,7 +237,7 @@ namespace Krotoboom.Game
             }
         }
 
-        static Color32 Shade(Color32 c, float k)
+        public static Color32 Shade(Color32 c, float k)
         {
             float f = 1f + k;
             return new Color32((byte)Mathf.Clamp(c.r * f, 0, 255), (byte)Mathf.Clamp(c.g * f, 0, 255), (byte)Mathf.Clamp(c.b * f, 0, 255), c.a);

@@ -26,7 +26,7 @@ namespace Krotoboom.Core
 
         public static TerrainMask Generate(int seed, List<SpawnPoint> spawns, int molesPerTeam)
         {
-            var m = new TerrainMask(Width, Height, owners: true);
+            var m = new TerrainMask(Width, Height);
             var rnd = new Random(seed);
             float ox = (float)rnd.NextDouble() * 1000f;
 
@@ -87,15 +87,17 @@ namespace Krotoboom.Core
         static float SpawnX(int x0, int floor, bool facingRight, float offset)
             => StairsOnRight(floor, facingRight) ? x0 + offset : x0 + TowerWidth - offset;
 
-        // Like a real mid-rise: reinforced concrete frame at the bottom, concrete and steel in the
-        // middle, load-bearing brick on top; floors are monolithic slabs; a thatched roof.
+        // A real mid-rise: reinforced concrete at the bottom, concrete in the middle, brick on top;
+        // floors are long beams; a thatched roof.
         static readonly byte[] WallMat = { Mat.RConcrete, Mat.RConcrete, Mat.Concrete, Mat.Concrete, Mat.Brick, Mat.Brick };
-        static readonly byte[] SlabMat = { Mat.RConcrete, Mat.RConcrete, Mat.RConcrete, Mat.Steel, Mat.Concrete, Mat.Concrete, Mat.Concrete };
+        static readonly byte[] SlabMat = { Mat.RConcrete, Mat.RConcrete, Mat.RConcrete, Mat.Steel, Mat.Concrete, Mat.Concrete, Mat.Wood };
+        const int Post = 16;
 
         /// <summary>
-        /// A tower as an open frame of building blocks (no back wall: the sky shows through).
-        /// Each floor: a slab made of beams, an outer wall of two blocks, a wall facing the enemy
-        /// with a window (sill, glass, lintel) and a wooden flight of stairs. A straw roof on top.
+        /// A tower built like a physics puzzle: every piece is a free rigid body that stands only
+        /// because it rests on something. Each floor: beams lying on the outer wall and on frame posts
+        /// (posts stand in depth, so moles and shots pass them), a low sill facing the enemy, a wooden
+        /// flight of stairs bolted to the floor above, and a straw roof on top.
         /// </summary>
         static void BuildTower(TerrainMask m, int x0, int baseY, bool facingRight, int[] ground)
         {
@@ -107,97 +109,80 @@ namespace Krotoboom.Core
                 for (int y = Math.Max(0, ground[Math.Max(0, Math.Min(m.Width - 1, x))] - 40); y < baseY; y++)
                     m.Set(x, y, Mat.Stone);
 
-            int prevHoleA = -1, prevHoleB = -1;
+            var specs = m.BlockSpecs;
+            int stairsSpec = -1; float jx = 0, jy = 0;
+            int holeA = -1, holeB = -1;         // stairwell in this slab (from the floor below)
             for (int f = 0; f <= FloorCount; f++)
             {
                 int y = baseY + f * FloorHeight;
-                // Slab: beams up to ~120 px long, leaving the stairwell hole from the floor below.
                 byte sm = SlabMat[Math.Min(f, SlabMat.Length - 1)];
-                if (prevHoleA < 0) Beams(m, x0, x1, y, sm);
-                else { Beams(m, x0, prevHoleA, y, sm); Beams(m, prevHoleB, x1, y, sm); }
-                prevHoleA = prevHoleB = -1;
+                if (holeA < 0)
+                {
+                    int mid = (x0 + x1) / 2;
+                    specs.Add(Slab0(sm, x0, y, mid)); specs.Add(Slab0(sm, mid, y, x1));
+                }
+                else
+                {
+                    specs.Add(Slab0(sm, x0, y, holeA));
+                    int upper = specs.Count;
+                    specs.Add(Slab0(sm, holeB, y, x1));
+                    if (stairsSpec >= 0)
+                    {   // the stairs from below are bolted to whichever beam their top end touches
+                        var st = specs[stairsSpec];
+                        st.JointTo = Math.Abs(jx - holeA) < Math.Abs(jx - holeB) ? upper - 1 : upper;
+                        st.JointX = jx; st.JointY = jy;
+                    }
+                }
                 if (f == FloorCount) break;
 
                 int floorTop = y + Slab, ceil = y + FloorHeight;
                 byte wm = WallMat[f];
-                // Outer wall: a column the height of the floor.
-                int ox0 = facingRight ? x0 : x1 - Wall, ox1 = ox0 + Wall;
-                Block(m, ox0, floorTop, ox1, ceil, wm);
-                // Wall facing the enemy: low sill, open window, glass, lintel. The window frame runs
-                // around the opening in depth, so the sill carries what is above it.
-                int ex0 = facingRight ? x1 - Wall : x0, ex1 = ex0 + Wall;
-                int sill = Block(m, ex0, floorTop, ex1, floorTop + 10, wm);
-                int glass = Block(m, ex0, floorTop + 86, ex1, floorTop + 108, Mat.Glass);
-                int lintel = Block(m, ex0, floorTop + 108, ex1, ceil, wm);
-                m.Links.Add((sill, glass)); m.Links.Add((sill, lintel));
+                // Outer wall: a solid column.
+                int ox0 = facingRight ? x0 : x1 - Wall;
+                specs.Add(BlockSpec.Box(wm, ox0, floorTop, ox0 + Wall, ceil));
+                // Facing the enemy: a frame post in depth carries the floor above, a low sill in front.
+                int ex0 = facingRight ? x1 - Wall : x0;
+                specs.Add(BlockSpec.Box(wm, ex0, floorTop, ex0 + Wall, ceil, background: true));
+                specs.Add(BlockSpec.Box(wm, ex0, floorTop, ex0 + Wall, floorTop + 10));
 
-                // Stairs to the next floor: a wooden flight that starts by the wall on its side and
-                // climbs towards the middle; the hole in the ceiling is over its upper part, so a mole
-                // walks off the top step straight onto the next floor.
+                // Stairs to the next floor: a wooden flight from the wall on its side up towards the
+                // middle; the hole in the ceiling is over its upper part.
                 bool right = StairsOnRight(f, facingRight);
                 int wallIn = right ? x1 - Wall : x0 + Wall;   // inner face of the wall on the stairs side
                 int dir = right ? -1 : 1;                      // towards the middle of the tower
-                int stepsCount = FloorHeight / 6;              // 6 px up per step...
-                const int d0 = 10, stepW = 8;                  // ...8 px across, starting 10 px from the wall
-                int topD = d0 + stepsCount * stepW;            // where the next floor begins
-                const int holeW = 90;
+                const int d0 = 10, topD = 210, holeW = 90;
+                int nextTop = ceil + Slab;
+                float ax = wallIn + dir * d0, bx = wallIn + dir * topD;
+                // A ramp whose low end is a hop above the floor, so moles walk beneath it; its underside
+                // rises gently, so a hop from the wall always lands on it.
+                var pts = new[] { (ax, floorTop + 14f), (bx, nextTop - 40f), (bx, (float)nextTop), (ax, floorTop + 26f) };
+                stairsSpec = specs.Count;
+                specs.Add(BlockSpec.Poly(Mat.Stairs, pts));
+                jx = bx - dir * 4; jy = nextTop - 6;
+
                 int ha = wallIn + dir * (topD - holeW), hb = wallIn + dir * topD;
-                prevHoleA = Math.Min(ha, hb); prevHoleB = Math.Max(ha, hb);
-                int id = NewBlock(m, Mat.Stairs);
-                for (int s = 0; s < stepsCount; s++)
+                holeA = Math.Min(ha, hb); holeB = Math.Max(ha, hb);
+                // Frame posts under the beams' inner ends (where the slab below is solid).
+                int p1 = wallIn + dir * (topD - holeW - Post), p2 = wallIn + dir * 270;
+                foreach (int p in new[] { p1, p2 })
                 {
-                    int sy = floorTop + s * 6;
-                    // The flight starts a hop above the floor, so moles walk beneath it (to the
-                    // window) and jump on to climb.
-                    if (sy - 8 < floorTop + 12) continue;
-                    int ea = wallIn + dir * (d0 + s * stepW), eb = wallIn + dir * (d0 + (s + 1) * stepW);
-                    Paint(m, Math.Min(ea, eb), sy - 8, Math.Max(ea, eb), sy + 6, Mat.Stairs, id);
+                    int px0 = dir > 0 ? p : p - Post;
+                    specs.Add(BlockSpec.Box(wm, px0, floorTop, px0 + Post, ceil, background: true));
                 }
             }
 
             // Straw roof: two halves of a gable.
-            int mid = (x0 + x1) / 2;
-            int left = NewBlock(m, Mat.Straw), rightHalf = NewBlock(m, Mat.Straw);
+            int midX = (x0 + x1) / 2;
             const int over = 14, roofH = 96;
-            for (int x = x0 - over; x < x1 + over; x++)
-            {
-                float t = x < mid ? (x - (x0 - over)) / (float)(mid - (x0 - over)) : ((x1 + over) - x) / (float)((x1 + over) - mid);
-                int h = 6 + (int)(roofH * t);
-                for (int y = top; y < top + h; y++) Paint(m, x, y, x + 1, y + 1, Mat.Straw, x < mid ? left : rightHalf);
-            }
+            specs.Add(BlockSpec.Poly(Mat.Straw, (x0 - over, top), (midX, top), (midX, top + roofH)));
+            specs.Add(BlockSpec.Poly(Mat.Straw, (midX, top), (x1 + over, top), (midX, top + roofH)));
         }
 
-        /// <summary>A row of beams between xa and xb, split into roughly equal pieces up to 120 px.</summary>
-        static void Beams(TerrainMask m, int xa, int xb, int y, byte mat)
+        static BlockSpec Slab0(byte mat, int xa, int y, int xb)
         {
-            int len = xb - xa;
-            if (len <= 0) return;
-            int pieces = Math.Max(1, (len + 119) / 120);
-            for (int i = 0; i < pieces; i++)
-                Block(m, xa + len * i / pieces, y, xa + len * (i + 1) / pieces, y + Slab, mat);
-        }
-
-        static int NewBlock(TerrainMask m, byte mat)
-        {
-            m.BlockMats.Add(mat);
-            return m.BlockMats.Count - 1;
-        }
-
-        static int Block(TerrainMask m, int x0, int y0, int x1, int y1, byte mat)
-        {
-            int id = NewBlock(m, mat);
-            Paint(m, x0, y0, x1, y1, mat, id);
-            return id;
-        }
-
-        static void Paint(TerrainMask m, int x0, int y0, int x1, int y1, byte mat, int id)
-        {
-            for (int y = Math.Max(0, y0); y < Math.Min(m.Height, y1); y++)
-                for (int x = Math.Max(0, x0); x < Math.Min(m.Width, x1); x++)
-                {
-                    m.Data[y * m.Width + x] = mat;
-                    m.Owner[y * m.Width + x] = (ushort)id;
-                }
+            var s = BlockSpec.Box(mat, xa, y, xb, y + Slab);
+            s.Layer = BlockLayer.Beam;
+            return s;
         }
 
         static void Fill(TerrainMask m, int x0, int y0, int x1, int y1, byte mat)

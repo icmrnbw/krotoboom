@@ -12,17 +12,15 @@ namespace Krotoboom.Core
             Mat.Straw => 40, Mat.Wood => 120, Mat.Stairs => 120, Mat.Glass => 12, Mat.Brick => 220,
             Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, _ => 200,
         };
-        /// <summary>Mass per pixel.</summary>
+        /// <summary>Mass per pixel (the physics uses it as density).</summary>
         public static float Density(byte m) => m switch
         {
             Mat.Straw => 0.3f, Mat.Wood => 0.6f, Mat.Stairs => 0.6f, Mat.Glass => 1.0f, Mat.Brick => 1.6f,
             Mat.Concrete => 2.0f, Mat.Steel => 3.0f, Mat.RConcrete => 2.4f, _ => 1.5f,
         };
-        /// <summary>How much mass a joint can hold per pixel of contact (glued or bolted to a neighbour).</summary>
-        public static float Glue(byte m) => m switch
+        public static float Friction(byte m) => m switch
         {
-            Mat.Straw => 40f, Mat.Wood => 320f, Mat.Stairs => 320f, Mat.Glass => 60f, Mat.Brick => 450f,
-            Mat.Concrete => 1300f, Mat.Steel => 1800f, Mat.RConcrete => 1800f, _ => 300f,
+            Mat.Straw => 0.9f, Mat.Glass => 0.35f, Mat.Steel => 0.45f, Mat.Wood => 0.75f, Mat.Stairs => 0.75f, _ => 0.7f,
         };
         /// <summary>Impact damage multiplier: glass shatters, steel shrugs it off.</summary>
         public static float Fragility(byte m) => m switch
@@ -38,7 +36,7 @@ namespace Krotoboom.Core
         /// <summary>Hit points lost per second while burning.</summary>
         public static float BurnRate(byte m) => m switch
         {
-            Mat.Straw => 4f, Mat.Wood => 3f, Mat.Stairs => 3f, _ => 0f,
+            Mat.Straw => 6f, Mat.Wood => 5f, Mat.Stairs => 5f, _ => 0f,
         };
         public static string Name(byte m) => m switch
         {
@@ -47,358 +45,392 @@ namespace Krotoboom.Core
         };
     }
 
+    /// <summary>Which blocks touch which: beams touch everything; walls and posts pass through each other.</summary>
+    public enum BlockLayer : byte { Front = 0, Frame = 1, Beam = 2 }
+
+    /// <summary>How a map wants a block placed.</summary>
+    public sealed class BlockSpec
+    {
+        public byte Mat;
+        public BlockLayer Layer;
+        public float X, Y;                 // centre (centroid) in the world
+        public (float x, float y)[] Verts; // convex outline around the centre, counter-clockwise
+        public bool Background => Layer == BlockLayer.Frame; // post in depth: holds things up, moles and shots pass it
+        public int JointTo = -1;           // index of a spec this one is bolted to (stairs to the floor above)
+        public float JointX, JointY;       // world point of the bolt
+
+        public static BlockSpec Box(byte mat, float x0, float y0, float x1, float y1, bool background = false)
+        {
+            float hx = (x1 - x0) * 0.5f, hy = (y1 - y0) * 0.5f;
+            return new BlockSpec
+            {
+                Mat = mat, X = x0 + hx, Y = y0 + hy, Layer = background ? BlockLayer.Frame : BlockLayer.Front,
+                Verts = new[] { (-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy) },
+            };
+        }
+
+        /// <summary>Any convex polygon given in world points (counter-clockwise).</summary>
+        public static BlockSpec Poly(byte mat, params (float x, float y)[] pts)
+        {
+            double sa = 0;
+            for (int i = 0; i < pts.Length; i++) { var p = pts[i]; var q = pts[(i + 1) % pts.Length]; sa += p.x * q.y - q.x * p.y; }
+            if (sa < 0) { pts = ((float, float)[])pts.Clone(); Array.Reverse(pts); } // make it counter-clockwise
+            double a = 0, cx = 0, cy = 0;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                var p = pts[i]; var q = pts[(i + 1) % pts.Length];
+                double cr = p.x * q.y - q.x * p.y;
+                a += cr; cx += (p.x + q.x) * cr; cy += (p.y + q.y) * cr;
+            }
+            a *= 0.5; cx /= 6 * a; cy /= 6 * a;
+            var v = new (float, float)[pts.Length];
+            for (int i = 0; i < pts.Length; i++) v[i] = ((float)(pts[i].x - cx), (float)(pts[i].y - cy));
+            return new BlockSpec { Mat = mat, X = (float)cx, Y = (float)cy, Verts = v };
+        }
+    }
+
     /// <summary>
-    /// One building element (beam, slab piece, wall block, stairs...). While it stands it lives in the
-    /// terrain mask (pixels tagged with its id); when it loses support it becomes a rigid body and is
-    /// written back into the mask when it comes to rest.
+    /// A building block: a rigid body that is always alive, like in physics puzzle games. It stands
+    /// only because it rests on something; the physics engine (Box2D through the game layer) moves it.
     /// </summary>
     public sealed class Block
     {
         public int Id;
         public byte Mat;
         public float Hp, MaxHp;
-        public bool Broken;
-        public bool Rubble;          // came to rest after falling: only holds on to what is under it
-        public int Releases;         // times it was knocked loose (stops endless settle loops)
+        public bool Broken, Background, IsStairs;
+        public BlockLayer Layer;
         public bool Burning;
-        public float Charred;        // 0..1, how much it has burnt
-        public FallingIsland Body;   // non-null while moving
-        public List<int> Pixels = new List<int>(); // mask indices while static
-        public int XMin, YMin, XMax, YMax;          // bounds while static (inclusive)
-        public float Mass;
+        public float Charred;            // 0..1
+        public float X, Y, Angle;        // pose (centroid)
+        public float VX, VY, W;          // velocity, px/s and rad/s
+        public bool Awake;
+        public (float x, float y)[] Verts;
+        public float Radius, Area, Mass;
         public float HitCooldown;
-        public bool Static => Body == null && !Broken;
+        public float PendingImpact;      // hardest hit this tick (px/s), set by the physics
+        public Block PendingOther;       // what it hit (null = ground)
+        public readonly HashSet<int> Crushed = new HashSet<int>();
+        public object View;              // physics/render handles, owned by the game layer
+        public float C = 1, S;           // cos/sin of Angle
+
         public float Damage01 => MaxHp <= 0 ? 0 : 1f - Math.Max(0, Hp) / MaxHp;
+        public float Speed => (float)Math.Sqrt(VX * VX + VY * VY) + Math.Abs(W) * Radius;
+
+        public void World(int i, out float x, out float y)
+        {
+            var v = Verts[i];
+            x = X + v.x * C - v.y * S; y = Y + v.x * S + v.y * C;
+        }
+    }
+
+    /// <summary>The rigid-body engine that moves blocks (Box2D in the game; none in pure simulations).</summary>
+    public interface IBlockPhysics
+    {
+        void Add(Block b);
+        /// <summary>Bolts block a to block b at the given world point (breaks under load).</summary>
+        void Joint(Block a, Block b, float x, float y);
+        void Remove(Block b);
+        void Step(float dt);
+        /// <summary>Runs the simulation for a while with nothing else going on, then puts every body to sleep.</summary>
+        void Settle(int steps, float dt);
+        /// <summary>Copies the body's pose and velocity into the block.</summary>
+        void Sync(Block b);
+        void Impulse(Block b, float vx, float vy, float spin);
+        void GroundChanged(DirtyRect r);
     }
 
     public struct BreakEvent { public float X, Y, Size; public byte Mat; }
 
     public sealed partial class World
     {
-        public readonly List<Block> Blocks = new List<Block> { null }; // index = id
+        public readonly List<Block> Blocks = new List<Block>();
         public readonly List<BreakEvent> Breaks = new List<BreakEvent>();
         readonly Random _rng = new Random(20261220);
-        bool _structureDirty;
+        IBlockPhysics _physics;
+        public DirtyRect GroundDirty = DirtyRect.Empty;
+
+        /// <summary>Plugs in the physics engine and creates a body for every block.</summary>
+        public IBlockPhysics Physics
+        {
+            get => _physics;
+            set
+            {
+                _physics = value;
+                if (value == null) return;
+                for (int i = 0; i < Blocks.Count; i++) value.Add(Blocks[i]);
+                for (int i = 0; i < Blocks.Count; i++)
+                {
+                    var spec = Mask.BlockSpecs[i];
+                    if (spec.JointTo >= 0) value.Joint(Blocks[i], Blocks[spec.JointTo], spec.JointX, spec.JointY);
+                }
+                value.GroundChanged(new DirtyRect { XMin = 0, YMin = 0, XMax = Mask.Width, YMax = Mask.Height });
+                // Let the stacks take their weight before the match starts, then put them to sleep
+                // (as physics puzzle games do), so the towers stand still until something hits them.
+                value.Settle(240, Dt);
+                foreach (var b in Blocks)
+                {
+                    value.Sync(b);
+                    b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
+                    b.PendingImpact = 0; b.PendingOther = null;
+                }
+            }
+        }
 
         void InitBlocks()
         {
-            if (Mask.Owner == null) return;
-            for (int id = 1; id < Mask.BlockMats.Count; id++)
+            for (int i = 0; i < Mask.BlockSpecs.Count; i++)
             {
-                byte m = Mask.BlockMats[id];
-                Blocks.Add(new Block { Id = id, Mat = m, Hp = Materials.Hp(m), MaxHp = Materials.Hp(m) });
+                var s = Mask.BlockSpecs[i];
+                var b = new Block
+                {
+                    Id = i, Mat = s.Mat, Hp = Materials.Hp(s.Mat), MaxHp = Materials.Hp(s.Mat), X = s.X, Y = s.Y,
+                    Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs,
+                };
+                double a = 0; float r2 = 0;
+                for (int k = 0; k < s.Verts.Length; k++)
+                {
+                    var p = s.Verts[k]; var q = s.Verts[(k + 1) % s.Verts.Length];
+                    a += p.x * q.y - q.x * p.y;
+                    r2 = Math.Max(r2, p.x * p.x + p.y * p.y);
+                }
+                b.Area = (float)Math.Abs(a * 0.5);
+                b.Mass = b.Area * Materials.Density(b.Mat);
+                b.Radius = (float)Math.Sqrt(r2);
+                Blocks.Add(b);
             }
-            for (int i = 0; i < Mask.Owner.Length; i++)
-            {
-                int o = Mask.Owner[i];
-                if (o != 0 && o < Blocks.Count) Blocks[o].Pixels.Add(i);
-            }
-            foreach (var b in Blocks) if (b != null) RefreshBounds(b);
         }
 
-        void RefreshBounds(Block b)
+        // ---------------- geometry ----------------
+
+        /// <summary>True if the axis-aligned box overlaps the block (separating axis test).</summary>
+        static bool BoxOverlaps(Block b, float x0, float y0, float x1, float y1)
         {
-            b.XMin = b.YMin = int.MaxValue; b.XMax = b.YMax = int.MinValue;
-            foreach (int i in b.Pixels)
+            float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f, hx = (x1 - x0) * 0.5f, hy = (y1 - y0) * 0.5f;
+            float dx = b.X - cx, dy = b.Y - cy, rr = b.Radius + hx + hy;
+            if (dx * dx + dy * dy > rr * rr) return false;
+            int n = b.Verts.Length;
+            Span<float> wx = stackalloc float[8]; Span<float> wy = stackalloc float[8];
+            float mnx = float.MaxValue, mxx = float.MinValue, mny = float.MaxValue, mxy = float.MinValue;
+            for (int i = 0; i < n; i++)
             {
-                int x = i % Mask.Width, y = i / Mask.Width;
-                if (x < b.XMin) b.XMin = x; if (x > b.XMax) b.XMax = x;
-                if (y < b.YMin) b.YMin = y; if (y > b.YMax) b.YMax = y;
+                b.World(i, out float px, out float py);
+                wx[i] = px; wy[i] = py;
+                if (px < mnx) mnx = px; if (px > mxx) mxx = px;
+                if (py < mny) mny = py; if (py > mxy) mxy = py;
             }
-            b.Mass = b.Pixels.Count * Materials.Density(b.Mat);
-            if (b.Pixels.Count == 0 && b.Body == null) b.Broken = true;
-        }
-
-        DirtyRect BlockRect(Block b) => new DirtyRect { XMin = b.XMin, YMin = b.YMin, XMax = b.XMax + 1, YMax = b.YMax + 1 };
-
-        /// <summary>Centre of a block (static or moving).</summary>
-        public void BlockCenter(Block b, out float x, out float y)
-        {
-            if (b.Body != null) { x = b.Body.X; y = b.Body.Y; }
-            else { x = (b.XMin + b.XMax) * 0.5f; y = (b.YMin + b.YMax) * 0.5f; }
-        }
-
-        /// <summary>Distance from a point to the block (0 if inside its bounds).</summary>
-        float DistanceTo(Block b, float px, float py)
-        {
-            if (b.Body != null)
+            if (mxx <= x0 || mnx >= x1 || mxy <= y0 || mny >= y1) return false;
+            for (int i = 0; i < n; i++)
             {
-                float dx = px - b.Body.X, dy = py - b.Body.Y;
-                return Math.Max(0, (float)Math.Sqrt(dx * dx + dy * dy) - b.Body.Radius * 0.6f);
+                int j = (i + 1) % n;
+                float ax = wy[j] - wy[i], ay = -(wx[j] - wx[i]); // outward normal for CCW
+                float pmin = float.MaxValue, pmax = float.MinValue;
+                for (int k = 0; k < n; k++) { float p = wx[k] * ax + wy[k] * ay; if (p < pmin) pmin = p; if (p > pmax) pmax = p; }
+                float c = cx * ax + cy * ay, e = hx * Math.Abs(ax) + hy * Math.Abs(ay);
+                if (c - e >= pmax || c + e <= pmin) return false;
             }
-            float cx = Math.Max(b.XMin, Math.Min(b.XMax, px)), cy = Math.Max(b.YMin, Math.Min(b.YMax, py));
-            float ex = px - cx, ey = py - cy;
-            return (float)Math.Sqrt(ex * ex + ey * ey);
+            return true;
         }
 
-        /// <summary>Hurts a block; it breaks into particles when out of hit points.</summary>
+        /// <summary>Signed distance from a point to the block outline (negative inside) and the outward normal of the nearest edge.</summary>
+        static float Distance(Block b, float px, float py, out float nx, out float ny)
+        {
+            int n = b.Verts.Length;
+            float best = float.MaxValue, inside = float.MinValue; nx = 0; ny = 1;
+            float inx = 0, iny = 1;
+            bool isIn = true;
+            for (int i = 0; i < n; i++)
+            {
+                b.World(i, out float ax, out float ay);
+                b.World((i + 1) % n, out float bx, out float by);
+                float ex = bx - ax, ey = by - ay, len = (float)Math.Sqrt(ex * ex + ey * ey) + 1e-6f;
+                float onx = ey / len, ony = -ex / len;
+                float side = (px - ax) * onx + (py - ay) * ony;
+                if (side > 0) isIn = false;
+                if (side > inside) { inside = side; inx = onx; iny = ony; }
+                float t = ((px - ax) * ex + (py - ay) * ey) / (len * len);
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                float qx = ax + ex * t - px, qy = ay + ey * t - py, d = (float)Math.Sqrt(qx * qx + qy * qy);
+                if (d < best) { best = d; nx = onx; ny = ony; }
+            }
+            if (isIn) { nx = inx; ny = iny; return inside; }
+            return best;
+        }
+
+        /// <summary>The block a point is in (within r), for shots; background posts don't count.</summary>
+        Block BlockAt(float x, float y, float r)
+        {
+            foreach (var b in Blocks)
+            {
+                if (b.Broken || b.Background) continue;
+                float dx = b.X - x, dy = b.Y - y, rr = b.Radius + r;
+                if (dx * dx + dy * dy > rr * rr) continue;
+                if (Distance(b, x, y, out _, out _) <= r) return b;
+            }
+            return null;
+        }
+
+        /// <summary>Solid ground or a block at a point.</summary>
+        public bool SolidAt(float x, float y) => Mask.Solid((int)Math.Floor(x), (int)Math.Floor(y)) || BlockAt(x, y, 0) != null;
+
+        /// <summary>Distance from a point to the block (0 inside).</summary>
+        static float DistanceTo(Block b, float x, float y) => Math.Max(0, Distance(b, x, y, out _, out _));
+
+        // ---------------- damage ----------------
+
         public void DamageBlock(Block b, float dmg)
         {
             if (b == null || b.Broken || dmg <= 0) return;
-            float before = b.Damage01;
             b.Hp -= dmg;
-            if (b.Hp <= 0) { BreakBlock(b); return; }
-            // Redraw cracks when they change visibly.
-            if (b.Static && (int)(b.Damage01 * 4) != (int)(before * 4)) Dirty.Add(BlockRect(b));
+            if (b.Hp <= 0) BreakBlock(b);
         }
 
         public void BreakBlock(Block b)
         {
             if (b.Broken) return;
-            b.Broken = true;
-            BlockCenter(b, out float x, out float y);
-            if (b.Body != null)
-            {
-                Breaks.Add(new BreakEvent { X = x, Y = y, Mat = b.Mat, Size = b.Body.Island.Count });
-                b.Body.Done = true; b.Body = null;
-                return;
-            }
-            Breaks.Add(new BreakEvent { X = x, Y = y, Mat = b.Mat, Size = b.Pixels.Count });
-            foreach (int i in b.Pixels) { Mask.Data[i] = Mat.Air; Mask.Owner[i] = 0; }
-            Dirty.Add(BlockRect(b));
-            b.Pixels.Clear();
-            _structureDirty = true;
+            b.Broken = true; b.Burning = false;
+            Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area });
+            _physics?.Remove(b);
         }
 
-        /// <summary>Blast damage, knock-back and fire for blocks near an explosion.</summary>
+        /// <summary>Blast damage, push and fire for blocks near an explosion.</summary>
         void ExplodeBlocks(float x, float y, int radius, int maxDamage, float power)
         {
             float reach = radius + 15f;
-            for (int id = 1; id < Blocks.Count; id++)
+            float fireReach = reach * 1.5f + 20f;
+            foreach (var b in Blocks)
             {
-                var b = Blocks[id];
                 if (b.Broken) continue;
+                float cdx = b.X - x, cdy = b.Y - y;
+                if (cdx * cdx + cdy * cdy > (fireReach + b.Radius) * (fireReach + b.Radius)) continue;
                 float d = DistanceTo(b, x, y);
-                // Fire reaches a bit further than the blast.
-                float fireReach = reach * 1.5f + 20f;
                 if (d < fireReach && Materials.Flammability(b.Mat) > 0
                     && _rng.NextDouble() < Materials.Flammability(b.Mat) * (0.5 + 0.5 * (1f - d / fireReach)) * FireFactor)
-                    Ignite(b);
+                    b.Burning = true;
                 if (d >= reach) continue;
                 float k = 1f - d / reach;
                 DamageBlock(b, maxDamage * power * k);
                 if (b.Broken) continue;
-                // A block built into the structure stays put unless destroyed; loose ones get thrown.
-                if (b.Body == null) continue;
-                float kick = 9000f * maxDamage * k / (b.Mass + 1500f);
-                BlockCenter(b, out float bx, out float by);
-                float dx = bx - x, dy = by - y; float dl = (float)Math.Sqrt(dx * dx + dy * dy) + 1f;
-                var f = b.Body;
-                f.VX += dx / dl * kick; f.VY += dy / dl * kick + kick * 0.25f;
-                f.W += (dx > 0 ? -1 : 1) * kick * 0.012f;
+                // The blast shoves it; light blocks fly.
+                float kick = BlastKick * maxDamage * k * (0.5f + power * 0.25f) / (b.Mass + 3000f);
+                float dl = (float)Math.Sqrt(cdx * cdx + cdy * cdy) + 1f;
+                _physics?.Impulse(b, cdx / dl * kick, cdy / dl * kick + kick * 0.3f, (cdx > 0 ? -1 : 1) * kick * 0.01f);
             }
         }
 
-        void Ignite(Block b)
-        {
-            if (b.Broken || b.Burning || Materials.Flammability(b.Mat) <= 0) return;
-            b.Burning = true;
-        }
+        public static float BlastKick = 14000f;
 
-        /// <summary>Turns a standing block into a moving rigid body.</summary>
-        void Release(Block b)
+        // ---------------- per tick ----------------
+
+        const float ImpactSafe = 140f, ImpactDamageK = 0.22f;
+
+        void StepBlocks()
         {
-            if (!b.Static || b.Pixels.Count == 0) return;
-            if (Islands.Count >= MaxDebris) return; // too busy: it stays for now
-            int w = b.XMax - b.XMin + 1, h = b.YMax - b.YMin + 1;
-            var isl = new Island { OriginX = b.XMin, OriginY = b.YMin, Width = w, Height = h, Pixels = new byte[w * h], Count = b.Pixels.Count };
-            foreach (int i in b.Pixels)
+            if (_physics == null) return;
+            _physics.Step(Dt);
+            foreach (var b in Blocks)
             {
-                int x = i % Mask.Width - b.XMin, y = i / Mask.Width - b.YMin;
-                isl.Pixels[y * w + x] = Mask.Data[i];
-                Mask.Data[i] = Mat.Air; Mask.Owner[i] = 0;
-            }
-            Dirty.Add(BlockRect(b));
-            b.Pixels.Clear();
-            b.Releases++;
-            var f = MakeRigid(isl, 0, b);
-            if (f == null) { b.Broken = true; Breaks.Add(new BreakEvent { X = isl.OriginX + w * 0.5f, Y = isl.OriginY + h * 0.5f, Mat = b.Mat, Size = isl.Count }); }
-            _structureDirty = true;
-            foreach (var m in Moles) if (m.Grounded && !m.Drowned && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
-        }
-
-        // ---------------- support ----------------
-
-        enum Joint : byte { Rests = 0, Side = 1, Hangs = 2 }
-
-        struct Edge { public int From, To, Len; public Joint Kind; }
-
-        /// <summary>
-        /// Works out which standing blocks are still held up. A block is held if a chain of joints
-        /// reaches the ground. Resting on something is always strong; side and hanging joints are glue
-        /// that snaps when the weight hanging on it is more than the material can hold. Anything not
-        /// held starts to fall.
-        /// </summary>
-        public void UpdateSupport()
-        {
-            _structureDirty = false;
-            if (Mask.Owner == null || Blocks.Count <= 1) return;
-            int n = Blocks.Count;
-            // Contacts between neighbours.
-            var edges = new Dictionary<long, Edge>();
-            int W = Mask.Width;
-            for (int id = 1; id < n; id++)
-            {
-                var b = Blocks[id];
-                if (!b.Static) continue;
-                foreach (int i in b.Pixels)
+                if (b.Broken) continue;
+                _physics.Sync(b);
+                b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
+                if (b.HitCooldown > 0) b.HitCooldown -= Dt;
+                if (b.Y + b.Radius < WaterLevel - 10 || b.X < -400 || b.X > Mask.Width + 400)
                 {
-                    int x = i % W, y = i / W;
-                    if (y == 0) { AddEdge(edges, 0, id, Joint.Rests); continue; }
-                    Touch(edges, id, i - W, Joint.Rests);
-                    if (y + 1 < Mask.Height) Touch(edges, id, i + W, Joint.Hangs);
-                    if (x > 0) Touch(edges, id, i - 1, Joint.Side);
-                    if (x + 1 < W) Touch(edges, id, i + 1, Joint.Side);
+                    if (b.Y < WaterLevel) Splashes.Add(new SplashEvent { X = b.X, Size = Math.Min(4f, 1f + b.Area / 4000f) });
+                    b.Broken = true; b.Burning = false; _physics.Remove(b);
                 }
             }
-            foreach (var (la, lb) in Mask.Links)
+            // Hard knocks hurt.
+            foreach (var b in Blocks)
             {
-                if (la >= n || lb >= n) continue;
-                var A = Blocks[la]; var B = Blocks[lb];
-                if (!A.Static || !B.Static || A.Rubble || B.Rubble) continue;
-                AddEdge(edges, la, lb, Joint.Rests);
+                if (b.Broken || b.PendingImpact <= ImpactSafe) { b.PendingImpact = 0; b.PendingOther = null; continue; }
+                float e = (b.PendingImpact - ImpactSafe) * ImpactDamageK;
+                var o = b.PendingOther;
+                b.PendingImpact = 0; b.PendingOther = null;
+                if (b.HitCooldown > 0) continue;
+                b.HitCooldown = 0.2f;
+                // A light thing hitting a heavy one suffers more than the heavy one.
+                float self = o == null ? 1f : Math.Min(1.5f, (float)Math.Sqrt(o.Mass / Math.Max(1f, b.Mass)));
+                DamageBlock(b, e * Materials.Fragility(b.Mat) * Math.Max(0.4f, self));
             }
-            var into = new List<Edge>[n];
-            foreach (var e in edges.Values)
+            PushMolesByBlocks();
+        }
+
+        public bool BlocksMoving()
+        {
+            foreach (var b in Blocks) if (!b.Broken && b.Awake && b.Speed > 12f) return true;
+            return false;
+        }
+
+        /// <summary>Moles caught by moving blocks: crushed when hit hard, otherwise squeezed out.</summary>
+        void PushMolesByBlocks()
+        {
+            foreach (var m in Moles)
             {
-                (into[e.To] ??= new List<Edge>()).Add(e);
-            }
-            var banned = new HashSet<long>();
-            var dist = new int[n]; var parent = new Edge[n]; var order = new List<int>(n); var done = new bool[n];
-            var load = new float[n];
-            for (int pass = 0; pass < 80; pass++)
-            {
-                // Dijkstra from the ground (node 0); resting costs 1, glue costs 4.
-                for (int i = 0; i < n; i++) { dist[i] = int.MaxValue; done[i] = false; }
-                dist[0] = 0; order.Clear();
-                var outOf = BuildOut(into, n);
-                while (true)
+                if (m.Drowned) continue;
+                float x0 = m.X - Mole.HalfW, x1 = m.X + Mole.HalfW + 1, y0 = m.Y, y1 = m.Y + Mole.H;
+                bool pushed = false;
+                foreach (var b in Blocks)
                 {
-                    int best = -1, bd = int.MaxValue;
-                    for (int i = 0; i < n; i++) if (!done[i] && dist[i] < bd) { bd = dist[i]; best = i; }
-                    if (best < 0) break;
-                    done[best] = true; order.Add(best);
-                    if (outOf[best] == null) continue;
-                    foreach (var e in outOf[best])
+                    if (b.Broken || b.Background || b.IsStairs || !b.Awake) continue;
+                    if (!BoxOverlaps(b, x0, y0, x1, y1)) continue;
+                    pushed = true;
+                    float rx = m.X - b.X, ry = m.CenterY - b.Y;
+                    float vx = b.VX - b.W * ry, vy = b.VY + b.W * rx;
+                    float v = (float)Math.Sqrt(vx * vx + vy * vy);
+                    if (v > 110f && b.Crushed.Add(m.Id))
                     {
-                        if (done[e.To] || banned.Contains(Key(e.From, e.To, e.Kind))) continue;
-                        var tb = Blocks[e.To];
-                        if (e.Kind != Joint.Rests && tb.Rubble) continue; // loose rubble only rests on things
-                        int c = bd + (e.Kind == Joint.Rests ? 1 : 4);
-                        if (c < dist[e.To]) { dist[e.To] = c; parent[e.To] = e; }
+                        int dmg = (int)Math.Min(40f, v / 12f * Math.Min(1f, 0.3f + b.Mass / 4000f));
+                        Hurt(m, dmg);
+                        m.Knocked = true; m.Grounded = false; m.FallStartY = m.Y;
+                        m.VX = vx * 0.9f + (rx >= 0 ? 70f : -70f);
+                        m.VY = Math.Max(vy, 0) + 160f;
                     }
+                    break;
                 }
-                // Weight carried through each joint.
-                for (int i = 0; i < n; i++) load[i] = 0;
-                // Only the most overloaded joint snaps per pass: the load then finds another way
-                // (each floor can hang from its own slab), which is how real frames share weight.
-                float worst = 1f; long worstKey = -1;
-                for (int k = order.Count - 1; k >= 1; k--)
-                {
-                    int id = order[k];
-                    load[id] += Blocks[id].Mass;
-                    var e = parent[id];
-                    if (e.Kind != Joint.Rests)
-                    {
-                        byte ma = Blocks[id].Mat, mb = e.From == 0 ? Mat.RConcrete : Blocks[e.From].Mat;
-                        float cap = Math.Min(Materials.Glue(ma), Materials.Glue(mb)) * e.Len;
-                        float ratio = load[id] / Math.Max(1f, cap);
-                        if (ratio > worst) { worst = ratio; worstKey = Key(e.From, e.To, e.Kind); }
-                    }
-                    load[e.From] += load[id];
-                }
-                if (worstKey < 0) break;
-                banned.Add(worstKey);
+                // Only a block that moved into the mole squeezes it out (a mole hopping up through
+                // a staircase is not stuck).
+                if (pushed && BoxHit(m.X, m.Y)) { Unstick(m); if (m.Grounded && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; } }
+                else if (m.Grounded && !m.Knocked && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
             }
-            for (int id = 1; id < n; id++)
-            {
-                var b = Blocks[id];
-                if (!b.Static || dist[id] != int.MaxValue) continue;
-                if (b.Rubble && b.Releases > 3) continue; // give up on it: it stays where it is
-                Release(b);
-            }
-        }
-
-        static long Key(int from, int to, Joint k) => ((long)from << 34) | ((long)to << 2) | (long)k;
-
-        static List<Edge>[] BuildOut(List<Edge>[] into, int n)
-        {
-            var o = new List<Edge>[n];
-            for (int i = 0; i < n; i++)
-                if (into[i] != null)
-                    foreach (var e in into[i]) (o[e.From] ??= new List<Edge>()).Add(e);
-            return o;
-        }
-
-        void Touch(Dictionary<long, Edge> edges, int id, int j, Joint kind)
-        {
-            if ((Mask.Data[j] & Mat.TypeMask) == 0) return;
-            int o = Mask.Owner[j];
-            if (o == id) return;
-            if (o != 0 && !Blocks[o].Static) return;
-            AddEdge(edges, o, id, kind);
-        }
-
-        static void AddEdge(Dictionary<long, Edge> edges, int from, int to, Joint kind)
-        {
-            long key = Key(from, to, kind);
-            if (edges.TryGetValue(key, out var e)) { e.Len++; edges[key] = e; }
-            else edges[key] = new Edge { From = from, To = to, Kind = kind, Len = 1 };
         }
 
         // ---------------- fire ----------------
 
-        /// <summary>Burning blocks lose hit points, char, set neighbours alight and scorch moles.</summary>
         void StepFire()
         {
             bool spread = Tick % 30 == 0;
-            for (int id = 1; id < Blocks.Count; id++)
+            foreach (var b in Blocks)
             {
-                var b = Blocks[id];
                 if (b.Broken || !b.Burning) continue;
-                if (b.Body != null && b.Body.Y < WaterLevel + 4) { b.Burning = false; continue; }
+                if (b.Y < WaterLevel + 4) { b.Burning = false; continue; }
                 float rate = Materials.BurnRate(b.Mat);
                 b.Charred = Math.Min(1f, b.Charred + rate * Dt / b.MaxHp);
                 DamageBlock(b, rate * Dt);
-                if (b.Broken) continue;
-                if (spread && DouseChance > 0 && _rng.NextDouble() < DouseChance) { b.Burning = false; continue; } // rain puts it out
-                if (spread)
+                if (b.Broken || !spread) continue;
+                if (DouseChance > 0 && _rng.NextDouble() < DouseChance) { b.Burning = false; continue; } // rain puts it out
+                foreach (var o in Blocks)
                 {
-                    if (b.Static) Dirty.Add(BlockRect(b)); // charring
-                    BlockBounds(b, out float x0, out float y0, out float x1, out float y1);
-                    for (int j = 1; j < Blocks.Count; j++)
-                    {
-                        var o = Blocks[j];
-                        if (o.Broken || o.Burning || Materials.Flammability(o.Mat) <= 0) continue;
-                        BlockBounds(o, out float a0, out float b0, out float a1, out float b1);
-                        if (a0 > x1 + 4 || a1 < x0 - 4 || b0 > y1 + 4 || b1 < y0 - 4) continue;
-                        if (_rng.NextDouble() < Materials.Flammability(o.Mat) * 0.35 * FireFactor) Ignite(o);
-                    }
-                    if (Tick % 60 == 0)
-                        foreach (var m in Moles)
-                        {
-                            if (!m.Alive) continue;
-                            if (m.X + Mole.HalfW < x0 - 4 || m.X - Mole.HalfW > x1 + 4 || m.Y + Mole.H < y0 - 4 || m.Y > y1 + 6) continue;
-                            Hurt(m, 3);
-                        }
+                    if (o.Broken || o.Burning || Materials.Flammability(o.Mat) <= 0) continue;
+                    float dx = o.X - b.X, dy = o.Y - b.Y, rr = o.Radius + b.Radius + 6f;
+                    if (dx * dx + dy * dy > rr * rr) continue;
+                    if (Distance(o, b.X, b.Y, out _, out _) > b.Radius + 6f) continue;
+                    if (_rng.NextDouble() < Materials.Flammability(o.Mat) * 0.35 * FireFactor) o.Burning = true;
                 }
+                if (Tick % 60 == 0)
+                    foreach (var m in Moles)
+                    {
+                        if (!m.Alive) continue;
+                        float dx = m.X - b.X, dy = m.CenterY - b.Y, rr = b.Radius + 14f;
+                        if (dx * dx + dy * dy > rr * rr) continue;
+                        if (Distance(b, m.X, m.CenterY, out _, out _) < 14f) Hurt(m, 3);
+                    }
             }
         }
 
-        void BlockBounds(Block b, out float x0, out float y0, out float x1, out float y1)
-        {
-            if (b.Body != null)
-            {
-                x0 = b.Body.X - b.Body.Radius; x1 = b.Body.X + b.Body.Radius;
-                y0 = b.Body.Y - b.Body.Radius; y1 = b.Body.Y + b.Body.Radius;
-            }
-            else { x0 = b.XMin; y0 = b.YMin; x1 = b.XMax; y1 = b.YMax; }
-        }
-
-        /// <summary>True while any block is on fire (for the camera and HUD).</summary>
         public bool AnyFire()
         {
-            for (int id = 1; id < Blocks.Count; id++) if (!Blocks[id].Broken && Blocks[id].Burning) return true;
+            foreach (var b in Blocks) if (!b.Broken && b.Burning) return true;
             return false;
         }
     }

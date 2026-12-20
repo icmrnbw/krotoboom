@@ -71,8 +71,8 @@ namespace Krotoboom.Core
     }
 
     /// <summary>
-    /// A rigid body (position, angle, spin): a building block that lost its support or a lump of
-    /// ground. It slides and tumbles until it comes to rest, then is baked back into the mask.
+    /// A lump of ground knocked loose: a rigid body (position, angle, spin) that slides and tumbles
+    /// until it comes to rest, then is baked back into the mask.
     /// </summary>
     public sealed class FallingIsland
     {
@@ -82,9 +82,7 @@ namespace Krotoboom.Core
         public float Angle;         // radians
         public float VX, VY, W;     // velocity and spin (rad/s)
         public float Mass, InvMass, InvInertia, Radius;
-        public Block Block;         // the building block this is (null for ground)
-        public float Impact, HitSpeed; // this tick
-        public Block HitBlock;
+        public float Impact;        // this tick
         public int Generation;      // 0 = cut from the terrain, 1+ = shattered piece
         public float SleepTime, Age, RestX, RestY, RestAngle;
         public bool Done, Sunk;
@@ -157,16 +155,17 @@ namespace Krotoboom.Core
                 StepProjectile(Projectiles[i]);
                 if (Projectiles[i].Dead) Projectiles.RemoveAt(i);
             }
+            StepBlocks();
             StepBodies();
             StepFire();
             StepWeather();
-            if (_structureDirty) UpdateSupport();
             Islands.RemoveAll(f => f.Done);
+            if (!GroundDirty.IsEmpty) { _physics?.GroundChanged(GroundDirty); GroundDirty = DirtyRect.Empty; }
         }
 
         public bool IsSettled()
         {
-            if (Projectiles.Count > 0 || Islands.Count > 0) return false;
+            if (Projectiles.Count > 0 || Islands.Count > 0 || BlocksMoving()) return false;
             foreach (var m in Moles)
             {
                 if (!m.Alive && m.Drowned) continue;
@@ -193,6 +192,13 @@ namespace Krotoboom.Core
                     if (t == Mat.Stairs && (py != yi || !woodAtFeet)) continue;
                     return true;
                 }
+            float x0 = xi - Mole.HalfW, x1 = xi + Mole.HalfW + 1, y0 = yi, y1 = yi + Mole.H;
+            foreach (var b in Blocks)
+            {
+                if (b.Broken || b.Background) continue;
+                if (b.IsStairs) { if (woodAtFeet && BoxOverlaps(b, x0, y0, x1, y0 + 1)) return true; continue; }
+                if (BoxOverlaps(b, x0, y0, x1, y1)) return true;
+            }
             return false;
         }
 
@@ -400,7 +406,7 @@ namespace Krotoboom.Core
                 vy -= Gravity * Dt;
                 if (Weapons.Windy(type)) vx += Wind * WindAccel * Dt;
                 x += vx * Dt; y += vy * Dt;
-                if (Mask.Solid((int)x, (int)y)) break;
+                if (Mask.Solid((int)x, (int)y) || BlockAt(x, y, 0) != null) break;
                 if (t % 3 == 0) outPts.Add((x, y));
             }
         }
@@ -408,7 +414,8 @@ namespace Krotoboom.Core
         bool HitsTerrain(float x, float y, int r)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
-            return Mask.Solid(xi, yi) || Mask.Solid(xi + r, yi) || Mask.Solid(xi - r, yi) || Mask.Solid(xi, yi + r) || Mask.Solid(xi, yi - r);
+            return Mask.Solid(xi, yi) || Mask.Solid(xi + r, yi) || Mask.Solid(xi - r, yi) || Mask.Solid(xi, yi + r) || Mask.Solid(xi, yi - r)
+                || BlockAt(x, y, r) != null;
         }
 
         Mole HitsMole(Projectile p, float x, float y)
@@ -466,7 +473,9 @@ namespace Krotoboom.Core
                 if (terrain || mole != null)
                 {
                     float nxn, nyn;
-                    if (terrain) Mask.Normal(nx, ny, 6, out nxn, out nyn);
+                    var blk = terrain ? BlockAt(nx, ny, r) : null;
+                    if (blk != null) Distance(blk, nx, ny, out nxn, out nyn);
+                    else if (terrain) Mask.Normal(nx, ny, 6, out nxn, out nyn);
                     else { nxn = p.X - mole.X; nyn = p.Y - mole.CenterY; float l = (float)Math.Sqrt(nxn * nxn + nyn * nyn) + 1e-4f; nxn /= l; nyn /= l; }
                     float vn = p.VX * nxn + p.VY * nyn;
                     if (vn < 0)
@@ -504,7 +513,8 @@ namespace Krotoboom.Core
         {
             Explosions.Add(new ExplosionEvent { X = x, Y = y, Radius = radius, Damage = maxDamage });
             int cx = (int)Math.Round(x), cy = (int)Math.Round(y);
-            Dirty.Add(Mask.Carve(cx, cy, radius, stoneFactor));
+            var carved = Mask.Carve(cx, cy, radius, stoneFactor);
+            Dirty.Add(carved); GroundDirty.Add(carved);
 
             foreach (var m in Moles)
             {
@@ -527,7 +537,7 @@ namespace Krotoboom.Core
 
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {
-                Dirty.Add(Rect(isl));
+                Dirty.Add(Rect(isl)); GroundDirty.Add(Rect(isl));
                 var f = MakeRigid(isl, 0);
                 if (f == null) continue;
                 // A kick from the blast: away from the centre, with some spin.
@@ -536,7 +546,6 @@ namespace Krotoboom.Core
                 f.VX += ddx / dl * kick; f.VY += ddy / dl * kick;
                 f.W += (ddx > 0 ? -1 : 1) * kick * 0.004f;
             }
-            UpdateSupport();
             // Ground may have vanished under anyone.
             foreach (var m in Moles) if (m.Grounded && !m.Drowned && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
         }

@@ -3,6 +3,7 @@
     "rootNamespace": "Krotoboom.Tests",
     "references": [
         "Krotoboom.Core",
+        "Krotoboom.Game",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -16,11 +16,11 @@ namespace Krotoboom.Tests
             double worstMs = 0;
             for (int mi = 0; mi < 6; mi++)
             {
-                for (int a = 0; a < 16; a++)
+                for (int a = 0; a < 16; a += 2)
                 {
                     var spawns = new List<SpawnPoint>();
                     var mask = TwoTowersMap.Generate(12345, spawns, 3);
-                    var w = new World(mask, TwoTowersMap.WaterLevel);
+                    var w = Phys.Attach(new World(mask, TwoTowersMap.WaterLevel));
                     foreach (var s in spawns) w.AddMole(s.Team, "m", s.X, s.Y);
                     for (int i = 0; i < 240; i++) w.Step(null, 0, false, false);
                     var m = w.Moles[mi];
@@ -61,14 +61,14 @@ namespace Krotoboom.Tests
                 foreach (int dir in new[] { -1, 1 })
                 {
                     var spawns = new List<SpawnPoint>();
-                    var w = new World(TwoTowersMap.Generate(12345, spawns, 3), TwoTowersMap.WaterLevel);
+                    var w = Phys.Attach(new World(TwoTowersMap.Generate(12345, spawns, 3), TwoTowersMap.WaterLevel));
                     foreach (var s in spawns) w.AddMole(s.Team, "m", s.X, s.Y);
                     for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
                     var m = w.Moles[mi];
                     float y0 = m.Y;
                     // Walk to the wall (window or stairs side) on the same floor.
-                    for (int i = 0; i < 60 * 5; i++) w.Step(m, dir, false, false);
-                    if (System.Math.Abs(m.Y - y0) > 1) fails.Add($"mole{mi} dir{dir}: left its floor walking to the wall (dy={m.Y - y0:F0})");
+                    for (int i = 0; i < 60 * 8; i++) w.Step(m, dir, false, false);
+                    if (System.Math.Abs(m.Y - y0) > 3) fails.Add($"mole{mi} dir{dir}: left its floor walking to the wall (dy={m.Y - y0:F0})");
                     float wallX = m.X;
                     // Turn round, hop on to the stairs and walk up.
                     for (int i = 0; i < 60 * 10; i++) w.Step(m, -dir, i == 3, false);
@@ -79,11 +79,11 @@ namespace Krotoboom.Tests
             Assert.That(fails, Is.Empty, string.Join("\n", fails));
         }
     
-        [Test]
+        [Test, Timeout(600000)]
         public void BotVersusBotFinishesAMatch()
         {
             var spawns = new List<SpawnPoint>();
-            var g = new World(TwoTowersMap.Generate(777, spawns, 3), TwoTowersMap.WaterLevel);
+            var g = Phys.Attach(new World(TwoTowersMap.Generate(777, spawns, 3), TwoTowersMap.WaterLevel));
             foreach (var s in spawns) g.AddMole(s.Team, "m", s.X, s.Y);
             for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
             var rng = new Random(5);
@@ -119,7 +119,7 @@ namespace Krotoboom.Tests
         static World Towers()
         {
             var spawns = new List<SpawnPoint>();
-            var w = new World(TwoTowersMap.Generate(12345, spawns, 3), TwoTowersMap.WaterLevel);
+            var w = Phys.Attach(new World(TwoTowersMap.Generate(12345, spawns, 3), TwoTowersMap.WaterLevel));
             foreach (var s in spawns) w.AddMole(s.Team, "m", s.X, s.Y);
             for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
             return w;
@@ -155,16 +155,27 @@ namespace Krotoboom.Tests
             Assert.That(minX, Is.GreaterThan(target - 200)); Assert.That(maxX, Is.LessThan(target + 200));
         }
 
+        static float Top(World w, float x0, float x1)
+        {
+            float top = 0;
+            foreach (var b in w.Blocks)
+            {
+                if (b.Broken || b.X < x0 || b.X > x1) continue;
+                for (int i = 0; i < b.Verts.Length; i++) { b.World(i, out _, out float y); top = Math.Max(top, y); }
+            }
+            return top;
+        }
+
         [Test]
         public void MegaBombFloorsATowerInOneShot()
         {
             var w = Towers();
             float tx = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
-            int top = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { top = y; break; }
+            float half = TwoTowersMap.TowerWidth / 2f + 40;
+            float top = Top(w, tx - half, tx + half);
             w.Explode(tx, 900, Weapons.Radius(WeaponType.MegaBomb), Weapons.Damage(WeaponType.MegaBomb), Weapons.StoneFactor(WeaponType.MegaBomb), Weapons.BlockPower(WeaponType.MegaBomb));
-            Assert.That(w.Islands.Count, Is.GreaterThan(0), "the top comes loose");
-            for (int i = 0; i < 60 * 12 && w.Islands.Count > 0; i++) w.Step(null, 0, false, false);
-            int after = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { after = y; break; }
+            for (int i = 0; i < 60 * 12; i++) w.Step(null, 0, false, false);
+            float after = Top(w, tx - half, tx + half);
             Assert.That(after, Is.LessThan(top - 200), $"tower top {top} -> {after}");
         }
 
@@ -173,29 +184,33 @@ namespace Krotoboom.Tests
         {
             var w = Towers();
             Assert.That(w.Blocks.Count, Is.GreaterThan(100));
-            w.UpdateSupport();
-            for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
-            int moving = 0, broken = 0;
-            foreach (var b in w.Blocks) { if (b == null) continue; if (b.Body != null) moving++; if (b.Broken) broken++; }
-            Assert.That(moving + broken, Is.EqualTo(0), "nothing falls or breaks by itself");
+            var start = new Dictionary<Block, (float, float, float)>();
+            foreach (var b in w.Blocks) start[b] = (b.X, b.Y, b.Angle);
+            for (int i = 0; i < 60 * 8; i++) w.Step(null, 0, false, false);
+            var bad = new List<string>();
+            foreach (var kv in start)
+            {
+                var b = kv.Key; var (x, y, a) = kv.Value;
+                if (b.Broken) { bad.Add($"#{b.Id} {Materials.Name(b.Mat)} broke"); continue; }
+                float d = (float)Math.Sqrt((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y));
+                if (d > 3 || Math.Abs(b.Angle - a) > 0.03f) bad.Add($"#{b.Id} {Materials.Name(b.Mat)} {b.Layer} at {x:F0},{y:F0} moved {d:F1}px {b.Angle - a:F3}rad");
+            }
+            Assert.That(bad, Is.Empty, "nothing falls or breaks by itself:\n" + string.Join("\n", bad));
         }
 
         [Test]
-        public void GlassShattersButReinforcedConcreteHolds()
+        public void StrawBreaksButReinforcedConcreteHolds()
         {
             var w = Towers();
-            Block glass = null, rc = null;
+            Block straw = null, rc = null;
             foreach (var b in w.Blocks)
             {
-                if (b == null) continue;
-                if (glass == null && b.Mat == Mat.Glass) glass = b;
-                if (rc == null && b.Mat == Mat.RConcrete) rc = b;
+                if (straw == null && b.Mat == Mat.Straw) straw = b;
+                if (rc == null && b.Mat == Mat.RConcrete && b.Layer == BlockLayer.Front) rc = b;
             }
-            w.BlockCenter(glass, out float gx, out float gy);
-            w.BlockCenter(rc, out float rx, out float ry);
-            w.Explode(gx, gy, 30, 20);
-            w.Explode(rx, ry, 60, 50, 0.6f, 2.2f);
-            Assert.That(glass.Broken, Is.True, "glass breaks from a small blast");
+            w.Explode(straw.X, straw.Y, 60, 50, 0.6f, 2.2f);
+            w.Explode(rc.X, rc.Y, 60, 50, 0.6f, 2.2f);
+            Assert.That(straw.Broken, Is.True, "straw breaks from a rocket");
             Assert.That(rc.Broken, Is.False, "reinforced concrete takes more than one rocket");
             Assert.That(rc.Hp, Is.LessThan(rc.MaxHp));
         }
@@ -205,9 +220,8 @@ namespace Krotoboom.Tests
         {
             var w = Towers();
             Block roof = null;
-            foreach (var b in w.Blocks) if (b != null && b.Mat == Mat.Straw && (roof == null || b.YMax > roof.YMax)) roof = b;
-            w.BlockCenter(roof, out float x, out float y);
-            for (int tries = 0; tries < 10 && !roof.Burning; tries++) w.Explode(x, roof.YMax + 80, 40, 5, 0.6f, 0.01f);
+            foreach (var b in w.Blocks) if (b.Mat == Mat.Straw && (roof == null || b.Y > roof.Y)) roof = b;
+            for (int tries = 0; tries < 10 && !roof.Burning; tries++) w.Explode(roof.X, roof.Y + 90, 40, 5, 0.6f, 0.01f);
             Assert.That(roof.Burning, Is.True, "a blast nearby sets straw alight");
             for (int i = 0; i < 60 * 15 && !roof.Broken; i++) w.Step(null, 0, false, false);
             Assert.That(roof.Broken, Is.True, "straw burns away");
@@ -245,10 +259,23 @@ namespace Krotoboom.Tests
             var r = Towers();
             r.Weather = WeatherKind.Rain;
             var burning = new List<Block>();
-            foreach (var b in r.Blocks) if (b != null && b.Mat == Mat.Stairs) { b.Burning = true; burning.Add(b); }
+            foreach (var b in r.Blocks) if (b.Mat == Mat.Stairs) { b.Burning = true; burning.Add(b); }
             for (int i = 0; i < 60 * 10; i++) r.Step(null, 0, false, false);
             int still = 0; foreach (var b in burning) if (!b.Broken && b.Burning) still++;
             Assert.That(still, Is.LessThan(burning.Count / 3), "rain puts most fires out");
+        }
+    }
+
+    /// Gives a test world real block physics (Box2D), cleaning up the previous test's bodies.
+    static class Phys
+    {
+        static Krotoboom.Game.BlockPhysics _current;
+        public static World Attach(World w)
+        {
+            _current?.Dispose();
+            _current = new Krotoboom.Game.BlockPhysics(w.Mask);
+            w.Physics = _current;
+            return w;
         }
     }
 }

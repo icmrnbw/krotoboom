@@ -10,7 +10,7 @@ namespace Krotoboom.Tests
         {
             spawns = new List<SpawnPoint>();
             var mask = TwoTowersMap.Generate(12345, spawns, 3);
-            var w = new World(mask, TwoTowersMap.WaterLevel);
+            var w = Phys.Attach(new World(mask, TwoTowersMap.WaterLevel));
             foreach (var s in spawns) w.AddMole(s.Team, "m", s.X, s.Y);
             return w;
         }
@@ -154,50 +154,13 @@ namespace Krotoboom.Tests
             float towerX = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
             float baseY = float.MaxValue;
             foreach (var m in w.Moles) if (m.Team == 1) baseY = System.Math.Min(baseY, m.Y);
-            int topBefore = TopOf(w.Mask, (int)towerX);
-            int islands = 0, biggest = 0;
-            for (int i = -3; i <= 3; i++)
-            {
-                w.Explode(towerX + i * 70, baseY - 30, 75, 10);
-                islands += w.NewIslands.Count;
-                foreach (var f in w.NewIslands) biggest = System.Math.Max(biggest, f.Island.Count);
-                w.NewIslands.Clear();
-            }
-            string diag = Diag(w.Mask, (int)towerX, TopOf(w.Mask, (int)towerX), (int)baseY);
-            Run(w, 6f);
-            int topAfter = TopOf(w.Mask, (int)towerX);
-            Assert.That(topAfter, Is.LessThan(topBefore - 15), $"tower top {topBefore} -> {topAfter}; islands={islands}, biggest={biggest}, baseY={baseY}; {diag}");
-        }
-
-        // BFS from the roof; report pixels of the component found in the band below the base.
-        static string Diag(TerrainMask m, int x, int y, int baseY)
-        {
-            var seen = new System.Collections.Generic.HashSet<int>();
-            var q = new System.Collections.Generic.Queue<int>();
-            int start = y * m.Width + x; q.Enqueue(start); seen.Add(start);
-            int minY = y; int minX = x; int count = 0;
-            var low = new System.Text.StringBuilder();
-            while (q.Count > 0 && count < 3_000_000)
-            {
-                int i = q.Dequeue(); count++;
-                int px = i % m.Width, py = i / m.Width;
-                if (py < minY) { minY = py; minX = px; }
-                if (py == baseY - 60 && low.Length < 300) low.Append($"({px},{py},{m.Get(px, py)}) ");
-                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
-                {
-                    int nx = px + dx, ny = py + dy;
-                    if (!m.Solid(nx, ny)) continue;
-                    int j = ny * m.Width + nx;
-                    if (seen.Add(j)) q.Enqueue(j);
-                }
-            }
-            return $"roofComp={count} lowest=({minX},{minY}) atBase-60: {low}";
-        }
-
-        static int TopOf(TerrainMask m, int x)
-        {
-            for (int y = m.Height - 1; y >= 0; y--) if (m.Solid(x, y)) return y;
-            return -1;
+            var y0 = new Dictionary<Block, float>();
+            foreach (var b in w.Blocks) y0[b] = b.Y;
+            for (int i = -3; i <= 3; i++) w.Explode(towerX + i * 70, baseY + 40, 75, 50, 1f, 14f);
+            Run(w, 8f);
+            int fell = 0;
+            foreach (var kv in y0) if (kv.Key.Broken || kv.Key.Y < kv.Value - 40) fell++;
+            Assert.That(fell, Is.GreaterThan(y0.Count / 4), $"{fell} of {y0.Count} blocks fell or broke");
         }
     }
 }

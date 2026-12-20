@@ -110,7 +110,9 @@ namespace Krotoboom.Game
 
         void NewMatch(bool showMenu)
         {
+            _physics?.Dispose(); _physics = null;
             foreach (Transform c in transform) Destroy(c.gameObject);
+            _blockViews.Clear();
             _moleViews.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
             foreach (var l in _hud.MoleLabels.Values) Destroy(l.gameObject);
             _hud.MoleLabels.Clear();
@@ -126,8 +128,9 @@ namespace Krotoboom.Game
                 _world.AddMole(s.Team, Names[s.Team][count[s.Team]++], s.X, s.Y);
 
             BuildScenery(mask);
-            var world = _world;
-            TerrainRenderer.BlockState = id => { var b = world.Blocks[id]; return new Vector2(b.Damage01, b.Charred); };
+            _physics = new BlockPhysics(mask, transform);
+            _world.Physics = _physics;
+            foreach (var b in _world.Blocks) _blockViews[b] = new BlockView(b, transform);
             _terrain = new GameObject("Terrain").AddComponent<TerrainRenderer>();
             _terrain.transform.SetParent(transform, false);
             _terrain.Init(mask);
@@ -431,7 +434,7 @@ namespace Krotoboom.Game
 
             foreach (var f in _world.LandedIslands)
                 _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.5f), Mathf.Min(300f, f.Radius * 1.5f),
-                    f.Block != null ? Color.Lerp(TerrainRenderer.MatColor(f.Block.Mat), Color.white, 0.4f) : new Color(0.75f, 0.65f, 0.55f), shake: f.Island.Count > 3000);
+                    new Color(0.75f, 0.65f, 0.55f), shake: f.Island.Count > 3000);
             _world.LandedIslands.Clear();
             foreach (var b in _world.Breaks)
             {
@@ -459,14 +462,10 @@ namespace Krotoboom.Game
         SpriteRenderer MakeIslandView(FallingIsland f)
         {
             var isl = f.Island;
-            var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6, owners: f.Block != null);
+            var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6);
             for (int y = 0; y < isl.Height; y++)
                 for (int x = 0; x < isl.Width; x++)
-                {
-                    int i = (y + 3) * tmp.Width + x + 3;
-                    tmp.Data[i] = isl.Pixels[y * isl.Width + x];
-                    if (f.Block != null && tmp.Data[i] != 0) tmp.Owner[i] = (ushort)f.Block.Id;
-                }
+                    tmp.Data[(y + 3) * tmp.Width + x + 3] = isl.Pixels[y * isl.Width + x];
             var tex = new Texture2D(tmp.Width, tmp.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[tmp.Width * tmp.Height];
             for (int y = 0; y < tmp.Height; y++)
@@ -482,6 +481,8 @@ namespace Krotoboom.Game
         }
 
         float _fireAcc;
+        BlockPhysics _physics;
+        readonly Dictionary<Block, BlockView> _blockViews = new Dictionary<Block, BlockView>();
 
         void UpdateViews(float dt)
         {
@@ -568,27 +569,16 @@ namespace Krotoboom.Game
             if (_fireAcc > 0.06f)
             {
                 _fireAcc = 0;
-                for (int id = 1; id < _world.Blocks.Count; id++)
+                foreach (var b in _world.Blocks)
                 {
-                    var b = _world.Blocks[id];
                     if (b.Broken || !b.Burning) continue;
-                    Vector2 at;
-                    float size;
-                    if (b.Body != null)
-                    {
-                        at = new Vector2(b.Body.X, b.Body.Y) + Random.insideUnitCircle * b.Body.Radius * 0.5f;
-                        size = Mathf.Clamp(b.Body.Radius * 0.5f, 14f, 40f);
-                    }
-                    else
-                    {
-                        if (b.Pixels.Count == 0) continue;
-                        int p = b.Pixels[Random.Range(0, b.Pixels.Count)];
-                        at = new Vector2(p % _world.Mask.Width, p / _world.Mask.Width);
-                        size = Mathf.Clamp(Mathf.Sqrt(b.Pixels.Count) * 0.4f, 14f, 40f);
-                    }
-                    _vfx.Flame(at, size);
+                    var at = new Vector2(b.X, b.Y) + Random.insideUnitCircle * b.Radius * 0.6f;
+                    _vfx.Flame(at, Mathf.Clamp(Mathf.Sqrt(b.Area) * 0.35f, 14f, 40f));
                 }
             }
+
+            // Building blocks follow their bodies.
+            foreach (var kv in _blockViews) kv.Value.Update();
 
             // Aim preview
             if (_aiming && _active != null)
@@ -634,12 +624,14 @@ namespace Krotoboom.Game
                 Vector3 target = _cam.transform.position;
                 // What to watch, most exciting first: shots in the air, falling debris, moles
                 // sent flying, then the blast site until the turn is over, then the active mole.
-                FallingIsland biggest = null;
-                foreach (var f in _world.Islands) if (biggest == null || f.Island.Count > biggest.Island.Count) biggest = f;
+                Vector3? biggest = null; float bigMass = 0;
+                foreach (var f in _world.Islands) if (f.Island.Count > bigMass) { bigMass = f.Island.Count; biggest = new Vector3(f.X, f.Y, 0); }
+                foreach (var b in _world.Blocks)
+                    if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector3(b.X, b.Y, 0); }
                 var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned);
                 bool afterShot = _shotFired || _phase == Phase.Settle;
                 if (_world.Projectiles.Count > 0) { var p = _world.Projectiles[0]; target = new Vector3(p.X, p.Y, 0); }
-                else if (biggest != null) target = new Vector3(biggest.X, biggest.Y, 0);
+                else if (biggest != null) target = biggest.Value;
                 else if (flying != null) target = new Vector3(flying.X, flying.Y, 0);
                 else if (afterShot && _lastBlastTime > _turnStartTime) target = _lastBlast + new Vector3(0, 40, 0);
                 else if (_active != null) target = new Vector3(_active.X + (_aiming ? Mathf.Cos(_aimAngle) * 120 : 0), _active.Y + 60, 0);
