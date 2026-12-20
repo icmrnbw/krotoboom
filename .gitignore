@@ -36,3 +36,4 @@ crashlytics-build.properties
 keystore-password.txt
 
 .DS_Store
+/.utmp/
