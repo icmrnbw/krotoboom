@@ -81,23 +81,30 @@ namespace Krotoboom.Game
             _tex[idx].Apply(false, false);
         }
 
-        /// <summary>Colour of one terrain pixel. Shared with falling islands.</summary>
+        /// <summary>Damage (0..1) and charring (0..1) of a building block, set by the game.</summary>
+        public static System.Func<int, Vector2> BlockState;
+
+        /// <summary>Colour of one pixel. Shared with moving blocks (their scratch mask carries owners too).</summary>
         public static Color32 ColorAt(TerrainMask m, int x, int y)
         {
             byte v = m.Get(x, y);
             byte t = Mat.Type(v);
-            if (t == Mat.Air)
-            {
-                if ((v & Mat.BackWall) == 0) return default;
-                var bw = Base(Mat.Brick, x, y);
-                float k = (v & Mat.Burnt) != 0 ? 0.55f : 1f; // scorched by an explosion
-                return new Color32((byte)(bw.r * 0.42f * k), (byte)(bw.g * 0.36f * k), (byte)(bw.b * 0.4f * k), 255);
-            }
+            if (t == Mat.Air) return default;
 
             // Distance to air (0..3) for the dark outline.
-            if (NearAir(m, x, y, 2)) return Outline;
+            if (NearAir(m, x, y, 2)) return t == Mat.Glass ? new Color32(70, 110, 130, 255) : Outline;
 
+            int owner = m.Owner != null ? m.Owner[y * m.Width + x] : 0;
             Color32 c = Base(t, x, y);
+            if (owner != 0)
+            {
+                // Seams between neighbouring blocks.
+                if (Seam(m, x, y, owner)) return Shade(c, -0.55f);
+                var st = BlockState != null ? BlockState(owner) : Vector2.zero;
+                if (st.x > 0.2f && Crack(owner, x, y, st.x)) c = Shade(c, -0.6f);
+                if (st.y > 0) c = Lerp(c, new Color32(34, 24, 20, c.a), Mathf.Min(0.85f, st.y));
+                return c;
+            }
             // Grass on top of dirt.
             if (t == Mat.Dirt)
             {
@@ -110,6 +117,37 @@ namespace Krotoboom.Game
             }
             if ((v & Mat.Burnt) != 0) c = Lerp(c, new Color32(40, 30, 26, 255), 0.65f);
             return c;
+        }
+
+        static bool Seam(TerrainMask m, int x, int y, int owner)
+        {
+            return Other(m, x + 1, y, owner) || Other(m, x - 1, y, owner) || Other(m, x, y + 1, owner) || Other(m, x, y - 1, owner);
+        }
+
+        static bool Other(TerrainMask m, int x, int y, int owner)
+        {
+            if (!m.InBounds(x, y)) return false;
+            int i = y * m.Width + x;
+            return (m.Data[i] & Mat.TypeMask) != 0 && m.Owner[i] != owner;
+        }
+
+        /// <summary>Cracks: edges of a random cell pattern per block; more of them as damage grows.</summary>
+        static bool Crack(int owner, int x, int y, float damage)
+        {
+            const int cell = 16;
+            int gx = Mathf.FloorToInt(x / (float)cell), gy = Mathf.FloorToInt(y / (float)cell);
+            float d1 = float.MaxValue, d2 = float.MaxValue; int c1 = 0;
+            for (int oy = -1; oy <= 1; oy++)
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    int cx = gx + ox, cy = gy + oy;
+                    float px = (cx + Noise(cx * 7 + owner, cy * 3)) * cell, py = (cy + Noise(cx * 5, cy * 11 + owner)) * cell;
+                    float d = (px - x) * (px - x) + (py - y) * (py - y);
+                    if (d < d1) { d2 = d1; d1 = d; c1 = cx * 31 + cy * 17; }
+                    else if (d < d2) d2 = d;
+                }
+            if (Mathf.Sqrt(d2) - Mathf.Sqrt(d1) > 1.3f) return false;
+            return Noise(c1 + owner * 13, owner) < (damage - 0.15f) * 1.3f;
         }
 
         static bool NearAir(TerrainMask m, int x, int y, int r)
@@ -155,7 +193,46 @@ namespace Krotoboom.Game
                     float k = Noise(((x + off) / bw) * 5, row * 11) * 0.18f;
                     return Shade(new Color32(150, 156, 170, 255), k - 0.08f + n * 0.05f);
                 }
+                case Mat.Straw:
+                {
+                    // Bundles of yellow straw with darker strands.
+                    int strand = (x * 3 + (int)(Noise(x / 3, 0) * 6) + y / 9) % 7;
+                    float k = strand == 0 ? -0.3f : strand == 3 ? 0.1f : 0f;
+                    return Shade(new Color32(232, 194, 92, 255), k + n * 0.08f - 0.04f);
+                }
                 case Mat.Wood:
+                {
+                    int ph = 9; int row = y / ph; int off = (int)(Noise(row, 5) * 60);
+                    bool seam = (y % ph) == 0 || ((x + off) % 64) == 0;
+                    if (seam) return new Color32(92, 58, 30, 255);
+                    float grain = Mathf.Sin((x + off) * 0.21f + Noise(row, 9) * 6f) * 0.05f;
+                    return Shade(new Color32(170, 112, 60, 255), grain + n * 0.06f - 0.03f);
+                }
+                case Mat.Glass:
+                {
+                    bool shine = ((x + y) % 23) < 3 || ((x + y + 9) % 37) < 2;
+                    return shine ? new Color32(235, 250, 255, 220) : new Color32(150, 210, 235, 150);
+                }
+                case Mat.Concrete:
+                {
+                    bool form = (y % 32) == 0;
+                    float k = (n - 0.5f) * 0.12f + (Noise(x / 3, y / 3) < 0.04f ? -0.25f : 0f);
+                    return Shade(new Color32(176, 174, 166, 255), k + (form ? -0.12f : 0f));
+                }
+                case Mat.RConcrete:
+                {
+                    bool rebar = (x % 14) < 2 && (y % 14) < 2;
+                    float k = (n - 0.5f) * 0.1f + (rebar ? -0.35f : 0f);
+                    return Shade(new Color32(132, 140, 146, 255), k);
+                }
+                case Mat.Steel:
+                {
+                    bool rivet = (x % 18) is 4 or 5 && (y % 11) is 5 or 6;
+                    float sheen = Mathf.Sin(y * 0.28f) * 0.08f;
+                    if (rivet) return new Color32(210, 220, 232, 255);
+                    return Shade(new Color32(112, 128, 150, 255), sheen + (n - 0.5f) * 0.04f);
+                }
+                case Mat.Stairs:
                 {
                     // Planks along the stairs with dark seams.
                     bool seam = (y % 7) == 0 || ((x + (y / 7) * 13) % 31) == 0;
@@ -165,6 +242,15 @@ namespace Krotoboom.Game
             }
             return new Color32(255, 0, 255, 255);
         }
+
+        /// <summary>Typical colour of a material for particles.</summary>
+        public static Color MatColor(byte t) => t switch
+        {
+            Mat.Straw => new Color(0.9f, 0.76f, 0.36f), Mat.Wood => new Color(0.66f, 0.44f, 0.24f), Mat.Stairs => new Color(0.66f, 0.44f, 0.24f),
+            Mat.Glass => new Color(0.75f, 0.92f, 1f), Mat.Brick => new Color(0.75f, 0.33f, 0.24f), Mat.Concrete => new Color(0.68f, 0.68f, 0.65f),
+            Mat.RConcrete => new Color(0.52f, 0.55f, 0.57f), Mat.Steel => new Color(0.45f, 0.5f, 0.6f), Mat.Stone => new Color(0.6f, 0.62f, 0.67f),
+            _ => new Color(0.55f, 0.38f, 0.22f),
+        };
 
         static float Noise(int x, int y)
         {
@@ -179,7 +265,7 @@ namespace Krotoboom.Game
         static Color32 Shade(Color32 c, float k)
         {
             float f = 1f + k;
-            return new Color32((byte)Mathf.Clamp(c.r * f, 0, 255), (byte)Mathf.Clamp(c.g * f, 0, 255), (byte)Mathf.Clamp(c.b * f, 0, 255), 255);
+            return new Color32((byte)Mathf.Clamp(c.r * f, 0, 255), (byte)Mathf.Clamp(c.g * f, 0, 255), (byte)Mathf.Clamp(c.b * f, 0, 255), c.a);
         }
 
         static Color32 Lerp(Color32 a, Color32 b, float t) => Color32.Lerp(a, b, t);

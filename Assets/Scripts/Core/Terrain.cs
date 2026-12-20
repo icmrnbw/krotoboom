@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Krotoboom.Core
 {
-    /// <summary>Terrain material ids stored in the low nibble of each mask byte.</summary>
+    /// <summary>Material ids stored in the low nibble of each mask byte.</summary>
     public static class Mat
     {
         public const byte Air = 0;
@@ -11,16 +11,18 @@ namespace Krotoboom.Core
         public const byte Brick = 2;
         public const byte Stone = 3;
         /// <summary>Wooden stairs: solid for shots, but moles only stand on it (one-way from below).</summary>
-        public const byte Wood = 4;
+        public const byte Stairs = 4;
+        public const byte Straw = 5;
+        public const byte Wood = 6;
+        public const byte Glass = 7;
+        public const byte Concrete = 8;
+        public const byte Steel = 9;
+        public const byte RConcrete = 10;
         public const byte TypeMask = 0x0F;
         public const byte Burnt = 0x10;
-        /// <summary>Decorative wall behind air (tower interiors). Not solid.</summary>
-        public const byte BackWall = 0x20;
 
         public static byte Type(byte v) => (byte)(v & TypeMask);
         public static bool IsSolid(byte v) => (v & TypeMask) != Air;
-        /// <summary>Holds the structure together: solid material or the tower back wall.</summary>
-        public static bool IsStructural(byte v) => (v & TypeMask) != Air || (v & BackWall) != 0;
     }
 
     /// <summary>A rectangle of changed pixels, inclusive min, exclusive max.</summary>
@@ -58,12 +60,21 @@ namespace Krotoboom.Core
     {
         public readonly int Width, Height;
         public readonly byte[] Data;
+        /// <summary>Which building block a pixel belongs to (0 = ground). Null for scratch masks.</summary>
+        public ushort[] Owner;
+        /// <summary>Material of each block id placed by a map generator (index 0 unused).</summary>
+        public readonly List<byte> BlockMats = new List<byte> { 0 };
+        /// <summary>Hidden joints set by the map: (a, b) means block b rests on block a (e.g. a window frame).</summary>
+        public readonly List<(int a, int b)> Links = new List<(int, int)>();
 
-        public TerrainMask(int width, int height)
+        public TerrainMask(int width, int height, bool owners = false)
         {
             Width = width; Height = height;
             Data = new byte[width * height];
+            if (owners) Owner = new ushort[width * height];
         }
+
+        public bool IsGround(int i) => (Data[i] & Mat.TypeMask) != 0 && (Owner == null || Owner[i] == 0);
 
         public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
@@ -99,7 +110,7 @@ namespace Krotoboom.Core
         }
 
         /// <summary>
-        /// Carves a circle. Stone resists: it is only removed within stoneRadiusFactor * r.
+        /// Carves a circle in the ground (building blocks are left alone). Stone resists: it is only removed within stoneRadiusFactor * r.
         /// Leaves a burnt rim a few pixels wide. Returns the changed area.
         /// </summary>
         public DirtyRect Carve(int cx, int cy, int r, float stoneRadiusFactor = 0.55f, int rim = 4)
@@ -119,18 +130,8 @@ namespace Krotoboom.Core
                     if (d2 > outer2) continue;
                     byte v = Data[row + x];
                     byte t = (byte)(v & Mat.TypeMask);
-                    if (t == Mat.Air)
-                    {
-                        if ((v & Mat.BackWall) != 0)
-                        {
-                            // Breach in the back wall (it holds the tower together, so it must go too),
-                            // scorched around the edge.
-                            if (d2 <= r2) Data[row + x] = Mat.Air;
-                            else Data[row + x] = (byte)(v | Mat.Burnt);
-                            dirty.Add(x, y);
-                        }
-                        continue;
-                    }
+                    if (t == Mat.Air) continue;
+                    if (Owner != null && Owner[row + x] != 0) continue; // building blocks take damage as a whole
                     bool remove = t == Mat.Stone ? d2 <= sr2 : d2 <= r2;
                     if (remove) Data[row + x] = Mat.Air;
                     else Data[row + x] = (byte)(v | Mat.Burnt);
@@ -170,7 +171,7 @@ namespace Krotoboom.Core
                 {
                     int x = cx + (int)Math.Round(Math.Cos(a) * (seedR + ring));
                     int y = cy + (int)Math.Round(Math.Sin(a) * (seedR + ring));
-                    if (!InBounds(x, y) || !Mat.IsStructural(Data[y * Width + x])) continue;
+                    if (!InBounds(x, y) || !IsGround(y * Width + x)) continue;
                     int idx = y * Width + x;
                     if (Visited(idx)) continue;
                     if (!ExploreFloating(idx, maxIslandPixels)) continue;
@@ -213,7 +214,7 @@ namespace Krotoboom.Core
         {
             if (!InBounds(x, y)) return;
             int i = y * Width + x;
-            if (!Mat.IsStructural(Data[i])) return;
+            if (!IsGround(i)) return;
             if (Visited(i))
             {
                 // Visited by an earlier search, which only stops early on an anchor.
@@ -250,28 +251,8 @@ namespace Krotoboom.Core
                 isl.Pixels[(y - minY) * isl.Width + (x - minX)] = Data[i];
                 Data[i] = Mat.Air;
             }
-            int solid = 0;
-            foreach (var i in _component) if (Mat.IsSolid(isl.Pixels[(i / Width - minY) * isl.Width + (i % Width - minX)])) solid++;
-            isl.Count = solid; // back wall pixels ride along but don't count
+            isl.Count = _component.Count;
             return isl;
-        }
-
-        /// <summary>
-        /// Moves the decorative back wall inside the island's bounds into the island,
-        /// so a falling tower keeps its look.
-        /// </summary>
-        public void LiftBackWall(Island isl)
-        {
-            for (int y = 0; y < isl.Height; y++)
-                for (int x = 0; x < isl.Width; x++)
-                {
-                    int i = (isl.OriginY + y) * Width + isl.OriginX + x;
-                    byte v = Data[i];
-                    if (Mat.Type(v) != Mat.Air || (v & Mat.BackWall) == 0) continue;
-                    int j = y * isl.Width + x;
-                    if (isl.Pixels[j] == Mat.Air) isl.Pixels[j] = v;
-                    Data[i] = Mat.Air;
-                }
         }
 
         /// <summary>Writes an island back into the mask at the given origin.</summary>
@@ -286,8 +267,8 @@ namespace Krotoboom.Core
                     int wx = originX + x, wy = originY + y;
                     if (!InBounds(wx, wy)) continue;
                     int i = wy * Width + wx;
-                    if (!Mat.IsSolid(v)) { if (Data[i] == Mat.Air) Data[i] = v; }
-                    else Data[i] = v;
+                    Data[i] = v;
+                    if (Owner != null) Owner[i] = 0;
                     dirty.Add(wx, wy);
                 }
             return dirty;

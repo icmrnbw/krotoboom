@@ -161,11 +161,56 @@ namespace Krotoboom.Tests
             var w = Towers();
             float tx = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
             int top = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { top = y; break; }
-            w.Explode(tx, 900, Weapons.Radius(WeaponType.MegaBomb), Weapons.Damage(WeaponType.MegaBomb), Weapons.StoneFactor(WeaponType.MegaBomb));
+            w.Explode(tx, 900, Weapons.Radius(WeaponType.MegaBomb), Weapons.Damage(WeaponType.MegaBomb), Weapons.StoneFactor(WeaponType.MegaBomb), Weapons.BlockPower(WeaponType.MegaBomb));
             Assert.That(w.Islands.Count, Is.GreaterThan(0), "the top comes loose");
             for (int i = 0; i < 60 * 12 && w.Islands.Count > 0; i++) w.Step(null, 0, false, false);
             int after = 0; for (int y = w.Mask.Height - 1; y > 0; y--) if (w.Mask.Solid((int)tx, y)) { after = y; break; }
             Assert.That(after, Is.LessThan(top - 200), $"tower top {top} -> {after}");
+        }
+
+        [Test]
+        public void TowersStandOnTheirOwn()
+        {
+            var w = Towers();
+            Assert.That(w.Blocks.Count, Is.GreaterThan(100));
+            w.UpdateSupport();
+            for (int i = 0; i < 120; i++) w.Step(null, 0, false, false);
+            int moving = 0, broken = 0;
+            foreach (var b in w.Blocks) { if (b == null) continue; if (b.Body != null) moving++; if (b.Broken) broken++; }
+            Assert.That(moving + broken, Is.EqualTo(0), "nothing falls or breaks by itself");
+        }
+
+        [Test]
+        public void GlassShattersButReinforcedConcreteHolds()
+        {
+            var w = Towers();
+            Block glass = null, rc = null;
+            foreach (var b in w.Blocks)
+            {
+                if (b == null) continue;
+                if (glass == null && b.Mat == Mat.Glass) glass = b;
+                if (rc == null && b.Mat == Mat.RConcrete) rc = b;
+            }
+            w.BlockCenter(glass, out float gx, out float gy);
+            w.BlockCenter(rc, out float rx, out float ry);
+            w.Explode(gx, gy, 30, 20);
+            w.Explode(rx, ry, 60, 50, 0.6f, 2.2f);
+            Assert.That(glass.Broken, Is.True, "glass breaks from a small blast");
+            Assert.That(rc.Broken, Is.False, "reinforced concrete takes more than one rocket");
+            Assert.That(rc.Hp, Is.LessThan(rc.MaxHp));
+        }
+
+        [Test]
+        public void StrawRoofCatchesFireAndBurnsDown()
+        {
+            var w = Towers();
+            Block roof = null;
+            foreach (var b in w.Blocks) if (b != null && b.Mat == Mat.Straw && (roof == null || b.YMax > roof.YMax)) roof = b;
+            w.BlockCenter(roof, out float x, out float y);
+            for (int tries = 0; tries < 10 && !roof.Burning; tries++) w.Explode(x, roof.YMax + 80, 40, 5, 0.6f, 0.01f);
+            Assert.That(roof.Burning, Is.True, "a blast nearby sets straw alight");
+            for (int i = 0; i < 60 * 15 && !roof.Broken; i++) w.Step(null, 0, false, false);
+            Assert.That(roof.Broken, Is.True, "straw burns away");
         }
     }
 }

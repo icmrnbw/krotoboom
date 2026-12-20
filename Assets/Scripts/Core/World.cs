@@ -28,6 +28,11 @@ namespace Krotoboom.Core
         {
             WeaponType.MegaBomb => 1f, WeaponType.Dynamite => 0.85f, _ => 0.6f,
         };
+        /// <summary>Damage to building blocks relative to damage to moles.</summary>
+        public static float BlockPower(WeaponType t) => t switch
+        {
+            WeaponType.MegaBomb => 5f, WeaponType.Dynamite => 3.2f, WeaponType.Rocket => 2.2f, _ => 2f,
+        };
         public static bool Windy(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;
         public static bool ExplodesOnImpact(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.AirMissile;
         public static bool Aimed(WeaponType t) => t == WeaponType.Rocket || t == WeaponType.Grenade || t == WeaponType.MegaBomb;
@@ -66,8 +71,8 @@ namespace Krotoboom.Core
     }
 
     /// <summary>
-    /// A piece of terrain knocked loose: a rigid body (position, angle, spin) that slides, tumbles
-    /// and shatters until it comes to rest, then is baked back into the terrain mask.
+    /// A rigid body (position, angle, spin): a building block that lost its support or a lump of
+    /// ground. It slides and tumbles until it comes to rest, then is baked back into the mask.
     /// </summary>
     public sealed class FallingIsland
     {
@@ -76,11 +81,15 @@ namespace Krotoboom.Core
         public float X, Y;          // centre of mass in the world
         public float Angle;         // radians
         public float VX, VY, W;     // velocity and spin (rad/s)
-        public float InvMass, InvInertia, Radius;
+        public float Mass, InvMass, InvInertia, Radius;
+        public Block Block;         // the building block this is (null for ground)
+        public float Impact, HitSpeed; // this tick
+        public Block HitBlock;
         public int Generation;      // 0 = cut from the terrain, 1+ = shattered piece
         public float SleepTime, Age, RestX, RestY, RestAngle;
         public bool Done, Sunk;
         public readonly List<(float x, float y)> Hull = new List<(float, float)>(); // solid edge pixels, relative to centre
+        public readonly List<(float x, float y)> PairHull = new List<(float, float)>(); // fewer of them, for body-body tests
         public readonly HashSet<int> Crushed = new HashSet<int>();
     }
 
@@ -120,6 +129,7 @@ namespace Krotoboom.Core
         public World(TerrainMask mask, int waterLevel)
         {
             Mask = mask; WaterLevel = waterLevel;
+            InitBlocks();
         }
 
         public Mole AddMole(int team, string name, float x, float y)
@@ -147,11 +157,10 @@ namespace Krotoboom.Core
                 StepProjectile(Projectiles[i]);
                 if (Projectiles[i].Dead) Projectiles.RemoveAt(i);
             }
-            for (int i = Islands.Count - 1; i >= 0; i--)
-            {
-                StepIsland(Islands[i]);
-                if (Islands[i].Done) Islands.RemoveAt(i);
-            }
+            StepBodies();
+            StepFire();
+            if (_structureDirty) UpdateSupport();
+            Islands.RemoveAll(f => f.Done);
         }
 
         public bool IsSettled()
@@ -180,7 +189,7 @@ namespace Krotoboom.Core
                     if (!Mask.InBounds(px, py)) continue;
                     byte t = Mat.Type(Mask.Data[py * Mask.Width + px]);
                     if (t == Mat.Air) continue;
-                    if (t == Mat.Wood && (py != yi || !woodAtFeet)) continue;
+                    if (t == Mat.Stairs && (py != yi || !woodAtFeet)) continue;
                     return true;
                 }
             return false;
@@ -417,7 +426,7 @@ namespace Krotoboom.Core
             int r = Integrate(p, true);
             if (r == 1)
             {
-                Explode(p.X, p.Y, Weapons.Radius(p.Type), Weapons.Damage(p.Type), Weapons.StoneFactor(p.Type));
+                Explode(p.X, p.Y, Weapons.Radius(p.Type), Weapons.Damage(p.Type), Weapons.StoneFactor(p.Type), Weapons.BlockPower(p.Type));
             }
             if (r != 0) p.Dead = true;
         }
@@ -490,7 +499,7 @@ namespace Krotoboom.Core
             return 0;
         }
 
-        public void Explode(float x, float y, int radius, int maxDamage, float stoneFactor = 0.6f)
+        public void Explode(float x, float y, int radius, int maxDamage, float stoneFactor = 0.6f, float blockPower = 2.2f)
         {
             Explosions.Add(new ExplosionEvent { X = x, Y = y, Radius = radius, Damage = maxDamage });
             int cx = (int)Math.Round(x), cy = (int)Math.Round(y);
@@ -513,6 +522,8 @@ namespace Krotoboom.Core
                 m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
             }
 
+            ExplodeBlocks(x, y, radius, maxDamage, blockPower);
+
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {
                 Dirty.Add(Rect(isl));
@@ -524,6 +535,7 @@ namespace Krotoboom.Core
                 f.VX += ddx / dl * kick; f.VY += ddy / dl * kick;
                 f.W += (ddx > 0 ? -1 : 1) * kick * 0.004f;
             }
+            UpdateSupport();
             // Ground may have vanished under anyone.
             foreach (var m in Moles) if (m.Grounded && !m.Drowned && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
         }

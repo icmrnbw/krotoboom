@@ -102,7 +102,7 @@ namespace Krotoboom.Game
             Emit(Art.Soft, 29, at, Random.insideUnitCircle * 10f, 0.8f, size, size * 2.5f, new Color(0.8f, 0.8f, 0.8f, 0.6f), new Color(0.6f, 0.6f, 0.6f, 0f), windK: 4f);
         }
 
-        public void Dust(Vector2 at, float width, Color c)
+        public void Dust(Vector2 at, float width, Color c, bool shake = true)
         {
             for (int i = 0; i < 20; i++)
             {
@@ -110,7 +110,29 @@ namespace Krotoboom.Game
                 Emit(Art.Soft, 31, p, new Vector2(Random.Range(-60f, 60f), Random.Range(10f, 60f)), Random.Range(1f, 2f), 30f, 80f,
                     new Color(c.r, c.g, c.b, 0.7f), new Color(c.r, c.g, c.b, 0f), drag: 1f, windK: 3f);
             }
-            Shake = Mathf.Max(Shake, 0.5f);
+            if (shake) Shake = Mathf.Max(Shake, 0.5f);
+        }
+
+        /// <summary>A licking flame with a wisp of smoke, for burning blocks.</summary>
+        public void Flame(Vector2 at, float size)
+        {
+            Color c0 = Color.Lerp(new Color(1f, 0.9f, 0.3f), new Color(1f, 0.45f, 0.1f), Random.value);
+            Emit(Art.Circle, 37, at, new Vector2(Random.Range(-15f, 15f), Random.Range(50f, 110f)), Random.Range(0.35f, 0.6f), size * 0.7f, size * 0.15f,
+                c0, new Color(0.8f, 0.15f, 0.05f, 0f), drag: 1f, windK: 3f);
+            if (Random.value < 0.35f)
+                Emit(Art.Soft, 29, at + Vector2.up * size * 0.5f, new Vector2(0, Random.Range(30f, 60f)), Random.Range(1.2f, 2f), size * 0.6f, size * 2f,
+                    new Color(0.25f, 0.22f, 0.2f, 0.5f), new Color(0.4f, 0.4f, 0.4f, 0f), drag: 0.5f, windK: 5f);
+        }
+
+        /// <summary>Glass splinters.</summary>
+        public void Shards(Vector2 at, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float s = Random.Range(2f, 6f);
+                Emit(Art.Square, 36, at + Random.insideUnitCircle * 10f, Random.insideUnitCircle * 220f + Vector2.up * 80f, Random.Range(0.6f, 1.2f), s, s * 0.5f,
+                    new Color(0.85f, 0.97f, 1f, 0.95f), new Color(0.7f, 0.9f, 1f, 0f), gravity: 800f, spin: Random.Range(-900f, 900f));
+            }
         }
 
         public void Debris(Vector2 at, int count, Color c)

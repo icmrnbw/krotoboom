@@ -123,6 +123,8 @@ namespace Krotoboom.Game
                 _world.AddMole(s.Team, Names[s.Team][count[s.Team]++], s.X, s.Y);
 
             BuildScenery(mask);
+            var world = _world;
+            TerrainRenderer.BlockState = id => { var b = world.Blocks[id]; return new Vector2(b.Damage01, b.Charred); };
             _terrain = new GameObject("Terrain").AddComponent<TerrainRenderer>();
             _terrain.transform.SetParent(transform, false);
             _terrain.Init(mask);
@@ -416,15 +418,20 @@ namespace Krotoboom.Game
             _world.NewIslands.Clear();
 
             foreach (var f in _world.LandedIslands)
-                _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.5f), Mathf.Min(300f, f.Radius * 1.5f), new Color(0.75f, 0.65f, 0.55f));
+                _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.5f), Mathf.Min(300f, f.Radius * 1.5f),
+                    f.Block != null ? Color.Lerp(TerrainRenderer.MatColor(f.Block.Mat), Color.white, 0.4f) : new Color(0.75f, 0.65f, 0.55f), shake: f.Island.Count > 3000);
             _world.LandedIslands.Clear();
-            foreach (var f in _world.Shattered)
+            foreach (var b in _world.Breaks)
             {
-                _vfx.Dust(new Vector2(f.X, f.Y - f.Radius * 0.4f), Mathf.Min(400f, f.Radius * 2f), new Color(0.75f, 0.65f, 0.55f));
-                _vfx.Debris(new Vector2(f.X, f.Y), 24, new Color(0.7f, 0.35f, 0.25f));
-                _vfx.Shake = Mathf.Max(_vfx.Shake, Mathf.Min(1f, 0.3f + f.Island.Count / 20000f));
+                var c = TerrainRenderer.MatColor(b.Mat);
+                if (b.Mat == Mat.Glass) _vfx.Shards(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 25), 8, 30));
+                else
+                {
+                    _vfx.Debris(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 120), 6, 26), c);
+                    _vfx.Dust(new Vector2(b.X, b.Y - 10), Mathf.Clamp(Mathf.Sqrt(b.Size) * 2f, 30f, 200f), Color.Lerp(c, Color.white, 0.4f), shake: false);
+                }
             }
-            _world.Shattered.Clear();
+            _world.Breaks.Clear();
             _world.Bounces.Clear();
 
             if (!_world.Dirty.IsEmpty) { _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
@@ -433,10 +440,14 @@ namespace Krotoboom.Game
         SpriteRenderer MakeIslandView(FallingIsland f)
         {
             var isl = f.Island;
-            var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6);
+            var tmp = new TerrainMask(isl.Width + 6, isl.Height + 6, owners: f.Block != null);
             for (int y = 0; y < isl.Height; y++)
                 for (int x = 0; x < isl.Width; x++)
-                    tmp.Data[(y + 3) * tmp.Width + x + 3] = isl.Pixels[y * isl.Width + x];
+                {
+                    int i = (y + 3) * tmp.Width + x + 3;
+                    tmp.Data[i] = isl.Pixels[y * isl.Width + x];
+                    if (f.Block != null && tmp.Data[i] != 0) tmp.Owner[i] = (ushort)f.Block.Id;
+                }
             var tex = new Texture2D(tmp.Width, tmp.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[tmp.Width * tmp.Height];
             for (int y = 0; y < tmp.Height; y++)
@@ -450,6 +461,8 @@ namespace Krotoboom.Game
             sr.transform.rotation = Quaternion.Euler(0, 0, f.Angle * Mathf.Rad2Deg);
             return sr;
         }
+
+        float _fireAcc;
 
         void UpdateViews(float dt)
         {
@@ -530,6 +543,33 @@ namespace Krotoboom.Game
                 kv.Value.transform.rotation = Quaternion.Euler(0, 0, kv.Key.Angle * Mathf.Rad2Deg);
             }
             foreach (var f in gone) { Destroy(_islandViews[f].gameObject); _islandViews.Remove(f); }
+
+            // Fire on burning blocks.
+            _fireAcc += dt;
+            if (_fireAcc > 0.06f)
+            {
+                _fireAcc = 0;
+                for (int id = 1; id < _world.Blocks.Count; id++)
+                {
+                    var b = _world.Blocks[id];
+                    if (b.Broken || !b.Burning) continue;
+                    Vector2 at;
+                    float size;
+                    if (b.Body != null)
+                    {
+                        at = new Vector2(b.Body.X, b.Body.Y) + Random.insideUnitCircle * b.Body.Radius * 0.5f;
+                        size = Mathf.Clamp(b.Body.Radius * 0.5f, 14f, 40f);
+                    }
+                    else
+                    {
+                        if (b.Pixels.Count == 0) continue;
+                        int p = b.Pixels[Random.Range(0, b.Pixels.Count)];
+                        at = new Vector2(p % _world.Mask.Width, p / _world.Mask.Width);
+                        size = Mathf.Clamp(Mathf.Sqrt(b.Pixels.Count) * 0.4f, 14f, 40f);
+                    }
+                    _vfx.Flame(at, size);
+                }
+            }
 
             // Aim preview
             if (_aiming && _active != null)
