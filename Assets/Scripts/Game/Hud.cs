@@ -13,11 +13,17 @@ namespace Krotoboom.Game
         public RectTransform WindArrow, WindBar;
         public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot;
         public GameObject Curtain, FuseGo, RestartGo, WeaponMenuGo;
-        public static readonly WeaponType[] MenuWeapons = { WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.MegaBomb };
+        public static readonly WeaponType[] MenuWeapons =
+        {
+            WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.Orbital, WeaponType.MegaBomb,
+            WeaponType.Blaster, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Drill, WeaponType.Dig,
+        };
         public static string WeaponName(WeaponType w) => w switch
         {
             WeaponType.Grenade => "Граната", WeaponType.Dynamite => "Динамит", WeaponType.Airstrike => "Авиаудар",
-            WeaponType.MegaBomb => "Мегабомба", _ => "Ракетница",
+            WeaponType.MegaBomb => "Мегабомба", WeaponType.Blaster => "Бластер", WeaponType.Cluster => "Кассетная бомба",
+            WeaponType.Molotov => "Коктейль Молотова", WeaponType.Drill => "Бур", WeaponType.Orbital => "Орбитальный лазер",
+            WeaponType.Dig => "Копать", _ => "Ракетница",
         };
         public readonly RectTransform[] BtnWeapons = new RectTransform[MenuWeapons.Length];
         public Image[] TeamBars = new Image[2];
@@ -77,8 +83,13 @@ namespace Krotoboom.Game
             menu.anchorMin = menu.anchorMax = new Vector2(1, 0); menu.sizeDelta = Vector2.zero;
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
-                var c = MenuWeapons[i] == WeaponType.MegaBomb ? new Color(0.75f, 0.2f, 0.25f, 0.95f) : new Color(0.2f, 0.2f, 0.27f, 0.92f);
-                BtnWeapons[i] = Button(menu, WeaponName(MenuWeapons[i]), Vector2.zero, new Vector2(-425, 250 + i * 105), new Vector2(300, 95), c, 32, out _);
+                var w = MenuWeapons[i];
+                var c = w == WeaponType.MegaBomb ? new Color(0.75f, 0.2f, 0.25f, 0.95f)
+                    : w == WeaponType.Dig ? new Color(0.45f, 0.32f, 0.18f, 0.95f)
+                    : w == WeaponType.Blaster || w == WeaponType.Orbital ? new Color(0.12f, 0.35f, 0.4f, 0.95f)
+                    : new Color(0.2f, 0.2f, 0.27f, 0.92f);
+                int col = i / 6, row = i % 6;
+                BtnWeapons[i] = Button(menu, WeaponName(w), Vector2.zero, new Vector2(-425 - col * 320, 250 + row * 105), new Vector2(300, 95), c, 28, out _);
             }
             WeaponMenuGo = menu.gameObject;
             WeaponMenuGo.SetActive(false);

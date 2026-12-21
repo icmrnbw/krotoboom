@@ -15,6 +15,8 @@ namespace Krotoboom.Game
         readonly Texture2D _tex;
         readonly int _w, _h;
         readonly float _ox, _oy; // texture origin relative to the block centre
+        readonly float _bx0, _by0, _bx1, _by1; // outline bounds (block space)
+        readonly bool _rect;                    // a plain rectangle: drawn with a Kenney element texture
         int _dmgStep = -1, _charStep = -1;
 
         public BlockView(Block b, Transform parent)
@@ -26,6 +28,10 @@ namespace Krotoboom.Game
                 minX = Mathf.Min(minX, v.x); minY = Mathf.Min(minY, v.y);
                 maxX = Mathf.Max(maxX, v.x); maxY = Mathf.Max(maxY, v.y);
             }
+            _bx0 = minX; _by0 = minY; _bx1 = maxX; _by1 = maxY;
+            float area = 0;
+            for (int i = 0; i < b.Verts.Length; i++) { var a = b.Verts[i]; var c = b.Verts[(i + 1) % b.Verts.Length]; area += a.x * c.y - c.x * a.y; }
+            _rect = b.Verts.Length == 4 && !b.IsStairs && Mathf.Abs(area) * 0.5f > (maxX - minX) * (maxY - minY) * 0.97f;
             _ox = Mathf.Floor(minX) - 1; _oy = Mathf.Floor(minY) - 1;
             _w = (Mathf.CeilToInt(maxX - _ox) + 2) * Res; _h = (Mathf.CeilToInt(maxY - _oy) + 2) * Res;
             _tex = new Texture2D(_w, _h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
@@ -72,6 +78,11 @@ namespace Krotoboom.Game
             _dmgStep = (int)(_b.Damage01 * 5); _charStep = (int)(_b.Charred * 5);
             var px = new Color32[_w * _h];
             float dmg = _b.Damage01, ch = _b.Charred;
+            Color32[] src = null; int sw = 0, sh = 0; Color tint = Color.white;
+            bool kenney = _rect && Kenney.BlockSource(_b.Mat, dmg > 0.45f, out src, out sw, out sh, out tint);
+            bool horiz = _bx1 - _bx0 >= _by1 - _by0;
+            float len = horiz ? _bx1 - _bx0 : _by1 - _by0, thick = Mathf.Max(1f, horiz ? _by1 - _by0 : _bx1 - _bx0);
+            float scale = sh / thick; // source pixels per map pixel
             for (int y = 0; y < _h; y++)
                 for (int x = 0; x < _w; x++)
                 {
@@ -81,7 +92,24 @@ namespace Krotoboom.Game
                     if (cov <= 0) continue;
                     Color32 col;
                     const float edge = 1.3f;
-                    if (d < edge) col = _b.Mat == Mat.Glass ? new Color32(70, 110, 130, 255) : Ink;
+                    if (kenney)
+                    {
+                        // 9-slice along the long axis: the ends keep their caps, the middle repeats.
+                        float u = (horiz ? lx - _bx0 : _by1 - ly) * scale, v = (horiz ? ly - _by0 : lx - _bx0) * scale;
+                        float lenS = len * scale, cap = sh * 0.5f;
+                        float su;
+                        if (u < cap || lenS <= sw) su = lenS <= sw ? (u < lenS * 0.5f ? u : sw - (lenS - u)) : u;
+                        else if (lenS - u < cap) su = sw - (lenS - u);
+                        else su = cap + Mathf.Repeat(u - cap, sw - 2 * cap);
+                        int sx = Mathf.Clamp((int)su, 0, sw - 1), sy = Mathf.Clamp((int)v, 0, sh - 1);
+                        col = src[sy * sw + sx];
+                        if (col.a < 8) continue;
+                        col = new Color32((byte)Mathf.Min(255, col.r * tint.r), (byte)Mathf.Min(255, col.g * tint.g), (byte)Mathf.Min(255, col.b * tint.b), col.a);
+                        int tx = Mathf.FloorToInt(lx - _ox), ty = Mathf.FloorToInt(ly - _oy);
+                        if (dmg > 0.7f && TerrainRenderer.Crack(_b.Id + 1, tx, ty, dmg)) col = TerrainRenderer.Shade(col, -0.5f);
+                        if (ch > 0) col = Color32.Lerp(col, new Color32(34, 24, 20, col.a), Mathf.Min(0.85f, ch));
+                    }
+                    else if (d < edge) col = _b.Mat == Mat.Glass ? new Color32(70, 110, 130, 255) : Ink;
                     else
                     {
                         // Texture in block space so patterns move with the block.

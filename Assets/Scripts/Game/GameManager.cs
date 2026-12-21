@@ -67,7 +67,7 @@ namespace Krotoboom.Game
         readonly Dictionary<FallingIsland, SpriteRenderer> _islandViews = new Dictionary<FallingIsland, SpriteRenderer>();
         readonly List<SpriteRenderer> _aimDots = new List<SpriteRenderer>();
         readonly List<(float x, float y)> _pred = new List<(float, float)>();
-        SpriteRenderer _marker, _powerRing;
+        SpriteRenderer _marker, _powerRing, _gun;
         Transform _sky, _hills, _waterFront, _waterBack;
         readonly List<SpriteRenderer> _cloudViews = new List<SpriteRenderer>();
         WeatherView _weather;
@@ -154,6 +154,7 @@ namespace Krotoboom.Game
             _physics = new BlockPhysics(mask, transform);
             _world.Physics = _physics;
             foreach (var b in _world.Blocks) _blockViews[b] = new BlockView(b, transform);
+            AddProps(mask);
             _terrain = new GameObject("Terrain").AddComponent<TerrainRenderer>();
             _terrain.transform.SetParent(transform, false);
             _terrain.Init(mask);
@@ -173,6 +174,8 @@ namespace Krotoboom.Game
                 _moleViews[m] = sr;
                 _hud.MoleLabel(m.Id, Art.TeamColors[m.Team]);
             }
+            _gun = NewSprite("Blaster", Art.Blaster, 21);
+            _gun.enabled = false;
             _marker = NewSprite("Marker", Art.Triangle, 25);
             _marker.transform.localScale = new Vector3(16, 18, 1);
             _marker.transform.rotation = Quaternion.Euler(0, 0, -90);
@@ -283,11 +286,54 @@ namespace Krotoboom.Game
             _cloudViews.Clear();
             for (int i = 0; i < 14; i++)
             {
-                var c = NewSprite("Cloud", Art.Cloud(i), -80);
+                var c = NewSprite("Cloud", Kenney.Sprite("bg_cloud" + (i % 8 + 1), 200f), -80);
                 _cloudViews.Add(c);
                 c.transform.position = new Vector3(Random.Range(-500f, mask.Width + 500f), Random.Range(1500f, 2500f), 0);
-                c.transform.localScale = Vector3.one * Random.Range(2.6f, 5f);
+                c.transform.localScale = Vector3.one * Random.Range(1.1f, 2.2f);
                 c.flipX = Random.value < 0.5f;
+            }
+        }
+
+        struct Prop { public SpriteRenderer Sr; public int X, Y; }
+        readonly List<Prop> _props = new List<Prop>();
+        static readonly string[] PropNames = { "bg_tree", "bg_treePine", "bg_treeLong", "bg_bush1", "bg_bush2", "bg_bush3", "bg_bushAlt1", "bg_treeSmall_green2", "bg_fence" };
+
+        /// <summary>Trees, bushes and fences on the ground between and around the towers.</summary>
+        void AddProps(TerrainMask mask)
+        {
+            _props.Clear();
+            for (int i = 0; i < 26; i++)
+            {
+                int x = Random.Range(60, mask.Width - 60);
+                bool nearTower = false;
+                foreach (var b in _world.Blocks) if (Mathf.Abs(b.X - x) < 70f) { nearTower = true; break; }
+                if (nearTower) continue;
+                int y = mask.Height - 1;
+                while (y > TwoTowersMap.WaterLevel && !mask.Solid(x, y)) y--;
+                if (y <= TwoTowersMap.WaterLevel + 12) continue;
+                string n = PropNames[Random.Range(0, PropNames.Length)];
+                bool small = n.Contains("bush") || n.Contains("Small") || n.Contains("fence");
+                var tex = Kenney.Tex(n);
+                if (tex == null) continue;
+                float w = tex.width * (small ? Random.Range(0.45f, 0.6f) : Random.Range(0.5f, 0.75f));
+                var sr = NewSprite("Prop", Kenney.Sprite(n, w, 0f), -1);
+                sr.transform.position = new Vector3(x, y - 3, 0);
+                sr.flipX = Random.value < 0.5f;
+                _props.Add(new Prop { Sr = sr, X = x, Y = y });
+            }
+        }
+
+        /// <summary>Props whose ground was blown away topple into particles.</summary>
+        void UpdateProps(DirtyRect d)
+        {
+            for (int i = _props.Count - 1; i >= 0; i--)
+            {
+                var p = _props[i];
+                if (p.X < d.XMin - 2 || p.X > d.XMax + 2 || p.Y < d.YMin - 2 || p.Y > d.YMax + 2) continue;
+                if (_world.Mask.Solid(p.X, p.Y) || _world.Mask.Solid(p.X, p.Y - 1)) continue;
+                _vfx.Debris(new Vector2(p.X, p.Y + 20), 14, new Color(0.25f, 0.6f, 0.3f));
+                Destroy(p.Sr.gameObject);
+                _props.RemoveAt(i);
             }
         }
 
@@ -448,7 +494,13 @@ namespace Krotoboom.Game
                 _timer -= dt;
                 if (_phase == Phase.Play && _timer <= 0) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
                 if (_phase == Phase.Retreat && _timer <= 0) { _phase = Phase.Settle; _settleTime = 0; }
-                if (_active != null && !_active.Alive) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
+                // A mole that drops to zero health (a fall, fire, its own blast) dies at once and the turn ends.
+                if (_active != null && _active.Alive && _active.Hp <= 0)
+                {
+                    _active.Alive = false; _active.DigTime = 0;
+                    _vfx.Smoke(new Vector3(_active.X, _active.CenterY), 40);
+                }
+                if (_active != null && !_active.Alive) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; _aimPointer = int.MinValue; }
             }
 
             // Fixed-step simulation.
@@ -480,7 +532,13 @@ namespace Krotoboom.Game
 
         void Fire()
         {
-            if (_shotFired || _active == null) return;
+            if (_shotFired || _active == null || !_active.Alive || _active.Hp <= 0) return;
+            if (_weapon == WeaponType.Dig)
+            {
+                // Digging is a move, not an attack: the turn goes on.
+                if (_active.DigTime <= 0 && _active.Alive) _world.Fire(_active, _weapon, _aimAngle, _aimPower, 0);
+                return;
+            }
             _world.Fire(_active, _weapon, _aimAngle, _aimPower, _weapon == WeaponType.Dynamite ? 4 : _fuse);
             _hud.WeaponMenuGo.SetActive(false);
             _shotFired = true;
@@ -492,8 +550,9 @@ namespace Krotoboom.Game
 
         void CallAirstrike(float x)
         {
-            if (_shotFired || _active == null) return;
-            _world.Airstrike(_active, x);
+            if (_shotFired || _active == null || !_active.Alive || _active.Hp <= 0) return;
+            if (_weapon == WeaponType.Orbital) _world.OrbitalStrike(_active, x);
+            else _world.Airstrike(_active, x);
             _shotFired = true;
             _phase = Phase.Retreat;
             _timer = RetreatTime;
@@ -555,9 +614,24 @@ namespace Krotoboom.Game
                 _lastBlast = new Vector3(l.X, l.Y, 0); _lastBlastTime = Time.time;
             }
             _world.Lightnings.Clear();
+            foreach (var b in _world.Beams)
+            {
+                Vector2 a = new Vector2(b.X0, b.Y0), e = new Vector2(b.X1, b.Y1);
+                if (b.Orbital) _vfx.Beam(a, e, 22f, new Color(1f, 0.95f, 0.85f), new Color(1f, 0.35f, 0.25f, 0.7f));
+                else _vfx.Beam(a, e, 7f, new Color(0.85f, 1f, 0.97f), new Color(0.2f, 1f, 0.8f, 0.75f));
+                _lastBlast = new Vector3(b.X1, b.Y1, 0); _lastBlastTime = Time.time;
+            }
+            _world.Beams.Clear();
+            foreach (var d in _world.Digs)
+            {
+                Color dirt = TerrainRenderer.ColorAt(_world.Mask, (int)d.X, (int)d.Y - 16);
+                if (dirt.a == 0) dirt = new Color(0.55f, 0.38f, 0.22f);
+                _vfx.DigDust(new Vector2(d.X, d.Y), dirt);
+            }
+            _world.Digs.Clear();
             _world.Bounces.Clear();
 
-            if (!_world.Dirty.IsEmpty) { _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
+            if (!_world.Dirty.IsEmpty) { UpdateProps(_world.Dirty); _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
         }
 
         SpriteRenderer MakeIslandView(FallingIsland f)
@@ -617,6 +691,17 @@ namespace Krotoboom.Game
             // Active mole marker
             bool showMarker = _active != null && _active.Alive && (_phase == Phase.Play);
             _marker.enabled = showMarker && !_aiming;
+            // The blaster is held in the mole's paws, pointing where it aims.
+            bool gun = _active != null && _active.Alive && _weapon == WeaponType.Blaster && (_phase == Phase.Play || (_phase == Phase.Retreat && Time.time - _lastBlastTime < 0.6f));
+            _gun.enabled = gun;
+            if (gun)
+            {
+                float ang = _aiming || _shotFired ? _aimAngle : (_active.Facing > 0 ? 0f : Mathf.PI);
+                bool left = Mathf.Cos(ang) < 0;
+                _gun.flipY = left;
+                _gun.transform.position = new Vector3(_active.X + Mathf.Cos(ang) * 4f, _active.CenterY + 1f, 0);
+                _gun.transform.rotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
+            }
             if (showMarker)
             {
                 _marker.color = Art.TeamColors[_team];
@@ -633,9 +718,13 @@ namespace Krotoboom.Game
                         WeaponType.Rocket or WeaponType.AirMissile => Art.Rocket,
                         WeaponType.Dynamite => Art.Dynamite,
                         WeaponType.MegaBomb => Art.MegaBomb,
+                        WeaponType.Drill => Art.Drill,
+                        WeaponType.Molotov => Art.Bottle,
+                        WeaponType.Cluster => Art.Cluster,
                         _ => Art.Grenade,
                     };
                     sr = NewSprite("Projectile", spr, 22);
+                    if (p.Type == WeaponType.Bomblet) sr.transform.localScale = Vector3.one * 0.6f;
                     _projViews[p] = sr;
                 }
                 sr.transform.position = new Vector3(p.X, p.Y, 0);
@@ -644,7 +733,7 @@ namespace Krotoboom.Game
                     sr.transform.rotation = Quaternion.identity;
                     if (Time.frameCount % 3 == 0) _vfx.Smoke(new Vector2(p.X, p.Y + 22), 6); // burning fuse
                 }
-                else if (p.Type == WeaponType.Rocket || p.Type == WeaponType.AirMissile)
+                else if (p.Type == WeaponType.Rocket || p.Type == WeaponType.AirMissile || p.Type == WeaponType.Drill)
                 {
                     sr.transform.rotation = Quaternion.Euler(0, 0, p.Angle * Mathf.Rad2Deg);
                     if (Time.frameCount % 2 == 0) _vfx.Smoke(new Vector2(p.X, p.Y) - new Vector2(Mathf.Cos(p.Angle), Mathf.Sin(p.Angle)) * 12, 10);
@@ -676,6 +765,8 @@ namespace Krotoboom.Game
                     var at = new Vector2(b.X, b.Y) + Random.insideUnitCircle * b.Radius * 0.6f;
                     _vfx.Flame(at, Mathf.Clamp(Mathf.Sqrt(b.Area) * 0.35f, 14f, 40f));
                 }
+                foreach (var f in _world.GroundFires)
+                    if (Random.value < 0.7f) _vfx.Flame(new Vector2(f.X + Random.Range(-7f, 7f), f.Y + 4), Mathf.Lerp(10f, 22f, Mathf.Clamp01(f.Life / 3f)));
             }
 
             // Building blocks follow their bodies.
@@ -916,7 +1007,7 @@ namespace Krotoboom.Game
         void OnMapTap(Vector2 screen, bool canAct)
         {
             if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
-            if (!canAct || _phase != Phase.Play || _shotFired || _weapon != WeaponType.Airstrike) return;
+            if (!canAct || _phase != Phase.Play || _shotFired || !Weapons.Targeted(_weapon)) return;
             var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
             CallAirstrike(w.x);
         }
@@ -1030,6 +1121,8 @@ namespace Krotoboom.Game
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; Fire(); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _cam.transform.position = new Vector3(at.x, at.y, -10); }
         public void DebugFollow() { _followUser = false; }
+        public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; _hud.WeaponMenuGo.SetActive(menu); }
+        public void DebugOrbital(float x) { _weapon = WeaponType.Orbital; CallAirstrike(x); }
         public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.SetWeather(k, instant: true); }
         public void DebugStrike(float x) { _world.Strike(x); }
 
@@ -1068,6 +1161,9 @@ namespace Krotoboom.Game
             {
                 if (_weapon == WeaponType.Dynamite) center = "Нажмите на крота, чтобы поставить динамит";
                 else if (_weapon == WeaponType.Airstrike) center = "Нажмите на карту, куда бить";
+                else if (_weapon == WeaponType.Orbital) center = "Нажмите на карту: лазер ударит с орбиты";
+                else if (_weapon == WeaponType.Dig) center = "Потяните от крота, куда копать (ход не кончается)";
+                else if (_weapon == WeaponType.Blaster) center = "Луч прожигает дерево легко, бетон — с трудом";
                 else if (_timer > TurnTime - 6f) center = "Тяните от крота назад, чтобы прицелиться";
             }
             if (_aiming) center = $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";

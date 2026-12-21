@@ -303,6 +303,51 @@ namespace Krotoboom.Game
         }, 1f, new Vector2(0.5f, 0.45f));
         static Sprite _megaBomb;
 
+        static Sprite _softStrip;
+        /// <summary>1 x 1 unit, soft across its height and hard along its length: stretched into beams.</summary>
+        public static Sprite SoftStrip => _softStrip ??= Make(32, 32, (x, y) =>
+        {
+            float d = Mathf.Abs(y - 15.5f) / 16f;
+            return new Color(1, 1, 1, Mathf.Clamp01(1f - d * d) * Mathf.Clamp01((1f - d) * 2f));
+        }, 32f);
+
+        public static Sprite Blaster => _blaster ??= MakeOutlined(30, 14, (x, y) =>
+        {
+            // chunky sci-fi pistol, pointing right; pivot at the grip
+            if (x >= 6 && x <= 24 && y >= 6 && y <= 11) return y >= 10 ? new Color(0.75f, 0.8f, 0.9f) : new Color(0.45f, 0.5f, 0.62f);
+            if (x > 24 && x <= 28 && y >= 7 && y <= 10) return new Color(0.3f, 1f, 0.85f);
+            if (x >= 12 && x <= 20 && y >= 7 && y <= 9 && (x % 3 == 0)) return new Color(0.3f, 1f, 0.85f);
+            if (x >= 6 && x <= 11 && y >= 0 && y < 6 && x - 6 >= (5 - y) * 0.4f) return new Color(0.3f, 0.3f, 0.36f);
+            return Color.clear;
+        }, 1.05f, new Vector2(0.3f, 0.3f));
+        static Sprite _blaster;
+
+        public static Sprite Bottle => _bottle ??= MakeOutlined(12, 26, (x, y) =>
+        {
+            if (Ellipse(x, y, 6, 8, 5f, 7.5f)) return x < 4 ? new Color(0.35f, 0.6f, 0.3f) : new Color(0.45f, 0.75f, 0.38f);
+            if (x >= 4 && x <= 7 && y >= 14 && y <= 20) return new Color(0.45f, 0.75f, 0.38f);
+            if (x >= 3 && x <= 8 && y > 20 && y <= 24) return new Color(0.95f, 0.92f, 0.8f); // rag
+            return Color.clear;
+        }, 1.6f, new Vector2(0.5f, 0.4f));
+        static Sprite _bottle;
+
+        public static Sprite Drill => _drill ??= MakeOutlined(34, 14, (x, y) =>
+        {
+            if (x > 22 && Mathf.Abs(y - 7) < (33 - x) * 0.62f) return ((x + y) % 4 < 2) ? new Color(0.85f, 0.85f, 0.9f) : new Color(0.55f, 0.55f, 0.62f);
+            if (x >= 4 && x <= 23 && y >= 3 && y <= 10) return y > 7 ? new Color(1f, 0.75f, 0.2f) : new Color(0.85f, 0.55f, 0.12f);
+            if (x < 6 && (y < 4 || y > 9)) return new Color(0.3f, 0.3f, 0.35f);
+            return Color.clear;
+        }, 2f, new Vector2(0.5f, 0.5f));
+        static Sprite _drill;
+
+        public static Sprite Cluster => _cluster ??= MakeOutlined(22, 22, (x, y) =>
+        {
+            if (Ellipse(x, y, 11, 10, 9f, 9f)) return ((x / 4 + y / 4) % 2 == 0) ? new Color(0.25f, 0.3f, 0.25f) : new Color(0.85f, 0.75f, 0.2f);
+            if (x >= 9 && x <= 13 && y >= 19) return new Color(0.4f, 0.4f, 0.45f);
+            return Color.clear;
+        }, 1.3f, new Vector2(0.5f, 0.45f));
+        static Sprite _cluster;
+
         public static Sprite Grenade => _grenade ??= MakeOutlined(20, 24, (x, y) =>
         {
             // pine-cone grenade

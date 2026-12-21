@@ -120,6 +120,40 @@ namespace Krotoboom.Tests
             gm.DebugWeather(WeatherKind.Fog);
             yield return Wait(0.6f);
             Shot(gm, "18_fog");
+
+            // New arsenal: weapon menu, blaster in the paws, its beam, orbital laser, Molotov.
+            gm.DebugNewMatch(vsBot: false);
+            yield return Wait(0.3f);
+            gm.DebugDismissCurtain();
+            yield return Wait(0.5f);
+            gm.DebugWeather(WeatherKind.Clear);
+            var b = gm.ActiveMole;
+            float bdir = b.Team == 0 ? 0.25f : Mathf.PI - 0.25f;
+            gm.DebugWeapon(WeaponType.Blaster, menu: true);
+            gm.DebugZoom(420, new Vector3(b.X + (b.Team == 0 ? 200 : -200), b.Y + 80, 0));
+            yield return Wait(0.4f);
+            Shot(gm, "19_weapon_menu");
+            gm.DebugWeapon(WeaponType.Blaster, menu: false);
+            gm.DebugAim(bdir, 0.5f);
+            yield return Wait(0.3f);
+            Shot(gm, "20_blaster_aim");
+            gm.DebugFire(WeaponType.Blaster, bdir, 1f);
+            yield return Wait(0.12f);
+            Shot(gm, "21_blaster_beam");
+            yield return Wait(4f);
+
+            gm.DebugNewMatch(vsBot: false);
+            yield return Wait(0.3f);
+            gm.DebugDismissCurtain();
+            yield return Wait(0.5f);
+            gm.DebugWeather(WeatherKind.Clear);
+            float ex = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            gm.DebugZoom(700, new Vector3(ex, 1300, 0));
+            gm.DebugOrbital(ex);
+            yield return Wait(0.15f);
+            Shot(gm, "22_orbital");
+            yield return Wait(3f);
+            Shot(gm, "23_orbital_after");
         }
 
         static IEnumerator Wait(float s)
