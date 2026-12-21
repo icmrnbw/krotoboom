@@ -64,35 +64,41 @@ namespace Krotoboom.Game
         public void Explosion(Vector2 at, float radius, Color dirt)
         {
             float k = radius / 60f;
-            // flash + cartoon star
-            Emit(Art.Circle, 40, at, Vector2.zero, 0.12f, radius * 1.2f, radius * 2.4f, Color.white, new Color(1, 1, 1, 0));
-            Emit(Art.Star, 41, at, Vector2.zero, 0.18f, radius * 1.6f, radius * 2.2f, new Color(1f, 0.95f, 0.6f), new Color(1f, 0.8f, 0.3f, 0), spin: 200);
-            // fireball
+            // Flash, a glow that lingers, a cartoon star and a shock wave.
+            Emit(Art.Soft, 42, at, Vector2.zero, 0.25f, radius * 4f, radius * 5.5f, new Color(1f, 0.97f, 0.85f, 0.9f), new Color(1f, 0.7f, 0.3f, 0f));
+            Emit(Art.Circle, 40, at, Vector2.zero, 0.1f, radius * 1.3f, radius * 2.2f, Color.white, new Color(1, 1, 1, 0));
+            Emit(Art.Star, 41, at, Vector2.zero, 0.2f, radius * 1.6f, radius * 2.3f, new Color(1f, 0.96f, 0.65f), new Color(1f, 0.8f, 0.3f, 0), spin: 200);
+            Emit(Art.Ring, 43, at, Vector2.zero, 0.35f, radius * 0.8f, radius * 4.2f, new Color(1f, 1f, 1f, 0.85f), new Color(1f, 0.95f, 0.85f, 0f));
+            // Fireball: soft blobs from white-hot through orange to dark red.
+            for (int i = 0; i < 18; i++)
+            {
+                Vector2 v = Random.insideUnitCircle * 170f * k + Vector2.up * 30f;
+                Color c = Color.Lerp(new Color(1f, 0.95f, 0.55f), new Color(1f, 0.5f, 0.12f), Random.value);
+                Emit(Art.Soft, 38, at + Random.insideUnitCircle * radius * 0.35f, v, Random.Range(0.35f, 0.6f), radius * 1.1f, radius * 0.4f, c, new Color(0.55f, 0.12f, 0.04f, 0f), drag: 3.5f);
+            }
+            for (int i = 0; i < 8; i++)
+                Emit(Art.Circle, 39, at + Random.insideUnitCircle * radius * 0.3f, Random.insideUnitCircle * 90f * k, Random.Range(0.15f, 0.28f), radius * 0.45f, radius * 0.1f,
+                    new Color(1f, 1f, 0.85f), new Color(1f, 0.7f, 0.2f, 0f), drag: 4f);
+            // Smoke: dark at first, greyer as it rises and drifts with the wind.
             for (int i = 0; i < 14; i++)
             {
-                Vector2 v = Random.insideUnitCircle * 140f * k;
-                Color c = Color.Lerp(new Color(1f, 0.85f, 0.2f), new Color(1f, 0.4f, 0.1f), Random.value);
-                Emit(Art.Circle, 38, at + Random.insideUnitCircle * radius * 0.3f, v, Random.Range(0.3f, 0.5f), radius * 0.6f, radius * 0.15f, c, new Color(0.6f, 0.15f, 0.05f, 0f), drag: 3f);
+                Vector2 v = Random.insideUnitCircle * 60f * k + Vector2.up * Random.Range(30f, 70f);
+                float s0 = radius * Random.Range(0.5f, 0.8f);
+                Emit(Art.Soft, 30, at + Random.insideUnitCircle * radius * 0.5f, v, Random.Range(2f, 3.4f), s0, s0 * 2.8f,
+                    new Color(0.2f, 0.17f, 0.16f, 0.9f), new Color(0.62f, 0.62f, 0.64f, 0f), drag: 0.8f, windK: 6f);
             }
-            // smoke drifting with the wind
-            for (int i = 0; i < 10; i++)
-            {
-                Vector2 v = Random.insideUnitCircle * 50f * k + Vector2.up * 40f;
-                Emit(Art.Soft, 30, at + Random.insideUnitCircle * radius * 0.5f, v, Random.Range(1.8f, 3f), radius * 0.6f, radius * 1.6f,
-                    new Color(0.35f, 0.33f, 0.32f, 0.85f), new Color(0.5f, 0.5f, 0.5f, 0f), drag: 0.8f, windK: 6f);
-            }
-            // debris chunks in the colour of the material
+            // Debris chunks in the colour of the material.
             for (int i = 0; i < 26; i++)
             {
                 Vector2 v = Random.insideUnitCircle.normalized * Random.Range(150f, 420f) * k + Vector2.up * 120f;
                 float s = Random.Range(3f, 7f);
-                Emit(Art.Square, 35, at, v, Random.Range(0.9f, 1.6f), s, s * 0.8f, dirt, new Color(dirt.r, dirt.g, dirt.b, 0.2f), gravity: 700f, spin: Random.Range(-600f, 600f));
+                Emit(Art.Square, 35, at, v, Random.Range(0.9f, 1.6f), s, s * 0.8f, dirt, new Color(dirt.r * 0.7f, dirt.g * 0.7f, dirt.b * 0.7f, 0.2f), gravity: 700f, spin: Random.Range(-600f, 600f));
             }
-            // sparks
-            for (int i = 0; i < 16; i++)
+            // Sparks and glowing embers that fall and fade.
+            for (int i = 0; i < 22; i++)
             {
-                Vector2 v = Random.insideUnitCircle.normalized * Random.Range(200f, 500f) * k;
-                Emit(Art.Circle, 39, at, v, Random.Range(0.4f, 0.9f), 3f, 1f, new Color(1f, 0.9f, 0.4f), new Color(1f, 0.4f, 0.1f, 0), gravity: 300f, drag: 1.5f);
+                Vector2 v = Random.insideUnitCircle.normalized * Random.Range(200f, 560f) * k;
+                Emit(Art.Circle, 44, at, v, Random.Range(0.4f, 1.1f), Random.Range(2.5f, 4.5f), 1f, new Color(1f, 0.95f, 0.6f), new Color(1f, 0.35f, 0.05f, 0), gravity: 380f, drag: 1.2f);
             }
             Shake = Mathf.Max(Shake, 0.35f + 0.25f * k);
         }

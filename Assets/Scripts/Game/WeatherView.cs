@@ -13,7 +13,8 @@ namespace Krotoboom.Game
         const int Drops = 260, Flakes = 180, FogBanks = 7, BoltSegs = 18;
 
         Camera _cam;
-        SpriteRenderer _sky, _hills;
+        SpriteRenderer _sky, _sun;
+        readonly List<SpriteRenderer> _hills = new List<SpriteRenderer>();
         readonly List<SpriteRenderer> _clouds = new List<SpriteRenderer>();
         readonly SpriteRenderer[] _drops = new SpriteRenderer[Drops];
         readonly Vector2[] _dropPos = new Vector2[Drops];
@@ -29,9 +30,9 @@ namespace Krotoboom.Game
         WeatherKind _kind;
         public float Wind;
 
-        public void Init(Camera cam, SpriteRenderer sky, SpriteRenderer hills, IEnumerable<SpriteRenderer> clouds)
+        public void Init(Camera cam, SpriteRenderer sky, SpriteRenderer sun, IEnumerable<SpriteRenderer> hills, IEnumerable<SpriteRenderer> clouds)
         {
-            _cam = cam; _sky = sky; _hills = hills; _clouds.AddRange(clouds);
+            _cam = cam; _sky = sky; _sun = sun; _hills.AddRange(hills); _clouds.AddRange(clouds);
             for (int i = 0; i < Drops; i++) { _drops[i] = Sr("Drop", Art.White, 54); _drops[i].enabled = false; }
             for (int i = 0; i < Flakes; i++) { _flakes[i] = Sr("Flake", Art.Circle, 54); _flakes[i].enabled = false; }
             for (int i = 0; i < FogBanks; i++) { _fog[i] = Sr("Fog", Art.Soft, 56); _fog[i].enabled = false; }
@@ -130,8 +131,9 @@ namespace Krotoboom.Game
             Color skyTint = Color.Lerp(Color.white, new Color(0.55f, 0.6f, 0.68f), Mathf.Clamp01(_dark * 2.2f));
             skyTint = Color.Lerp(skyTint, new Color(0.88f, 0.9f, 0.93f), _fogK * 0.6f);
             if (_sky != null) _sky.color = skyTint;
-            if (_hills != null) _hills.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f);
-            foreach (var c in _clouds) c.color = Color.Lerp(new Color(1, 1, 1, 0.8f), new Color(0.45f, 0.48f, 0.55f, 0.95f), Mathf.Clamp01(_dark * 2.2f));
+            foreach (var h in _hills) h.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f);
+            if (_sun != null) _sun.color = new Color(1, 1, 1, Mathf.Clamp01(1f - _dark * 2.5f - _fogK * 0.8f));
+            foreach (var c in _clouds) c.color = Color.Lerp(Color.white, new Color(0.5f, 0.53f, 0.6f, 1f), Mathf.Clamp01(_dark * 2.2f));
 
             // Rain.
             int drops = Mathf.RoundToInt(Drops * _rain);

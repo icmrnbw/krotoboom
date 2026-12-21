@@ -10,7 +10,8 @@ namespace Krotoboom.Game
     public sealed class BlockView
     {
         readonly Block _b;
-        readonly SpriteRenderer _sr;
+        readonly SpriteRenderer _sr, _shadow;
+        const int Res = 2; // texture pixels per map pixel: crisp edges when zoomed in
         readonly Texture2D _tex;
         readonly int _w, _h;
         readonly float _ox, _oy; // texture origin relative to the block centre
@@ -26,14 +27,25 @@ namespace Krotoboom.Game
                 maxX = Mathf.Max(maxX, v.x); maxY = Mathf.Max(maxY, v.y);
             }
             _ox = Mathf.Floor(minX) - 1; _oy = Mathf.Floor(minY) - 1;
-            _w = Mathf.CeilToInt(maxX - _ox) + 2; _h = Mathf.CeilToInt(maxY - _oy) + 2;
+            _w = (Mathf.CeilToInt(maxX - _ox) + 2) * Res; _h = (Mathf.CeilToInt(maxY - _oy) + 2) * Res;
             _tex = new Texture2D(_w, _h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var go = new GameObject("BlockView" + b.Id);
             go.transform.SetParent(parent, false);
             _sr = go.AddComponent<SpriteRenderer>();
             _sr.sortingOrder = b.Background ? -2 : 2;
-            var pivot = new Vector2(-_ox / _w, -_oy / _h);
-            _sr.sprite = Sprite.Create(_tex, new Rect(0, 0, _w, _h), pivot, 1f, 0, SpriteMeshType.FullRect);
+            var pivot = new Vector2(-_ox * Res / _w, -_oy * Res / _h);
+            _sr.sprite = Sprite.Create(_tex, new Rect(0, 0, _w, _h), pivot, Res, 0, SpriteMeshType.FullRect);
+            if (!b.Background)
+            {
+                // A soft drop shadow gives the frame depth against the posts and the sky.
+                var sh = new GameObject("Shadow");
+                sh.transform.SetParent(go.transform, false);
+                sh.transform.localPosition = new Vector3(3f, -3f, 0);
+                _shadow = sh.AddComponent<SpriteRenderer>();
+                _shadow.sprite = _sr.sprite;
+                _shadow.color = new Color(0.05f, 0.04f, 0.08f, 0.28f);
+                _shadow.sortingOrder = b.IsStairs ? -3 : 1;
+            }
             Redraw();
             Update();
         }
@@ -47,9 +59,13 @@ namespace Krotoboom.Game
             }
             _sr.transform.position = new Vector3(_b.X, _b.Y, 0);
             _sr.transform.rotation = Quaternion.Euler(0, 0, _b.Angle * Mathf.Rad2Deg);
+            // The shadow falls down-right in world space whatever the block's angle.
+            if (_shadow != null) _shadow.transform.position = new Vector3(_b.X + 3f, _b.Y - 3f, 0);
             int d = (int)(_b.Damage01 * 5), c = (int)(_b.Charred * 5);
             if (d != _dmgStep || c != _charStep) Redraw();
         }
+
+        static readonly Color32 Ink = new Color32(38, 24, 18, 255);
 
         void Redraw()
         {
@@ -59,38 +75,53 @@ namespace Krotoboom.Game
             for (int y = 0; y < _h; y++)
                 for (int x = 0; x < _w; x++)
                 {
-                    float lx = x + 0.5f + _ox, ly = y + 0.5f + _oy;
-                    float d = Inside(lx, ly);
-                    if (d < 0) continue;
+                    float lx = (x + 0.5f) / Res + _ox, ly = (y + 0.5f) / Res + _oy;
+                    float d = Inside(lx, ly, out float nx, out float ny);
+                    float cov = Mathf.Clamp01(d * Res + 0.5f);
+                    if (cov <= 0) continue;
                     Color32 col;
-                    if (d < 1.6f) col = _b.Mat == Mat.Glass ? new Color32(70, 110, 130, 255) : new Color32(38, 24, 18, 255);
+                    const float edge = 1.3f;
+                    if (d < edge) col = _b.Mat == Mat.Glass ? new Color32(70, 110, 130, 255) : Ink;
                     else
                     {
                         // Texture in block space so patterns move with the block.
-                        int tx = x + (_b.Id * 37) % 64, ty = y;
+                        int tx = Mathf.FloorToInt(lx - _ox) + (_b.Id * 37) % 64, ty = Mathf.FloorToInt(ly - _oy);
                         col = _b.IsStairs ? Stairs(lx, ly) : TerrainRenderer.Base(_b.Mat, tx, ty);
                         if (col.a == 0) continue;
+                        // Bevel: edges facing the light (upper left) are lit, the others in shade.
+                        float bevel = 4.5f;
+                        if (d < edge + bevel)
+                        {
+                            float f = 1f - (d - edge) / bevel;
+                            float light = -nx * 0.55f + ny * 0.85f;   // outward normal towards the light
+                            col = TerrainRenderer.Shade(col, f * f * (light > 0 ? 0.35f * light : 0.45f * light));
+                        }
+                        // Soft top-to-bottom gradient.
+                        col = TerrainRenderer.Shade(col, ((ly - _oy) / (_h / (float)Res) - 0.5f) * 0.12f);
                         if (dmg > 0.15f && TerrainRenderer.Crack(_b.Id + 1, tx, ty, dmg)) col = TerrainRenderer.Shade(col, -0.6f);
                         if (ch > 0) col = Color32.Lerp(col, new Color32(34, 24, 20, col.a), Mathf.Min(0.85f, ch));
+                        // A thin bright line just inside the ink on the lit side.
+                        if (d < edge + 1f && -nx * 0.55f + ny * 0.85f > 0.3f) col = TerrainRenderer.Shade(col, 0.25f);
                     }
-                    if (_b.Background) col = new Color32((byte)(col.r * 0.55f), (byte)(col.g * 0.55f), (byte)(col.b * 0.6f), col.a);
+                    if (_b.Background) col = new Color32((byte)(col.r * 0.5f + 20), (byte)(col.g * 0.52f + 24), (byte)(col.b * 0.58f + 34), col.a);
+                    col.a = (byte)(col.a * cov);
                     px[y * _w + x] = col;
                 }
             _tex.SetPixels32(px);
             _tex.Apply(false, false);
         }
 
-        /// <summary>Distance inside the outline (negative outside).</summary>
-        float Inside(float x, float y)
+        /// <summary>Distance inside the outline (negative outside) and the outward normal of the nearest edge.</summary>
+        float Inside(float x, float y, out float nx, out float ny)
         {
             var v = _b.Verts;
-            float best = float.MaxValue;
+            float best = float.MaxValue; nx = 0; ny = 1;
             for (int i = 0; i < v.Length; i++)
             {
                 var a = v[i]; var b = v[(i + 1) % v.Length];
                 float ex = b.x - a.x, ey = b.y - a.y, len = Mathf.Sqrt(ex * ex + ey * ey) + 1e-6f;
                 float side = ((x - a.x) * ey - (y - a.y) * ex) / len; // > 0 outside for CCW
-                best = Mathf.Min(best, -side);
+                if (-side < best) { best = -side; nx = ey / len; ny = -ex / len; }
             }
             return best;
         }

@@ -2,6 +2,8 @@ using System.Collections;
 using System.Collections.Generic;
 using Krotoboom.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
 using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
@@ -99,7 +101,28 @@ namespace Krotoboom.Game
             _cam.clearFlags = CameraClearFlags.SolidColor;
             _cam.backgroundColor = new Color(0.55f, 0.8f, 0.97f);
             _cam.nearClipPlane = -100; _cam.farClipPlane = 100;
+            SetupPostFx();
             _hud = new Hud();
+        }
+
+        /// <summary>Soft bloom on bright flashes and fire, a light vignette and a little extra colour.</summary>
+        void SetupPostFx()
+        {
+            var camData = _cam.GetUniversalAdditionalCameraData();
+            if (camData != null) camData.renderPostProcessing = true;
+            var vol = new GameObject("PostFx").AddComponent<Volume>();
+            vol.isGlobal = true; vol.priority = 10;
+            var prof = ScriptableObject.CreateInstance<VolumeProfile>();
+            var bloom = prof.Add<Bloom>(true);
+            bloom.threshold.value = 0.93f; bloom.intensity.value = 0.55f; bloom.scatter.value = 0.65f;
+            bloom.tint.value = new Color(1f, 0.92f, 0.8f);
+            bloom.highQualityFiltering.value = false;
+            var vig = prof.Add<Vignette>(true);
+            vig.intensity.value = 0.2f; vig.smoothness.value = 0.45f; vig.color.value = new Color(0.08f, 0.06f, 0.12f);
+            var col = prof.Add<ColorAdjustments>(true);
+            col.saturation.value = 12f; col.contrast.value = 6f; col.postExposure.value = 0f;
+            col.colorFilter.value = Color.white; col.hueShift.value = 0f;
+            vol.sharedProfile = prof;
         }
 
         IEnumerator Start()
@@ -138,7 +161,7 @@ namespace Krotoboom.Game
             _vfx.transform.SetParent(transform, false);
             _weather = new GameObject("Weather").AddComponent<WeatherView>();
             _weather.transform.SetParent(transform, false);
-            _weather.Init(_cam, _sky.GetComponent<SpriteRenderer>(), _hills.GetComponent<SpriteRenderer>(), _cloudViews);
+            _weather.Init(_cam, _sky.GetComponent<SpriteRenderer>(), _sun, _hillViews, _cloudViews);
             _weather.SetWeather(_world.Weather);
 
             foreach (var m in _world.Moles)
@@ -197,43 +220,43 @@ namespace Krotoboom.Game
 
         void BuildScenery(TerrainMask mask)
         {
-            // Sky gradient follows the camera.
-            var skyTex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < 64; y++)
-                skyTex.SetPixel(0, y, Color.Lerp(new Color(0.98f, 0.9f, 0.75f), new Color(0.38f, 0.66f, 0.95f), y / 63f));
-            skyTex.Apply();
-            var sky = NewSprite("Sky", Sprite.Create(skyTex, new Rect(0, 0, 1, 64), new Vector2(0.5f, 0.5f), 1f), -100);
-            _sky = sky.transform;
-
-            // Distant hills: procedural silhouette with parallax.
-            int hw = 1024, hh = 256;
-            var ht = new Texture2D(hw, hh, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
-            var px = new Color32[hw * hh];
-            for (int x = 0; x < hw; x++)
+            // Sky gradient follows the camera: warm haze at the horizon, deep blue on top.
+            var skyTex = new Texture2D(1, 128, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 128; y++)
             {
-                float h1 = 120 + 60 * Mathf.Sin(x * 0.0123f) + 30 * Mathf.Sin(x * 0.037f + 1);
-                float h2 = 70 + 40 * Mathf.Sin(x * 0.019f + 2) + 15 * Mathf.Sin(x * 0.07f);
-                for (int y = 0; y < hh; y++)
-                {
-                    Color32 c = default;
-                    if (y < h1) c = new Color32(150, 190, 170, 255);
-                    if (y < h2) c = new Color32(118, 166, 130, 255);
-                    px[y * hw + x] = c;
-                }
+                float t = y / 127f;
+                Color c = t < 0.45f ? Color.Lerp(new Color(0.99f, 0.93f, 0.8f), new Color(0.6f, 0.8f, 0.97f), t / 0.45f)
+                                    : Color.Lerp(new Color(0.6f, 0.8f, 0.97f), new Color(0.27f, 0.52f, 0.9f), (t - 0.45f) / 0.55f);
+                skyTex.SetPixel(0, y, c);
             }
-            ht.SetPixels32(px); ht.Apply();
-            var hills = NewSprite("Hills", Sprite.Create(ht, new Rect(0, 0, hw, hh), new Vector2(0.5f, 0f), 0.4f, 0, SpriteMeshType.FullRect), -90);
-            hills.drawMode = SpriteDrawMode.Tiled;
-            hills.size = new Vector2(mask.Width * 2f, hh / 0.4f);
-            _hills = hills.transform;
+            skyTex.Apply();
+            var sky = NewSprite("Sky", Sprite.Create(skyTex, new Rect(0, 0, 1, 128), new Vector2(0.5f, 0.5f), 1f), -100);
+            _sky = sky.transform;
+            _sun = NewSprite("Sun", Art.Sun, -99);
+
+            // Three layers of hills with parallax and haze: far mountains, mid hills, near woods.
+            _layers.Clear();
+            _hillViews.Clear();
+            AddHills(mask, "Mountains", 11, 0.86f, -40f, new Color(0.56f, 0.64f, 0.82f), new Color(0.72f, 0.8f, 0.92f), 95, 55, ridged: true, snow: true, trees: 0, order: -95);
+            AddHills(mask, "Hills", 23, 0.72f, 40f, new Color(0.42f, 0.62f, 0.6f), new Color(0.58f, 0.75f, 0.78f), 60, 35, ridged: false, snow: false, trees: 1, order: -92);
+            AddHills(mask, "Woods", 37, 0.58f, 120f, new Color(0.32f, 0.55f, 0.38f), new Color(0.46f, 0.66f, 0.54f), 38, 22, ridged: false, snow: false, trees: 2, order: -90);
+            _hills = _layers[_layers.Count - 1].T;
 
             // Water: back layer behind terrain, front layer in front with transparency.
             var wtex = new Texture2D(128, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
             for (int y = 0; y < 32; y++)
                 for (int x = 0; x < 128; x++)
                 {
-                    float crest = 24 + 4 * Mathf.Sin(x / 128f * Mathf.PI * 4);
-                    Color c = y > crest ? Color.clear : (y > crest - 3 ? new Color(0.85f, 0.95f, 1f) : new Color(0.25f, 0.55f, 0.85f));
+                    float crest = 24 + 3 * Mathf.Sin(x / 128f * Mathf.PI * 4) + 1.2f * Mathf.Sin(x / 128f * Mathf.PI * 14);
+                    Color c;
+                    if (y > crest + 0.5f) c = Color.clear;
+                    else if (y > crest - 2.5f) c = new Color(0.92f, 0.98f, 1f);
+                    else
+                    {
+                        float k = (crest - y) / crest;
+                        c = Color.Lerp(new Color(0.36f, 0.7f, 0.92f), new Color(0.18f, 0.45f, 0.78f), k);
+                        if (Mathf.Abs(y - (crest - 7 - 2 * Mathf.Sin(x * 0.2f))) < 0.8f && Mathf.Sin(x * 0.09f) > 0.2f) c = Color.Lerp(c, Color.white, 0.45f);
+                    }
                     wtex.SetPixel(x, y, c);
                 }
             wtex.Apply();
@@ -245,24 +268,102 @@ namespace Krotoboom.Game
             _waterBack = back.transform;
             var front = NewSprite("WaterFront", wsprite, 50);
             front.drawMode = SpriteDrawMode.Tiled; front.size = new Vector2(mask.Width + 6000, 32);
-            front.color = new Color(1, 1, 1, 0.75f);
+            front.color = new Color(1, 1, 1, 0.8f);
             front.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel + 4, 0);
             _waterFront = front.transform;
-            var body = NewSprite("WaterBody", Art.White, 49);
-            body.color = new Color(0.22f, 0.5f, 0.82f, 0.85f);
-            body.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel - 18 - 1500, 0);
-            body.transform.localScale = new Vector3(mask.Width + 6000, 3000, 1);
+            var btex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++)
+                btex.SetPixel(0, y, Color.Lerp(new Color(0.05f, 0.18f, 0.4f, 0.97f), new Color(0.18f, 0.45f, 0.78f, 0.85f), Mathf.Pow(y / 63f, 3f)));
+            btex.Apply();
+            var body = NewSprite("WaterBody", Sprite.Create(btex, new Rect(0, 0, 1, 64), new Vector2(0.5f, 1f), 1f), 49);
+            body.transform.position = new Vector3(mask.Width / 2f, TwoTowersMap.WaterLevel - 4, 0);
+            body.transform.localScale = new Vector3(mask.Width + 6000, 1600f / 64f, 1);
 
-            // A few clouds.
+            // Puffy clouds.
             _cloudViews.Clear();
             for (int i = 0; i < 14; i++)
             {
-                var c = NewSprite("Cloud", Art.Soft, -80);
+                var c = NewSprite("Cloud", Art.Cloud(i), -80);
                 _cloudViews.Add(c);
-                c.color = new Color(1, 1, 1, 0.8f);
                 c.transform.position = new Vector3(Random.Range(-500f, mask.Width + 500f), Random.Range(1500f, 2500f), 0);
-                c.transform.localScale = new Vector3(Random.Range(250f, 500f), Random.Range(90f, 150f), 1);
+                c.transform.localScale = Vector3.one * Random.Range(2.6f, 5f);
+                c.flipX = Random.value < 0.5f;
             }
+        }
+
+        struct Layer { public Transform T; public float K, Y; }
+        readonly List<Layer> _layers = new List<Layer>();
+        readonly List<SpriteRenderer> _hillViews = new List<SpriteRenderer>();
+        SpriteRenderer _sun;
+
+        /// <summary>One tiling layer of hills: smooth or ridged profile, hazy towards the foot, snow caps or trees.</summary>
+        void AddHills(TerrainMask mask, string name, int seed, float parallax, float yOff, Color top, Color haze,
+                      float baseH, float amp, bool ridged, bool snow, int trees, int order)
+        {
+            const int W = 1024, H = 480, Foot = 280; const float ppu = 0.4f;
+            var rnd = new System.Random(seed);
+            int[] ks = ridged ? new[] { 2, 3, 5, 7, 11 } : new[] { 1, 2, 3, 5, 8 };
+            float[] ph = new float[ks.Length], am = new float[ks.Length];
+            for (int i = 0; i < ks.Length; i++) { ph[i] = (float)rnd.NextDouble() * 6.283f; am[i] = 1f / Mathf.Pow(ks[i], ridged ? 1.1f : 1.2f); }
+            var hgt = new float[W];
+            float mn = float.MaxValue, mx = float.MinValue;
+            for (int x = 0; x < W; x++)
+            {
+                float v = 0;
+                for (int i = 0; i < ks.Length; i++)
+                {
+                    float sn = Mathf.Sin(x * 6.2832f * ks[i] / W + ph[i]);
+                    v += am[i] * (ridged ? 1f - Mathf.Abs(sn) : sn);
+                }
+                hgt[x] = v; mn = Mathf.Min(mn, v); mx = Mathf.Max(mx, v);
+            }
+            for (int x = 0; x < W; x++) hgt[x] = Foot + baseH + amp * 2f * ((hgt[x] - mn) / (mx - mn) - 0.5f);
+            // Trees on the ridge: round crowns (woods) or little pines (hills).
+            var top2 = (float[])hgt.Clone();
+            if (trees > 0)
+                for (int x = 0; x < W; x++)
+                {
+                    float n = Mathf.PerlinNoise(x * 0.02f, seed);
+                    if (trees == 1 && n > 0.55f && x % 9 == 0)
+                    {
+                        float th = 14 + 10 * n;
+                        for (int dx = -5; dx <= 5; dx++) { int xx = (x + dx + W) % W; top2[xx] = Mathf.Max(top2[xx], hgt[x] + th * (1f - Mathf.Abs(dx) / 5.5f)); }
+                    }
+                    else if (trees == 2 && n > 0.45f && x % 7 == 0)
+                    {
+                        float r = 7 + 6 * n;
+                        for (int dx = -(int)r; dx <= r; dx++) { int xx = (x + dx + W) % W; top2[xx] = Mathf.Max(top2[xx], hgt[x] + r * 0.8f + Mathf.Sqrt(r * r - dx * dx)); }
+                    }
+                }
+            var px = new Color32[W * H];
+            for (int x = 0; x < W; x++)
+            {
+                float slope = (hgt[(x + 8) % W] - hgt[(x + W - 8) % W]) / 16f;
+                float hk = (hgt[x] - Foot - baseH + amp) / (2f * amp);   // 0 lowest .. 1 highest peak
+                for (int y = 0; y < H; y++)
+                {
+                    float sTop = top2[x];
+                    if (y > sTop + 0.5f) continue;
+                    float a = Mathf.Clamp01(sTop - y + 0.5f);
+                    float t = Mathf.Clamp01((y - Foot) / (baseH + amp));       // 0 at the foot, 1 at the ridge
+                    Color c = Color.Lerp(haze, top, Mathf.SmoothStep(0, 1, t));
+                    // Slopes facing the sun (left) are lighter.
+                    float lit = 1f + Mathf.Clamp(-slope * 0.12f, -0.07f, 0.08f);
+                    c = new Color(c.r * lit, c.g * lit, c.b * lit);
+                    if (y > hgt[x] + 0.5f) c = Color.Lerp(top, new Color(0.18f, 0.36f, 0.28f), 0.3f);  // tree crowns
+                    if (snow && hk > 0.55f && y > sTop - (6f + 14f * (hk - 0.55f)) - 3f * Mathf.Sin(x * 0.05f)) c = Color.Lerp(c, new Color(0.96f, 0.97f, 1f), 0.9f);
+                    if (y > sTop - 1.5f) c = Color.Lerp(c, Color.white, 0.15f);  // sunlit rim
+                    c.a = a;
+                    px[y * W + x] = c;
+                }
+            }
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px); tex.Apply();
+            var sr = NewSprite(name, Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0f), ppu, 0, SpriteMeshType.FullRect), order);
+            sr.drawMode = SpriteDrawMode.Tiled;
+            sr.size = new Vector2(mask.Width * 3f, H / ppu);
+            _layers.Add(new Layer { T = sr.transform, K = parallax, Y = yOff - Foot / ppu });
+            _hillViews.Add(sr);
         }
 
         // ---------------- turns ----------------
@@ -653,8 +754,11 @@ namespace Krotoboom.Game
             // Sky and hills follow with parallax.
             float h = _cam.orthographicSize, w = h * _cam.aspect;
             _sky.position = new Vector3(basePos.x, basePos.y, 0);
-            _sky.localScale = new Vector3(w * 3f, h * 3f / 64f, 1);
-            _hills.position = new Vector3(basePos.x * 0.6f + _world.Mask.Width * 0.2f, basePos.y * 0.6f + 100f, 0);
+            _sky.localScale = new Vector3(w * 3f, h * 3f / 128f, 1);
+            _sun.transform.position = new Vector3(basePos.x - w * 0.55f, basePos.y + h * 0.55f, 0);
+            _sun.transform.localScale = Vector3.one * h * 0.32f;
+            foreach (var l in _layers)
+                l.T.position = new Vector3(basePos.x * l.K + _world.Mask.Width * (1 - l.K) * 0.5f, basePos.y * l.K + l.Y, 0);
         }
 
         void ClampCamera()

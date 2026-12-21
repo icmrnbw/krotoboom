@@ -49,13 +49,20 @@ namespace Krotoboom.Game
             int idx = cy * _cx + cx;
             int x0 = cx * ChunkSize, y0 = cy * ChunkSize;
             bool any = false;
-            for (int y = 0; y < ChunkSize; y++)
-                for (int x = 0; x < ChunkSize; x++)
+            for (int x = 0; x < ChunkSize; x++)
+            {
+                // Depth below the surface, counted down each column (for darker soil deep down).
+                int depth = 0;
+                for (int k = 1; k <= DeepShade && _mask.Solid(x0 + x, y0 + ChunkSize - 1 + k); k++) depth = k;
+                for (int y = ChunkSize - 1; y >= 0; y--)
                 {
-                    var c = ColorAt(_mask, x0 + x, y0 + y);
+                    bool solid = _mask.Solid(x0 + x, y0 + y);
+                    var c = ColorAt(_mask, x0 + x, y0 + y, solid ? depth : 0);
+                    depth = solid ? Mathf.Min(DeepShade, depth + 1) : 0;
                     _buf[y * ChunkSize + x] = c;
                     if (c.a != 0) any = true;
                 }
+            }
 
             if (!any)
             {
@@ -81,29 +88,55 @@ namespace Krotoboom.Game
             _tex[idx].Apply(false, false);
         }
 
-        /// <summary>Colour of one pixel. Shared with moving blocks (their scratch mask carries owners too).</summary>
-        public static Color32 ColorAt(TerrainMask m, int x, int y)
+        const int DeepShade = 90;
+        static readonly Color32 GrassLight = new Color32(150, 214, 84, 255);
+
+        /// <summary>Colour of one pixel. Shared with falling ground islands.</summary>
+        public static Color32 ColorAt(TerrainMask m, int x, int y) => ColorAt(m, x, y, -1);
+
+        /// <summary>depth = solid pixels above this one (capped), or -1 to measure it here.</summary>
+        public static Color32 ColorAt(TerrainMask m, int x, int y, int depthAbove)
         {
             byte v = m.Get(x, y);
             byte t = Mat.Type(v);
-            if (t == Mat.Air) return default;
+            if (t == Mat.Air) return GrassBlade(m, x, y);
 
             // Distance to air (0..3) for the dark outline.
             if (NearAir(m, x, y, 2)) return t == Mat.Glass ? new Color32(70, 110, 130, 255) : Outline;
 
+            int depth = depthAbove;
+            if (depth < 0) { depth = 0; while (depth < 20 && m.Solid(x, y + depth + 1)) depth++; }
             Color32 c = Base(t, x, y);
-            // Grass on top of dirt.
-            if (t == Mat.Dirt)
+            bool burnt = (v & Mat.Burnt) != 0;
+            // Grass on top of dirt: a light rim, darker below, a ragged lower edge and a shadow line.
+            if (t == Mat.Dirt && !burnt)
             {
-                int depth = 0;
-                while (depth < 14 && m.Solid(x, y + depth + 1)) depth++;
-                if (depth < 10 && (v & Mat.Burnt) == 0)
-                    c = depth < 3 ? GrassDark : Grass;
-                else if (depth < 14 && (v & Mat.Burnt) == 0)
-                    c = Lerp(Grass, c, (depth - 10) / 4f);
+                float edge = 9f + Noise(x / 3, 77) * 5f;
+                if (depth < 4) c = GrassLight;
+                else if (depth < edge) c = Lerp(Grass, GrassDark, (depth - 4) / (edge - 4));
+                else if (depth < edge + 3) c = Shade(c, -0.3f);
             }
-            if ((v & Mat.Burnt) != 0) c = Lerp(c, new Color32(40, 30, 26, 255), 0.65f);
+            // Soil and stone get darker deep down, like a cut through the hill.
+            if (depth > 12) c = Shade(c, -0.28f * Mathf.Min(1f, (depth - 12) / (float)(DeepShade - 12)));
+            if (burnt) c = Lerp(c, new Color32(40, 30, 26, 255), 0.65f);
             return c;
+        }
+
+        /// <summary>Tufts of grass sticking up from grassy ground (drawn in the air above it).</summary>
+        static Color32 GrassBlade(TerrainMask m, int x, int y)
+        {
+            float n = Noise(x, 4242);
+            if (n < 0.45f) return default;
+            int h = 2 + (int)(Noise(x, 99) * 6f);
+            for (int k = 1; k <= h; k++)
+            {
+                if (!m.InBounds(x, y - k)) return default;
+                byte v = m.Get(x, y - k);
+                if (Mat.Type(v) == Mat.Air) continue;
+                if (Mat.Type(v) != Mat.Dirt || (v & Mat.Burnt) != 0) return default;
+                return k > h - 2 ? GrassLight : GrassDark;
+            }
+            return default;
         }
 
         /// <summary>Cracks: edges of a random cell pattern per block; more of them as damage grows.</summary>
