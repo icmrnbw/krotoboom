@@ -140,6 +140,7 @@ namespace Krotoboom.Core
             StepFire();
             StepGroundFires();
             StepGas();
+            StepAcid();
             StepMines();
             StepWeather();
             Islands.RemoveAll(f => f.Done);
@@ -150,6 +151,7 @@ namespace Krotoboom.Core
         {
             if (Projectiles.Count > 0 || Islands.Count > 0 || BlocksMoving()) return false;
             if (Bursts.Count > 0 || Vortices.Count > 0 || GasClouds.Count > 0 || Tugs.Count > 0) return false;
+            foreach (var d in AcidDrops) if (d.From == null) return false;
             foreach (var n in Mines) if (n.Beep >= 0) return false;
             foreach (var m in Moles)
             {
@@ -339,6 +341,11 @@ namespace Krotoboom.Core
                 case WeaponType.Club: SwingClub(shooter, angle); return null;
                 case WeaponType.Mine: PlaceMine(shooter); return null;
             }
+            if (type == WeaponType.Soda)
+            {
+                if (SodaLeft[shooter.Team] <= 0) return null;
+                SodaLeft[shooter.Team]--;
+            }
             if (Weapons.Def(type).Shots > 1) { StartBurst(shooter, type, angle, power, fuse); return null; }
             Launch(shooter, type, angle, power, fuse, type);
             return Projectiles[Projectiles.Count - 1];
@@ -458,7 +465,7 @@ namespace Krotoboom.Core
             foreach (var m in Moles)
             {
                 if (!m.Alive) continue;
-                if (m.Id == p.OwnerId && (p.Age < 0.3f || p.Type == WeaponType.Flame)) continue;
+                if (m.Id == p.OwnerId && (p.Age < 0.3f || p.Type == WeaponType.Flame || p.Type == WeaponType.Foam)) continue;
                 if (x > m.X - Mole.HitHalfW && x < m.X + Mole.HitHalfW && y > m.Y && y < m.Y + Mole.HitH) return m;
             }
             return null;
@@ -469,7 +476,9 @@ namespace Krotoboom.Core
             int r = Integrate(p, true);
             if (r == 1)
             {
-                if (p.Type == WeaponType.Vacuum) Vortices.Add(new Vortex { X = p.X, Y = p.Y, Left = 0.8f });
+                if (p.Type == WeaponType.Acid) SplashAcid(p.X, p.Y, 12, 150f);
+                else if (p.Type == WeaponType.AcidBarrel) SplashAcid(p.X, p.Y, 10, 190f);
+                else if (p.Type == WeaponType.Vacuum) Vortices.Add(new Vortex { X = p.X, Y = p.Y, Left = 0.8f });
                 else ExplodeAs(p.Type, p.X, p.Y);
                 if (p.Type == WeaponType.Cluster) SpawnBomblets(p);
                 if (p.Type == WeaponType.Molotov) SpillFire(p.X, p.Y);
@@ -527,10 +536,12 @@ namespace Krotoboom.Core
                 if (def.Impact && (mole != null || terrain))
                 {
                     p.X = nx; p.Y = ny;
-                    if (p.Type != WeaponType.Harpoon && p.Type != WeaponType.Flame) return 1;
+                    if (p.Type != WeaponType.Harpoon && p.Type != WeaponType.Flame && p.Type != WeaponType.Foam) return 1;
                     if (!events) return 1;
                     var hit = mole == null ? BlockAt(nx, ny, r) : null;
-                    if (p.Type == WeaponType.Harpoon) HarpoonHit(p, mole, hit); else FlameHit(p, mole, hit);
+                    if (p.Type == WeaponType.Harpoon) HarpoonHit(p, mole, hit);
+                    else if (p.Type == WeaponType.Foam) FoamHit(nx, ny);
+                    else FlameHit(p, mole, hit);
                     return 2;
                 }
                 if (terrain || mole != null)

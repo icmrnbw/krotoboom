@@ -102,6 +102,8 @@ namespace Krotoboom.Core
         public BlockLayer Layer;
         public bool Burning;
         public float Charred;            // 0..1
+        public float Acid, Eaten;        // acid on it now, and how much it has been eaten away (0..1)
+        public float Foam;               // seconds of protection left from soda foam
         public float X, Y, Angle;        // pose (centroid)
         public float VX, VY, W;          // velocity, px/s and rad/s
         public bool Awake;

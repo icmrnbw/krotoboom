@@ -34,7 +34,7 @@ namespace Krotoboom.Core
         static readonly Pick[][] Flights =
         {
             new[] { new Pick(WeaponType.Rocket, 60, 50), new Pick(WeaponType.Salvo, 70, 42) },
-            new[] { new Pick(WeaponType.Mortar, 54, 52), new Pick(WeaponType.Cluster, 78, 40), new Pick(WeaponType.Vacuum, 84, 42), new Pick(WeaponType.Gas, 88, 30), new Pick(WeaponType.Molotov, 46, 30) },
+            new[] { new Pick(WeaponType.Mortar, 54, 52), new Pick(WeaponType.Cluster, 78, 40), new Pick(WeaponType.Vacuum, 84, 42), new Pick(WeaponType.Gas, 88, 30), new Pick(WeaponType.Molotov, 46, 30), new Pick(WeaponType.Acid, 60, 28) },
             new[] { new Pick(WeaponType.Grenade, 55, 45) },
             new[] { new Pick(WeaponType.Sticky, 72, 55) },
         };
@@ -93,6 +93,7 @@ namespace Krotoboom.Core
                     Offer(WeaponType.Airstrike, 46f - sky, 0, 1f, tx, ty);
                     Offer(WeaponType.Barrage, 38f - sky * 0.6f, 0, 1f, tx, ty);
                     Offer(WeaponType.Napalm, 34f - sky * 0.4f, 0, 1f, tx, ty);
+                    Offer(WeaponType.AcidRain, 32f, 0, 1f, tx, ty);
                 }
                 else if (sky < 60f && Math.Abs(tx - me.X) > 220f) Offer(WeaponType.Slab, 30f, 0, 1f, tx, ty);
             }

@@ -66,9 +66,9 @@ namespace Krotoboom.Core
             if (v < 90f) return false;
             if (block != null)
             {
-                float k = Math.Min(0.8f, 7000f / Math.Max(1f, block.Mass));
+                float k = Math.Min(0.5f, 900f / Math.Max(1f, block.Mass));
                 _physics?.Impulse(block, p.VX * k, p.VY * k, 0);
-                DamageBlock(block, v * 0.55f);
+                DamageBlock(block, v * 0.3f);
                 if (block.Broken) { p.VX *= 0.66f; p.VY *= 0.66f; return true; }
             }
             else if (v > 320f)
@@ -276,11 +276,45 @@ namespace Krotoboom.Core
             {
                 case WeaponType.Orbital: OrbitalStrike(caller, targetX); break;
                 case WeaponType.Napalm: Bombs(caller, WeaponType.NapalmTank, targetX, 6, 46f); break;
+                case WeaponType.AcidRain: Bombs(caller, WeaponType.AcidBarrel, targetX, 4, 70f); break;
                 case WeaponType.Barrage: Barrage(caller, targetX); break;
                 case WeaponType.Slab: DropSlab(targetX); break;
                 default: Airstrike(caller, targetX); break;
             }
             Shots.Add(new ShotEvent { Type = type, X = targetX, Y = caller.Y, MoleId = caller.Id });
+        }
+
+        /// <summary>Moles that have just jumped through space: from and to (centre of the body).</summary>
+        public readonly List<BeamEvent> Teleports = new List<BeamEvent>();
+
+        /// <summary>
+        /// Finds where a mole would appear if sent to a point: right there or, when that touches something,
+        /// the nearest free spot. Not into water, ground or blocks.
+        /// </summary>
+        public bool TeleportSpot(float x, float y, out float fx, out float fy)
+        {
+            fx = x; fy = y - Mole.H * 0.5f; // the finger points at the middle of the body
+            if (x < 10 || x > Mask.Width - 10 || y < WaterLevel + 6 || y > Mask.Height + 100) return false;
+            if (Mask.Solid((int)x, (int)y) || BlockAt(x, y, 0) != null) return false;
+            for (int d = 0; d <= 26; d += 2)
+            {
+                if (fy + d > WaterLevel && !BoxHit(fx, fy + d)) { fy += d; return true; }
+                if (fy - d > WaterLevel && !BoxHit(fx, fy - d)) { fy -= d; return true; }
+                if (!BoxHit(fx - d, fy)) { fx -= d; return true; }
+                if (!BoxHit(fx + d, fy)) { fx += d; return true; }
+            }
+            return false;
+        }
+
+        /// <summary>Moves a mole to a point of the map. False (and nothing happens) if it does not fit there.</summary>
+        public bool Teleport(Mole m, float x, float y)
+        {
+            if (!m.Alive || !TeleportSpot(x, y, out float fx, out float fy)) return false;
+            Teleports.Add(new BeamEvent { X0 = m.X, Y0 = m.CenterY, X1 = fx, Y1 = fy + Mole.H * 0.5f, Type = WeaponType.Teleport });
+            if (Math.Abs(fx - m.X) > 1f) m.Facing = fx > m.X ? 1 : -1;
+            m.X = fx; m.Y = fy; m.VX = m.VY = 0;
+            m.Grounded = false; m.Knocked = false; m.FallStartY = fy;
+            return true;
         }
 
         void Bombs(Mole caller, WeaponType bomb, float targetX, int count, float step)

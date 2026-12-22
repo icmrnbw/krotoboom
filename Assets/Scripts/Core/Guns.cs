@@ -62,6 +62,7 @@ namespace Krotoboom.Core
                 switch (b.Type)
                 {
                     case WeaponType.MachineGun: Bullet(m, b.Type, a, 5.5f, 2600f, 2, 2.4f, 48f, 30f); break;
+                    case WeaponType.Soda: Launch(m, WeaponType.Foam, a, (float)_rng.NextDouble(), 0, b.Type); break;
                     case WeaponType.Flamethrower: Launch(m, WeaponType.Flame, a, (float)_rng.NextDouble(), 0, b.Type); break;
                     default: Launch(m, b.Type, a, p, b.Fuse, b.Type); break;
                 }
@@ -96,7 +97,7 @@ namespace Krotoboom.Core
         /// <summary>One huge round: breaks a concrete wall and kicks the shooter back.</summary>
         void FireAntiTank(Mole m, float angle)
         {
-            Bullet(m, WeaponType.AntiTank, angle, 75f, 2600f, 4, 24f, 260f, 170f);
+            Bullet(m, WeaponType.AntiTank, angle, 75f, 2600f, 4, 14f, 260f, 120f);
             m.VX = -(float)Math.Cos(angle) * 150f; m.VY = 110f;
             m.Grounded = false; m.FallStartY = m.Y;
         }

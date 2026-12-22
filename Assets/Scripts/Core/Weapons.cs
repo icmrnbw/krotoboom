@@ -8,6 +8,11 @@ namespace Krotoboom.Core
         Harpoon = 23, Cannonball = 24, Sticky = 25, Gas = 26, Vacuum = 27, Mine = 28, Rat = 29, Club = 30, Napalm = 31, Barrage = 32, Slab = 33,
         // Things that fly but are not picked from the menu.
         NapalmTank = 34, Shell = 35, Flame = 36,
+        // A tool, like the shovel.
+        Teleport = 37,
+        Acid = 38, AcidRain = 39, AcidBarrel = 40,
+        // The cure for acid: soda foam. Does not end the turn, two charges per team.
+        Soda = 41, Foam = 42,
     }
 
     /// <summary>How the player uses a weapon.</summary>
@@ -41,18 +46,18 @@ namespace Krotoboom.Core
         static readonly WeaponDef[] Defs = Build();
         static readonly WeaponDef Unknown = new WeaponDef();
 
-        /// <summary>The thirty weapons in menu order.</summary>
+        /// <summary>All weapons in menu order.</summary>
         public static readonly WeaponType[] Arsenal =
         {
             WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Homing, WeaponType.Drill, WeaponType.Harpoon, WeaponType.Cannonball, WeaponType.MegaBomb,
             WeaponType.Rifle, WeaponType.MachineGun, WeaponType.Shotgun, WeaponType.AntiTank, WeaponType.Flamethrower, WeaponType.Blaster, WeaponType.Tesla, WeaponType.Club,
-            WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.Dynamite, WeaponType.Mine,
-            WeaponType.Rat, WeaponType.Airstrike, WeaponType.Napalm, WeaponType.Barrage, WeaponType.Slab, WeaponType.Orbital,
+            WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Acid, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.Dynamite,
+            WeaponType.Mine, WeaponType.Rat, WeaponType.Airstrike, WeaponType.Napalm, WeaponType.AcidRain, WeaponType.Barrage, WeaponType.Slab, WeaponType.Orbital,
         };
 
         static WeaponDef[] Build()
         {
-            var d = new WeaponDef[37];
+            var d = new WeaponDef[43];
             void Set(WeaponType t, WeaponDef v) => d[(int)t] = v;
             const WeaponUse S = WeaponUse.Straight, P = WeaponUse.Place, T = WeaponUse.Target;
 
@@ -63,14 +68,14 @@ namespace Krotoboom.Core
             Set(WeaponType.Homing, new WeaponDef { Name = "Ракета-ищейка", Hint = "Сама находит ближайшего врага", Radius = 50, Damage = 42, Speed0 = 160, Speed1 = 500, Impact = true });
             Set(WeaponType.Drill, new WeaponDef { Name = "Ракета-бур", Hint = "Вгрызается в стену и взрывается внутри", Radius = 50, Damage = 45, BlockPower = 2.6f, StoneFactor = 0.8f, Speed0 = 120, Speed1 = 930 });
             Set(WeaponType.Harpoon, new WeaponDef { Name = "Гарпун", Hint = "Дёргает врага или стену к вам", Radius = 0, Damage = 25, Speed0 = 450, Speed1 = 800, Gravity = 0.35f, Impact = true });
-            Set(WeaponType.Cannonball, new WeaponDef { Name = "Чугунное ядро", Hint = "Не взрывается, а проламывает и катится дальше", Radius = 10, Damage = 45, Speed0 = 140, Speed1 = 1000, Size = 7f });
+            Set(WeaponType.Cannonball, new WeaponDef { Name = "Чугунное ядро", Hint = "Проламывает дерево и кирпич, катится дальше", Radius = 10, Damage = 45, Speed0 = 140, Speed1 = 1000, Size = 7f });
             Set(WeaponType.MegaBomb, new WeaponDef { Name = "Мегабомба", Hint = "Сносит башню. Отойдите подальше", Radius = 300, Damage = 70, BlockPower = 14f, StoneFactor = 1f, Speed0 = 120, Speed1 = 930, Size = 7f });
 
             // --- guns ---
             Set(WeaponType.Rifle, new WeaponDef { Name = "Винтовка", Hint = "Точный выстрел, пробивает дерево и стекло", Use = S, Radius = 0, Damage = 30 });
             Set(WeaponType.MachineGun, new WeaponDef { Name = "Пулемёт", Hint = "Длинная очередь, пули разлетаются", Use = S, Radius = 0, Damage = 3, Shots = 14, Interval = 0.07f, SpreadAngle = 0.035f });
             Set(WeaponType.Shotgun, new WeaponDef { Name = "Обрез", Hint = "Вблизи сбивает с ног, вдаль не достаёт", Use = S, Radius = 0, Damage = 5, SpreadAngle = 0.15f, Reach = 220f });
-            Set(WeaponType.AntiTank, new WeaponDef { Name = "Бронебойка", Hint = "Проламывает бетонную стену, сильная отдача", Use = S, Radius = 0, Damage = 48 });
+            Set(WeaponType.AntiTank, new WeaponDef { Name = "Бронебойка", Hint = "Бьёт насквозь и крошит бетон, сильная отдача", Use = S, Radius = 0, Damage = 48 });
             Set(WeaponType.Flamethrower, new WeaponDef { Name = "Огнемёт", Hint = "Бьёт недалеко, поджигает дерево и солому", Use = S, Radius = 0, Damage = 2, Shots = 28, Interval = 0.04f, SpreadAngle = 0.09f, Reach = 210f });
             Set(WeaponType.Blaster, new WeaponDef { Name = "Бластер", Hint = "Луч легко прожигает дерево, бетон с трудом", Use = S, Radius = 0, Damage = 40 });
             Set(WeaponType.Tesla, new WeaponDef { Name = "Молниемёт", Hint = "Разряд проходит сквозь стены и прыгает по кротам", Use = S, Radius = 0, Damage = 36, Reach = 300f });
@@ -80,6 +85,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Grenade, new WeaponDef { Name = "Граната", Hint = "Скачет, взрывается по таймеру", Radius = 55, Damage = 45, Size = 4f });
             Set(WeaponType.Cluster, new WeaponDef { Name = "Кассетная бомба", Hint = "Разлетается на пять бомб", Radius = 40, Damage = 22, BlockPower = 1.8f, Impact = true });
             Set(WeaponType.Molotov, new WeaponDef { Name = "Коктейль Молотова", Hint = "Поджигает землю, дерево и солому", Radius = 22, Damage = 8, BlockPower = 0.5f, Impact = true });
+            Set(WeaponType.Acid, new WeaponDef { Name = "Колба с кислотой", Hint = "Разъедает бетон и сталь ещё пару ходов. Слабый бросок выльет её под ноги", Radius = 0, Damage = 8, Speed0 = 60, Speed1 = 900, Impact = true });
             Set(WeaponType.Sticky, new WeaponDef { Name = "Липкая бомба", Hint = "Липнет к стенам и кротам, взрыв через 2 секунды", Radius = 72, Damage = 55, BlockPower = 3.4f, Size = 4f });
             Set(WeaponType.Gas, new WeaponDef { Name = "Газовая граната", Hint = "Ядовитое облако, его несёт ветром", Radius = 16, Damage = 4, BlockPower = 0.2f, Impact = true, Size = 3f });
             Set(WeaponType.Vacuum, new WeaponDef { Name = "Вакуумная бомба", Hint = "Стягивает к себе стены и кротов, потом взрыв", Radius = 62, Damage = 40, Impact = true, Size = 4f });
@@ -92,17 +98,22 @@ namespace Krotoboom.Core
             // --- from the sky ---
             Set(WeaponType.Airstrike, new WeaponDef { Name = "Авиаудар", Hint = "Нажмите на карту, куда бить", Use = T });
             Set(WeaponType.Napalm, new WeaponDef { Name = "Напалм", Hint = "Нажмите на карту: полоса огня", Use = T });
+            Set(WeaponType.AcidRain, new WeaponDef { Name = "Бочки с кислотой", Hint = "Нажмите на карту: самолёт сбросит кислоту на башню", Use = T });
             Set(WeaponType.Barrage, new WeaponDef { Name = "Артобстрел", Hint = "Нажмите на карту: десять снарядов вразброс", Use = T });
             Set(WeaponType.Slab, new WeaponDef { Name = "Бетонная плита", Hint = "Нажмите на карту: плита проломит этажи", Use = T });
             Set(WeaponType.Orbital, new WeaponDef { Name = "Орбитальный лазер", Hint = "Нажмите на карту: луч ударит с орбиты", Use = T });
 
             Set(WeaponType.Dig, new WeaponDef { Name = "Лопата", Hint = "Тяните от крота, куда копать. Ход не кончается", Use = S, Radius = 0, Damage = 0, Reach = 120f });
+            Set(WeaponType.Teleport, new WeaponDef { Name = "Телепорт", Hint = "Нажмите на карту: крот окажется там, ход закончится", Use = T, Radius = 0, Damage = 0 });
+            Set(WeaponType.Soda, new WeaponDef { Name = "Содомёт", Hint = "Пена гасит кислоту и огонь. Ход не кончается, но зарядов всего два", Use = S, Radius = 0, Damage = 0, Shots = 26, Interval = 0.045f, SpreadAngle = 0.13f, Reach = 190f });
             Set(WeaponType.Skip, new WeaponDef { Name = "Пропустить", Use = P });
 
             // --- parts of the above ---
             Set(WeaponType.AirMissile, new WeaponDef { Name = "Бомба", Radius = 48, Damage = 30, Windy = true, Impact = true });
             Set(WeaponType.Bomblet, new WeaponDef { Name = "Бомбочка", Radius = 30, Damage = 18, BlockPower = 1.6f, Impact = true });
             Set(WeaponType.NapalmTank, new WeaponDef { Name = "Бак с напалмом", Radius = 26, Damage = 12, BlockPower = 0.8f, Windy = true, Impact = true });
+            Set(WeaponType.AcidBarrel, new WeaponDef { Name = "Бочка", Radius = 0, Damage = 8, Windy = true, Impact = true, Size = 4f });
+            Set(WeaponType.Foam, new WeaponDef { Name = "Пена", Radius = 0, Damage = 0, Gravity = 0.45f, Speed0 = 330, Speed1 = 120, Impact = true });
             Set(WeaponType.Shell, new WeaponDef { Name = "Снаряд", Radius = 42, Damage = 26, BlockPower = 2.2f, Impact = true });
             Set(WeaponType.Flame, new WeaponDef { Name = "Пламя", Radius = 0, Damage = 2, Gravity = 0.3f, Speed0 = 430, Speed1 = 0, Impact = true });
             return d;

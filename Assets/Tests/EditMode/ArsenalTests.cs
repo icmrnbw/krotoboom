@@ -33,7 +33,7 @@ namespace Krotoboom.Tests
             foreach (var wind in new[] { 0f, -10f })
             {
                 w.Wind = wind;
-                foreach (var type in new[] { WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Drill, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.Harpoon })
+                foreach (var type in new[] { WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Drill, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.Harpoon, WeaponType.Acid })
                 {
                     // A mole standing at the enemy-side window of its floor, the place you throw from.
                     float worst = float.MaxValue; string log = "";
@@ -150,10 +150,10 @@ namespace Krotoboom.Tests
         // ---------------- the thirty ----------------
 
         [Test]
-        public void ThereAreThirtyWeaponsWithNamesAndHints()
+        public void ThereAreThirtyTwoWeaponsWithNamesAndHints()
         {
-            Assert.That(Weapons.Arsenal.Length, Is.EqualTo(30));
-            Assert.That(new HashSet<WeaponType>(Weapons.Arsenal).Count, Is.EqualTo(30), "no repeats");
+            Assert.That(Weapons.Arsenal.Length, Is.EqualTo(32));
+            Assert.That(new HashSet<WeaponType>(Weapons.Arsenal).Count, Is.EqualTo(32), "no repeats");
             var names = new HashSet<string>();
             foreach (var t in Weapons.Arsenal)
             {
@@ -183,8 +183,8 @@ namespace Krotoboom.Tests
             for (; t < 60 * 45 && settled < 40; t++)
             {
                 w.Step(null, 0, false, false);
-                marks += w.Explosions.Count + w.Beams.Count + w.Arcs.Count + w.Digs.Count + w.Bounces.Count + w.Splashes.Count + w.NewBlocks.Count + w.Mines.Count + (type == WeaponType.Club ? 1 : 0) + (type == WeaponType.Flamethrower ? w.Projectiles.Count : 0);
-                w.Explosions.Clear(); w.Beams.Clear(); w.Arcs.Clear(); w.Digs.Clear(); w.Bounces.Clear(); w.Splashes.Clear();
+                marks += w.Explosions.Count + w.Beams.Count + w.Arcs.Count + w.Digs.Count + w.Bounces.Count + w.Splashes.Count + w.AcidHits.Count + w.NewBlocks.Count + w.Mines.Count + (type == WeaponType.Club ? 1 : 0) + (type == WeaponType.Flamethrower ? w.Projectiles.Count : 0);
+                w.Explosions.Clear(); w.Beams.Clear(); w.Arcs.Clear(); w.Digs.Clear(); w.Bounces.Clear(); w.Splashes.Clear(); w.AcidHits.Clear();
                 if (t == 60 * 12) UnityEngine.Debug.Log($"[{type}] still busy at 12 s: {Busy(w)}");
                 settled = w.IsSettled() ? settled + 1 : 0;
             }
@@ -351,6 +351,85 @@ namespace Krotoboom.Tests
         }
 
         [Test]
+        public void AcidEatsConcreteDripsDownAndSparesGlass()
+        {
+            var w = Towers();
+            Assert.That(World.AcidRate(Mat.Steel), Is.GreaterThan(World.AcidRate(Mat.Wood) * 3));
+            Assert.That(World.AcidRate(Mat.Glass), Is.LessThan(0.1f));
+            var m = w.Moles[0];
+            w.Fire(m, WeaponType.Acid, 1.2f, 0f, 0); // poured out at its own feet
+            Go(w, 1.5f);
+            var floor = w.Blocks.Find(b => !b.Broken && b.Acid > 0 && b.Layer == BlockLayer.Beam);
+            Assert.That(floor, Is.Not.Null, "the floor is wet");
+            float hp = floor.Hp;
+            for (int i = 0; i < 40; i++) w.Step(m, i < 20 ? -1 : 1, false, false);
+            Go(w, 12f);
+            int wet = 0; foreach (var b in w.Blocks) if (b.Acid > 0) wet++;
+            UnityEngine.Debug.Log($"[Acid] {Materials.Name(floor.Mat)} hp {hp:F0} -> {floor.Hp:F0}, {wet} blocks wet, {w.AcidPools.Count} pools, mole hp {m.Hp}");
+            Assert.That(floor.Hp, Is.LessThan(hp - 40), "eaten little by little");
+            Assert.That(wet, Is.GreaterThan(1), "it spreads to other blocks");
+            Go(w, 90f);
+            Assert.That(w.Blocks.FindAll(b => !b.Broken && b.Acid > 0.3f).Count, Is.EqualTo(0), "and wears off in the end");
+        }
+
+        [Test]
+        public void SodaFoamStopsAcidAndFireTwicePerTeam()
+        {
+            var w = Towers();
+            var m = w.Moles[0];
+            Block floor = null;
+            foreach (var b in w.Blocks) if (b.Layer == BlockLayer.Beam && b.Y < m.Y && Math.Abs(b.X - m.X) < b.Radius + 40 && (floor == null || b.Y > floor.Y)) floor = b;
+            float down = m.Facing > 0 ? -0.35f : (float)Math.PI + 0.35f;
+            floor.Acid = 1f;
+            float hp = floor.Hp;
+            w.Fire(m, WeaponType.Soda, down, 1f, 0);
+            Go(w, 2f);
+            Assert.That(floor.Acid, Is.EqualTo(0), "washed off"); Assert.That(floor.Foam, Is.GreaterThan(0));
+            float left = floor.Hp;
+            Assert.That(left, Is.LessThan(hp), "what is eaten stays eaten");
+            w.AcidDrops.Add(new AcidDrop { X = m.X + m.Facing * 30, Y = m.Y + 20, Amount = 0.5f });
+            Go(w, 1f);
+            Assert.That(floor.Acid, Is.EqualTo(0), "the foam keeps new acid away");
+            Assert.That(w.SodaLeft[0], Is.EqualTo(1));
+            w.Fire(m, WeaponType.Soda, down, 1f, 0); Go(w, 2f);
+            w.Shots.Clear();
+            w.Fire(m, WeaponType.Soda, down, 1f, 0); Go(w, 1f);
+            Assert.That(w.Shots.Count, Is.EqualTo(0), "the third time it is empty");
+            Assert.That(w.SodaLeft[1], Is.EqualTo(2), "the other team has its own");
+            foreach (var o in w.Moles) Assert.That(o.Hp, Is.EqualTo(100), "foam hurts nobody");
+        }
+
+        [Test]
+        public void AcidBarrelsLandOnTheTower()
+        {
+            var w = Towers();
+            float tx = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            w.Call(w.Moles[0], WeaponType.AcidRain, tx);
+            Go(w, 8f);
+            int wet = 0; foreach (var b in w.Blocks) if (b.Acid > 0 || b.Eaten > 0) wet++;
+            Assert.That(wet, Is.GreaterThan(2));
+        }
+
+        [Test]
+        public void TeleportGoesWhereThereIsRoomOnly()
+        {
+            var w = Towers();
+            var m = w.Moles[0];
+            var foe = w.Moles[1];
+            float x0 = m.X, y0 = m.Y;
+            Assert.That(w.Teleport(m, foe.X, w.WaterLevel - 30), Is.False, "not into the water");
+            Assert.That(w.Teleport(m, 880, 300), Is.False, "not into the ground");
+            Block wall = w.Blocks.Find(b => b.Mat == Mat.RConcrete && b.Layer == BlockLayer.Front && b.Radius > 50);
+            Assert.That(w.Teleport(m, wall.X, wall.Y), Is.False, "not into a wall");
+            Assert.That(m.X == x0 && m.Y == y0 && w.Teleports.Count == 0, Is.True, "a refused jump changes nothing");
+            Assert.That(w.Teleport(m, foe.X + 40, foe.Y + 20), Is.True, "into the enemy's room");
+            Go(w, 1f);
+            Assert.That(m.Alive && m.Grounded && m.Hp == 100, Is.True);
+            Assert.That(Math.Abs(m.X - foe.X), Is.LessThan(60)); Assert.That(Math.Abs(m.Y - foe.Y), Is.LessThan(12));
+            Assert.That(w.Teleports.Count, Is.EqualTo(1));
+        }
+
+        [Test]
         public void SlabGoesThroughTheRoof()
         {
             var w = Towers();
@@ -380,7 +459,7 @@ namespace Krotoboom.Tests
             }
             float anti = Left(WeaponType.AntiTank), rifle = Left(WeaponType.Rifle);
             UnityEngine.Debug.Log($"[Wall] anti-tank {anti:F0}, rifle {rifle:F0}");
-            Assert.That(anti, Is.GreaterThan(rifle * 4));
+            Assert.That(anti, Is.GreaterThan(rifle * 4)); Assert.That(anti, Is.LessThan(400), "one round does not bring the wall down");
             Assert.That(anti, Is.GreaterThan(80));
         }
     }
