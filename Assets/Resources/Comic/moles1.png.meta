@@ -1,0 +1,858 @@
+fileFormatVersion: 2
+guid: 458115911102f7338b576ab14ed74155
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 3933726956105907994
+    second: moles1_0
+  - first:
+      213: -2972011781949416300
+    second: moles1_1
+  - first:
+      213: -866242327262426372
+    second: moles1_2
+  - first:
+      213: 8861599052160293559
+    second: moles1_3
+  - first:
+      213: 2350382428534752990
+    second: moles1_4
+  - first:
+      213: -4791856256736370196
+    second: moles1_5
+  - first:
+      213: -1123309270684142534
+    second: moles1_6
+  - first:
+      213: -8695381177304456548
+    second: moles1_7
+  - first:
+      213: 5895353442961287456
+    second: moles1_8
+  - first:
+      213: 4886512885934220378
+    second: moles1_9
+  - first:
+      213: -8291411016365355916
+    second: moles1_10
+  - first:
+      213: -7715211310187056702
+    second: moles1_11
+  - first:
+      213: -8700542296969561841
+    second: moles1_12
+  - first:
+      213: 5053585463677563418
+    second: moles1_13
+  - first:
+      213: 4343008016890618060
+    second: moles1_14
+  - first:
+      213: 8369135037162375028
+    second: moles1_15
+  - first:
+      213: 1308444378182072153
+    second: moles1_16
+  - first:
+      213: 3429941827666061243
+    second: moles1_17
+  - first:
+      213: -6667478922428596319
+    second: moles1_18
+  - first:
+      213: 8988235550927918488
+    second: moles1_19
+  - first:
+      213: -5892672007064268624
+    second: moles1_20
+  - first:
+      213: -6769516192332854328
+    second: moles1_21
+  - first:
+      213: 7857062342016348039
+    second: moles1_22
+  - first:
+      213: 6112763925492409749
+    second: moles1_23
+  - first:
+      213: 4960560166150428759
+    second: moles1_24
+  - first:
+      213: 1763020126356700666
+    second: moles1_25
+  - first:
+      213: -1980198261150568247
+    second: moles1_26
+  - first:
+      213: 3381089248289523642
+    second: moles1_27
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: moles1_0
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 808
+        width: 230
+        height: 306
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a1f321623d7679630800000000000000
+      internalID: 3933726956105907994
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_1
+      rect:
+        serializedVersion: 2
+        x: 236
+        y: 810
+        width: 227
+        height: 304
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 49c11acd70b41c6d0800000000000000
+      internalID: -2972011781949416300
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_2
+      rect:
+        serializedVersion: 2
+        x: 467
+        y: 815
+        width: 215
+        height: 299
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cfa8d12613d7af3f0800000000000000
+      internalID: -866242327262426372
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_3
+      rect:
+        serializedVersion: 2
+        x: 686
+        y: 816
+        width: 229
+        height: 298
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7bad3fd1369bafa70800000000000000
+      internalID: 8861599052160293559
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_4
+      rect:
+        serializedVersion: 2
+        x: 919
+        y: 816
+        width: 229
+        height: 298
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ed6422bad5c3e9020800000000000000
+      internalID: 2350382428534752990
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_5
+      rect:
+        serializedVersion: 2
+        x: 1151
+        y: 818
+        width: 236
+        height: 296
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ce1ee727f18ef7db0800000000000000
+      internalID: -4791856256736370196
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_6
+      rect:
+        serializedVersion: 2
+        x: 1391
+        y: 818
+        width: 219
+        height: 296
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a34f7fb7b243960f0800000000000000
+      internalID: -1123309270684142534
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_7
+      rect:
+        serializedVersion: 2
+        x: 1614
+        y: 820
+        width: 229
+        height: 294
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c92662ca3ecc35780800000000000000
+      internalID: -8695381177304456548
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_8
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 521
+        width: 227
+        height: 285
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0296511b8b080d150800000000000000
+      internalID: 5895353442961287456
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_9
+      rect:
+        serializedVersion: 2
+        x: 233
+        y: 522
+        width: 254
+        height: 284
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a546a74749160d340800000000000000
+      internalID: 4886512885934220378
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_10
+      rect:
+        serializedVersion: 2
+        x: 491
+        y: 525
+        width: 252
+        height: 281
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 47c48c24c9dfeec80800000000000000
+      internalID: -8291411016365355916
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_11
+      rect:
+        serializedVersion: 2
+        x: 747
+        y: 526
+        width: 240
+        height: 280
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2c17939b0301ee490800000000000000
+      internalID: -7715211310187056702
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_12
+      rect:
+        serializedVersion: 2
+        x: 991
+        y: 527
+        width: 251
+        height: 279
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f093edbd0e6714780800000000000000
+      internalID: -8700542296969561841
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_13
+      rect:
+        serializedVersion: 2
+        x: 1246
+        y: 527
+        width: 251
+        height: 279
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a1234944431f12640800000000000000
+      internalID: 5053585463677563418
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_14
+      rect:
+        serializedVersion: 2
+        x: 1501
+        y: 528
+        width: 244
+        height: 278
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cc06077f7c6754c30800000000000000
+      internalID: 4343008016890618060
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_15
+      rect:
+        serializedVersion: 2
+        x: 1749
+        y: 533
+        width: 252
+        height: 273
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 477c65789f3252470800000000000000
+      internalID: 8369135037162375028
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_16
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 249
+        width: 253
+        height: 270
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95736e1ca37882210800000000000000
+      internalID: 1308444378182072153
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_17
+      rect:
+        serializedVersion: 2
+        x: 259
+        y: 253
+        width: 249
+        height: 266
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bb72a4e6be9999f20800000000000000
+      internalID: 3429941827666061243
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_18
+      rect:
+        serializedVersion: 2
+        x: 512
+        y: 261
+        width: 204
+        height: 258
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1af3d31fe3b5873a0800000000000000
+      internalID: -6667478922428596319
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_19
+      rect:
+        serializedVersion: 2
+        x: 720
+        y: 264
+        width: 206
+        height: 255
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8959892ac90acbc70800000000000000
+      internalID: 8988235550927918488
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_20
+      rect:
+        serializedVersion: 2
+        x: 930
+        y: 267
+        width: 205
+        height: 252
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0b0db01c706093ea0800000000000000
+      internalID: -5892672007064268624
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_21
+      rect:
+        serializedVersion: 2
+        x: 1139
+        y: 267
+        width: 205
+        height: 252
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8cbceb6b3e8dd02a0800000000000000
+      internalID: -6769516192332854328
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_22
+      rect:
+        serializedVersion: 2
+        x: 1348
+        y: 268
+        width: 199
+        height: 251
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 78fabf15294e90d60800000000000000
+      internalID: 7857062342016348039
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_23
+      rect:
+        serializedVersion: 2
+        x: 1551
+        y: 269
+        width: 206
+        height: 250
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5952cc64766e4d450800000000000000
+      internalID: 6112763925492409749
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_24
+      rect:
+        serializedVersion: 2
+        x: 1761
+        y: 269
+        width: 194
+        height: 250
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 758595e503377d440800000000000000
+      internalID: 4960560166150428759
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_25
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 1
+        width: 206
+        height: 246
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: afdfa5bc671877810800000000000000
+      internalID: 1763020126356700666
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_26
+      rect:
+        serializedVersion: 2
+        x: 212
+        y: 4
+        width: 208
+        height: 243
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9c0364b4c2ce484e0800000000000000
+      internalID: -1980198261150568247
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: moles1_27
+      rect:
+        serializedVersion: 2
+        x: 423
+        y: 22
+        width: 195
+        height: 225
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ab7803ee1ca0cee20800000000000000
+      internalID: 3381089248289523642
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      moles1_0: 3933726956105907994
+      moles1_1: -2972011781949416300
+      moles1_10: -8291411016365355916
+      moles1_11: -7715211310187056702
+      moles1_12: -8700542296969561841
+      moles1_13: 5053585463677563418
+      moles1_14: 4343008016890618060
+      moles1_15: 8369135037162375028
+      moles1_16: 1308444378182072153
+      moles1_17: 3429941827666061243
+      moles1_18: -6667478922428596319
+      moles1_19: 8988235550927918488
+      moles1_2: -866242327262426372
+      moles1_20: -5892672007064268624
+      moles1_21: -6769516192332854328
+      moles1_22: 7857062342016348039
+      moles1_23: 6112763925492409749
+      moles1_24: 4960560166150428759
+      moles1_25: 1763020126356700666
+      moles1_26: -1980198261150568247
+      moles1_27: 3381089248289523642
+      moles1_3: 8861599052160293559
+      moles1_4: 2350382428534752990
+      moles1_5: -4791856256736370196
+      moles1_6: -1123309270684142534
+      moles1_7: -8695381177304456548
+      moles1_8: 5895353442961287456
+      moles1_9: 4886512885934220378
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -1,0 +1,3874 @@
+fileFormatVersion: 2
+guid: 2bb8d992f6410238a8a1056b2c106c3b
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -9196499439121659078
+    second: specks_0
+  - first:
+      213: -420880929953041070
+    second: specks_1
+  - first:
+      213: -6004273421932792612
+    second: specks_2
+  - first:
+      213: 3309211331143848917
+    second: specks_3
+  - first:
+      213: -7656194914780277283
+    second: specks_4
+  - first:
+      213: -4052889514911304814
+    second: specks_5
+  - first:
+      213: 800995818764782504
+    second: specks_6
+  - first:
+      213: -5330114670720936913
+    second: specks_7
+  - first:
+      213: 8328778108090657367
+    second: specks_8
+  - first:
+      213: -2963322658815167007
+    second: specks_9
+  - first:
+      213: -5344379158822368965
+    second: specks_10
+  - first:
+      213: -6993292993255196715
+    second: specks_11
+  - first:
+      213: 361462782835607355
+    second: specks_12
+  - first:
+      213: -8758311434361405385
+    second: specks_13
+  - first:
+      213: -6014096207083619758
+    second: specks_14
+  - first:
+      213: 5210369174601208256
+    second: specks_15
+  - first:
+      213: 5242438459216825710
+    second: specks_16
+  - first:
+      213: -169844460585508958
+    second: specks_17
+  - first:
+      213: 5952589146098175793
+    second: specks_18
+  - first:
+      213: 5063635024038584070
+    second: specks_19
+  - first:
+      213: -5248944679827593269
+    second: specks_20
+  - first:
+      213: -2993553238949877313
+    second: specks_21
+  - first:
+      213: -3128451042534109219
+    second: specks_22
+  - first:
+      213: 8920502252644886362
+    second: specks_23
+  - first:
+      213: 8328084439185465251
+    second: specks_24
+  - first:
+      213: 7960550836460420807
+    second: specks_25
+  - first:
+      213: -8633603433229642279
+    second: specks_26
+  - first:
+      213: 477463604976294649
+    second: specks_27
+  - first:
+      213: 61978740944808825
+    second: specks_28
+  - first:
+      213: -9015389485321473865
+    second: specks_29
+  - first:
+      213: 1137647782481008107
+    second: specks_30
+  - first:
+      213: -4455164316806437518
+    second: specks_31
+  - first:
+      213: 7118697955210196862
+    second: specks_32
+  - first:
+      213: 1352961098224108240
+    second: specks_33
+  - first:
+      213: -5328484076774400948
+    second: specks_34
+  - first:
+      213: -2575937564790082213
+    second: specks_35
+  - first:
+      213: 3172495328470240349
+    second: specks_36
+  - first:
+      213: 6729618794158333363
+    second: specks_37
+  - first:
+      213: -1494548818654598434
+    second: specks_38
+  - first:
+      213: 5417698870848710678
+    second: specks_39
+  - first:
+      213: -6003378071531729061
+    second: specks_40
+  - first:
+      213: 1504316220750185367
+    second: specks_41
+  - first:
+      213: -4091790062601419174
+    second: specks_42
+  - first:
+      213: 1164150300984216942
+    second: specks_43
+  - first:
+      213: 47636818229381469
+    second: specks_44
+  - first:
+      213: -4805539191765286725
+    second: specks_45
+  - first:
+      213: -8414259084488487443
+    second: specks_46
+  - first:
+      213: 67903538151515787
+    second: specks_47
+  - first:
+      213: 4856866528631485957
+    second: specks_48
+  - first:
+      213: 7989366604270488183
+    second: specks_49
+  - first:
+      213: -973068350591802651
+    second: specks_50
+  - first:
+      213: 8455162644788726840
+    second: specks_51
+  - first:
+      213: -4208313901467287798
+    second: specks_52
+  - first:
+      213: -1495369584105492385
+    second: specks_53
+  - first:
+      213: 9068465220423409745
+    second: specks_54
+  - first:
+      213: -1544380076386831076
+    second: specks_55
+  - first:
+      213: 894762109001825316
+    second: specks_56
+  - first:
+      213: -3599932055730012664
+    second: specks_57
+  - first:
+      213: 5926768692075305366
+    second: specks_58
+  - first:
+      213: 6311587104211218686
+    second: specks_59
+  - first:
+      213: 3300269249799930720
+    second: specks_60
+  - first:
+      213: -7795788291712224963
+    second: specks_61
+  - first:
+      213: 5425308915794307500
+    second: specks_62
+  - first:
+      213: 4256696531359656848
+    second: specks_63
+  - first:
+      213: 7794246475876102988
+    second: specks_64
+  - first:
+      213: 487567913406718356
+    second: specks_65
+  - first:
+      213: 5796708708140507851
+    second: specks_66
+  - first:
+      213: 9136061962643966635
+    second: specks_67
+  - first:
+      213: 8287139359965388579
+    second: specks_68
+  - first:
+      213: -8807772058659240022
+    second: specks_69
+  - first:
+      213: 4878978957750335474
+    second: specks_70
+  - first:
+      213: 3941361145058755907
+    second: specks_71
+  - first:
+      213: 7390320912020861160
+    second: specks_72
+  - first:
+      213: -6399210008592777867
+    second: specks_73
+  - first:
+      213: -1017932130587379637
+    second: specks_74
+  - first:
+      213: 6526056850682650501
+    second: specks_75
+  - first:
+      213: -7040129413338418553
+    second: specks_76
+  - first:
+      213: -5805053242718252661
+    second: specks_77
+  - first:
+      213: 4498544070185656908
+    second: specks_78
+  - first:
+      213: 1705071159181740074
+    second: specks_79
+  - first:
+      213: -5164342068218318119
+    second: specks_80
+  - first:
+      213: -3376665248510312827
+    second: specks_81
+  - first:
+      213: -1034928389018920471
+    second: specks_82
+  - first:
+      213: 8546879588908618908
+    second: specks_83
+  - first:
+      213: 6569090753521961703
+    second: specks_84
+  - first:
+      213: 2639201176758960865
+    second: specks_85
+  - first:
+      213: 7571542600174363611
+    second: specks_86
+  - first:
+      213: -1681362178889001267
+    second: specks_87
+  - first:
+      213: 3942359117314019851
+    second: specks_88
+  - first:
+      213: -6157728717338083771
+    second: specks_89
+  - first:
+      213: 893988401891815760
+    second: specks_90
+  - first:
+      213: -8601989436488227415
+    second: specks_91
+  - first:
+      213: -3741952425866297180
+    second: specks_92
+  - first:
+      213: -2703874659520576716
+    second: specks_93
+  - first:
+      213: -5287804508403002554
+    second: specks_94
+  - first:
+      213: 8326170791321844987
+    second: specks_95
+  - first:
+      213: -7973479345717240314
+    second: specks_96
+  - first:
+      213: -7217003467304095814
+    second: specks_97
+  - first:
+      213: 2675978508708515402
+    second: specks_98
+  - first:
+      213: -1619168915344895268
+    second: specks_99
+  - first:
+      213: 8489094647883246541
+    second: specks_100
+  - first:
+      213: -6499385310830075828
+    second: specks_101
+  - first:
+      213: -1699277235332084969
+    second: specks_102
+  - first:
+      213: 2695815128324514558
+    second: specks_103
+  - first:
+      213: -343617872139225448
+    second: specks_104
+  - first:
+      213: -3665529661725317032
+    second: specks_105
+  - first:
+      213: 6816578375838743466
+    second: specks_106
+  - first:
+      213: -4601481509874513154
+    second: specks_107
+  - first:
+      213: 3308751105197312739
+    second: specks_108
+  - first:
+      213: 4044041782210674403
+    second: specks_109
+  - first:
+      213: -8546489920664074241
+    second: specks_110
+  - first:
+      213: -7810947709584036136
+    second: specks_111
+  - first:
+      213: -3154392320059695530
+    second: specks_112
+  - first:
+      213: -6826059868446010966
+    second: specks_113
+  - first:
+      213: 4823868717020118558
+    second: specks_114
+  - first:
+      213: 4641489697570914422
+    second: specks_115
+  - first:
+      213: -6195688079306042386
+    second: specks_116
+  - first:
+      213: -5078967407367940100
+    second: specks_117
+  - first:
+      213: -6862368620069722444
+    second: specks_118
+  - first:
+      213: -6604159922998347455
+    second: specks_119
+  - first:
+      213: -3755157538038584419
+    second: specks_120
+  - first:
+      213: -9085660794575054264
+    second: specks_121
+  - first:
+      213: -207653533154438064
+    second: specks_122
+  - first:
+      213: 6928833618636569130
+    second: specks_123
+  - first:
+      213: -1851123283128423626
+    second: specks_124
+  - first:
+      213: -8942111355642925597
+    second: specks_125
+  - first:
+      213: 4211039815852362005
+    second: specks_126
+  - first:
+      213: 9155351017610209343
+    second: specks_127
+  - first:
+      213: -314142913005325381
+    second: specks_128
+  - first:
+      213: 7887661573694164073
+    second: specks_129
+  - first:
+      213: 8221101107531454521
+    second: specks_130
+  - first:
+      213: 7303974750232669180
+    second: specks_131
+  - first:
+      213: 5795718789499278668
+    second: specks_132
+  - first:
+      213: -3130805283578797864
+    second: specks_133
+  - first:
+      213: 5492718561640815154
+    second: specks_134
+  - first:
+      213: -6490025283345440936
+    second: specks_135
+  - first:
+      213: 8246078613949809603
+    second: specks_136
+  - first:
+      213: -139261629879359763
+    second: specks_137
+  - first:
+      213: -3207887367641543780
+    second: specks_138
+  - first:
+      213: -3429422383828898865
+    second: specks_139
+  - first:
+      213: 9171833265542150291
+    second: specks_140
+  - first:
+      213: -2372746525004860004
+    second: specks_141
+  - first:
+      213: -8798242366547670572
+    second: specks_142
+  - first:
+      213: 2216529876830037619
+    second: specks_143
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: specks_0
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 994
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a3b031a3c787f5080800000000000000
+      internalID: -9196499439121659078
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_1
+      rect:
+        serializedVersion: 2
+        x: 728
+        y: 974
+        width: 64
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 255b96d260bb82af0800000000000000
+      internalID: -420880929953041070
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_2
+      rect:
+        serializedVersion: 2
+        x: 128
+        y: 979
+        width: 7
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cd4706f72298caca0800000000000000
+      internalID: -6004273421932792612
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_3
+      rect:
+        serializedVersion: 2
+        x: 199
+        y: 954
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5d3d6873c2eaced20800000000000000
+      internalID: 3309211331143848917
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_4
+      rect:
+        serializedVersion: 2
+        x: 258
+        y: 959
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dd59e5d0a4bbfb590800000000000000
+      internalID: -7656194914780277283
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_5
+      rect:
+        serializedVersion: 2
+        x: 675
+        y: 955
+        width: 18
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2937ec5957e31c7c0800000000000000
+      internalID: -4052889514911304814
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_6
+      rect:
+        serializedVersion: 2
+        x: 41
+        y: 946
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8ab4c0c0475bd1b00800000000000000
+      internalID: 800995818764782504
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_7
+      rect:
+        serializedVersion: 2
+        x: 206
+        y: 932
+        width: 9
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f24949772f0a706b0800000000000000
+      internalID: -5330114670720936913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_8
+      rect:
+        serializedVersion: 2
+        x: 518
+        y: 926
+        width: 14
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 75a2bc1cf83c59370800000000000000
+      internalID: 8328778108090657367
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_9
+      rect:
+        serializedVersion: 2
+        x: 426
+        y: 913
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1e5b47efdb920e6d0800000000000000
+      internalID: -2963322658815167007
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_10
+      rect:
+        serializedVersion: 2
+        x: 22
+        y: 890
+        width: 11
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b3944658873f4d5b0800000000000000
+      internalID: -5344379158822368965
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_11
+      rect:
+        serializedVersion: 2
+        x: 138
+        y: 896
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5d7bbce1315d2fe90800000000000000
+      internalID: -6993292993255196715
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_12
+      rect:
+        serializedVersion: 2
+        x: 388
+        y: 899
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b37c0726c7c240500800000000000000
+      internalID: 361462782835607355
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_13
+      rect:
+        serializedVersion: 2
+        x: 438
+        y: 881
+        width: 18
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 73085aa672a347680800000000000000
+      internalID: -8758311434361405385
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_14
+      rect:
+        serializedVersion: 2
+        x: 478
+        y: 884
+        width: 9
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 25ab1cb1d53a98ca0800000000000000
+      internalID: -6014096207083619758
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_15
+      rect:
+        serializedVersion: 2
+        x: 103
+        y: 859
+        width: 14
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0c110c89823fe4840800000000000000
+      internalID: 5210369174601208256
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_16
+      rect:
+        serializedVersion: 2
+        x: 608
+        y: 870
+        width: 12
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e6d0776c002e0c840800000000000000
+      internalID: 5242438459216825710
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_17
+      rect:
+        serializedVersion: 2
+        x: 919
+        y: 855
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2af9bbbec5794adf0800000000000000
+      internalID: -169844460585508958
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_18
+      rect:
+        serializedVersion: 2
+        x: 10
+        y: 837
+        width: 9
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 13f070b4a48db9250800000000000000
+      internalID: 5952589146098175793
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_19
+      rect:
+        serializedVersion: 2
+        x: 812
+        y: 829
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 60fdb00e935a54640800000000000000
+      internalID: 5063635024038584070
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_20
+      rect:
+        serializedVersion: 2
+        x: 667
+        y: 824
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bc72331bf900827b0800000000000000
+      internalID: -5248944679827593269
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_21
+      rect:
+        serializedVersion: 2
+        x: 336
+        y: 805
+        width: 7
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fb92c209033c476d0800000000000000
+      internalID: -2993553238949877313
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_22
+      rect:
+        serializedVersion: 2
+        x: 480
+        y: 809
+        width: 16
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ddfcd802a528594d0800000000000000
+      internalID: -3128451042534109219
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_23
+      rect:
+        serializedVersion: 2
+        x: 856
+        y: 800
+        width: 15
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a5768f2398dfbcb70800000000000000
+      internalID: 8920502252644886362
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_24
+      rect:
+        serializedVersion: 2
+        x: 1003
+        y: 799
+        width: 17
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3af9b116cac439370800000000000000
+      internalID: 8328084439185465251
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_25
+      rect:
+        serializedVersion: 2
+        x: 408
+        y: 769
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7ce79a71fce897e60800000000000000
+      internalID: 7960550836460420807
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_26
+      rect:
+        serializedVersion: 2
+        x: 1003
+        y: 775
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9d511c69b674f2880800000000000000
+      internalID: -8633603433229642279
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_27
+      rect:
+        serializedVersion: 2
+        x: 25
+        y: 753
+        width: 12
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9fa1ac77e9a40a600800000000000000
+      internalID: 477463604976294649
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_28
+      rect:
+        serializedVersion: 2
+        x: 244
+        y: 756
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 97b24a526513cd000800000000000000
+      internalID: 61978740944808825
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_29
+      rect:
+        serializedVersion: 2
+        x: 517
+        y: 753
+        width: 15
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7b03f975707e2e280800000000000000
+      internalID: -9015389485321473865
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_30
+      rect:
+        serializedVersion: 2
+        x: 729
+        y: 752
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: be59a4271acb9cf00800000000000000
+      internalID: 1137647782481008107
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_31
+      rect:
+        serializedVersion: 2
+        x: 878
+        y: 751
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 275a1c888a31c22c0800000000000000
+      internalID: -4455164316806437518
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_32
+      rect:
+        serializedVersion: 2
+        x: 60
+        y: 726
+        width: 12
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e777a93e212bac260800000000000000
+      internalID: 7118697955210196862
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_33
+      rect:
+        serializedVersion: 2
+        x: 832
+        y: 741
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0d2029653fea6c210800000000000000
+      internalID: 1352961098224108240
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_34
+      rect:
+        serializedVersion: 2
+        x: 630
+        y: 724
+        width: 13
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4c5984b6fb6d06b0800000000000000
+      internalID: -5328484076774400948
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_35
+      rect:
+        serializedVersion: 2
+        x: 25
+        y: 698
+        width: 18
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b553a17ce6e604cd0800000000000000
+      internalID: -2575937564790082213
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_36
+      rect:
+        serializedVersion: 2
+        x: 110
+        y: 703
+        width: 15
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d5c0e0151b7f60c20800000000000000
+      internalID: 3172495328470240349
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_37
+      rect:
+        serializedVersion: 2
+        x: 205
+        y: 709
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3bd999363a8646d50800000000000000
+      internalID: 6729618794158333363
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_38
+      rect:
+        serializedVersion: 2
+        x: 247
+        y: 705
+        width: 13
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: edaec9494cb424be0800000000000000
+      internalID: -1494548818654598434
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_39
+      rect:
+        serializedVersion: 2
+        x: 493
+        y: 704
+        width: 9
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 618e8f83b688f2b40800000000000000
+      internalID: 5417698870848710678
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_40
+      rect:
+        serializedVersion: 2
+        x: 881
+        y: 701
+        width: 11
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b5f4bf18377bfaca0800000000000000
+      internalID: -6003378071531729061
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_41
+      rect:
+        serializedVersion: 2
+        x: 904
+        y: 705
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7934cafe1a760e410800000000000000
+      internalID: 1504316220750185367
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_42
+      rect:
+        serializedVersion: 2
+        x: 6
+        y: 691
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a564b270e9a0737c0800000000000000
+      internalID: -4091790062601419174
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_43
+      rect:
+        serializedVersion: 2
+        x: 82
+        y: 697
+        width: 9
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e6d0453e784e72010800000000000000
+      internalID: 1164150300984216942
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_44
+      rect:
+        serializedVersion: 2
+        x: 568
+        y: 690
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d59cacc0f6d39a000800000000000000
+      internalID: 47636818229381469
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_45
+      rect:
+        serializedVersion: 2
+        x: 1003
+        y: 693
+        width: 18
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bb0cc90e09b4f4db0800000000000000
+      internalID: -4805539191765286725
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_46
+      rect:
+        serializedVersion: 2
+        x: 237
+        y: 680
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dedc5fc71fb8a3b80800000000000000
+      internalID: -8414259084488487443
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_47
+      rect:
+        serializedVersion: 2
+        x: 512
+        y: 685
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b86638e78ed31f000800000000000000
+      internalID: 67903538151515787
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_48
+      rect:
+        serializedVersion: 2
+        x: 194
+        y: 664
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5067090006e076340800000000000000
+      internalID: 4856866528631485957
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_49
+      rect:
+        serializedVersion: 2
+        x: 498
+        y: 661
+        width: 13
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 77a49ebd89eefde60800000000000000
+      internalID: 7989366604270488183
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_50
+      rect:
+        serializedVersion: 2
+        x: 801
+        y: 668
+        width: 13
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5e2eccc9d77fe72f0800000000000000
+      internalID: -973068350591802651
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_51
+      rect:
+        serializedVersion: 2
+        x: 813
+        y: 667
+        width: 15
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 83cc8c8c0a5c65570800000000000000
+      internalID: 8455162644788726840
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_52
+      rect:
+        serializedVersion: 2
+        x: 945
+        y: 655
+        width: 14
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a0f34bf9dc01995c0800000000000000
+      internalID: -4208313901467287798
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_53
+      rect:
+        serializedVersion: 2
+        x: 499
+        y: 643
+        width: 11
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f50f77b39416f3be0800000000000000
+      internalID: -1495369584105492385
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_54
+      rect:
+        serializedVersion: 2
+        x: 898
+        y: 657
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 15062593219a9dd70800000000000000
+      internalID: 9068465220423409745
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_55
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 622
+        width: 14
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c15b5c4c082419ae0800000000000000
+      internalID: -1544380076386831076
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_56
+      rect:
+        serializedVersion: 2
+        x: 95
+        y: 619
+        width: 13
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42c7881c565da6c00800000000000000
+      internalID: 894762109001825316
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_57
+      rect:
+        serializedVersion: 2
+        x: 133
+        y: 626
+        width: 12
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 80ebbaa5ed87a0ec0800000000000000
+      internalID: -3599932055730012664
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_58
+      rect:
+        serializedVersion: 2
+        x: 911
+        y: 626
+        width: 11
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6991e0d59bc104250800000000000000
+      internalID: 5926768692075305366
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_59
+      rect:
+        serializedVersion: 2
+        x: 737
+        y: 606
+        width: 12
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ef03273f703479750800000000000000
+      internalID: 6311587104211218686
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_60
+      rect:
+        serializedVersion: 2
+        x: 922
+        y: 601
+        width: 7
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0634879a569eccd20800000000000000
+      internalID: 3300269249799930720
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_61
+      rect:
+        serializedVersion: 2
+        x: 295
+        y: 583
+        width: 11
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d31f7504adbcfc390800000000000000
+      internalID: -7795788291712224963
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_62
+      rect:
+        serializedVersion: 2
+        x: 771
+        y: 578
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ca9eda2e6b19a4b40800000000000000
+      internalID: 5425308915794307500
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_63
+      rect:
+        serializedVersion: 2
+        x: 556
+        y: 574
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 09b645c31f2d21b30800000000000000
+      internalID: 4256696531359656848
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_64
+      rect:
+        serializedVersion: 2
+        x: 8
+        y: 550
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c437f66cfd9ba2c60800000000000000
+      internalID: 7794246475876102988
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_65
+      rect:
+        serializedVersion: 2
+        x: 806
+        y: 548
+        width: 21
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4916c7a1f6034c600800000000000000
+      internalID: 487567913406718356
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_66
+      rect:
+        serializedVersion: 2
+        x: 868
+        y: 541
+        width: 13
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bc2e0279bdb027050800000000000000
+      internalID: 5796708708140507851
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_67
+      rect:
+        serializedVersion: 2
+        x: 917
+        y: 544
+        width: 16
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: baa0a5933ffc9ce70800000000000000
+      internalID: 9136061962643966635
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_68
+      rect:
+        serializedVersion: 2
+        x: 393
+        y: 534
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 32f15ea3755d10370800000000000000
+      internalID: 8287139359965388579
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_69
+      rect:
+        serializedVersion: 2
+        x: 748
+        y: 535
+        width: 13
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aa7410d6af184c580800000000000000
+      internalID: -8807772058659240022
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_70
+      rect:
+        serializedVersion: 2
+        x: 965
+        y: 536
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2f7705b138d95b340800000000000000
+      internalID: 4878978957750335474
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_71
+      rect:
+        serializedVersion: 2
+        x: 273
+        y: 495
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 34501c6441782b630800000000000000
+      internalID: 3941361145058755907
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_72
+      rect:
+        serializedVersion: 2
+        x: 556
+        y: 503
+        width: 12
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8e0f421c6b1bf8660800000000000000
+      internalID: 7390320912020861160
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_73
+      rect:
+        serializedVersion: 2
+        x: 909
+        y: 506
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 57df3b2d6607137a0800000000000000
+      internalID: -6399210008592777867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_74
+      rect:
+        serializedVersion: 2
+        x: 34
+        y: 476
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b48f1e6de149fd1f0800000000000000
+      internalID: -1017932130587379637
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_75
+      rect:
+        serializedVersion: 2
+        x: 164
+        y: 478
+        width: 14
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 58f91f01126319a50800000000000000
+      internalID: 6526056850682650501
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_76
+      rect:
+        serializedVersion: 2
+        x: 458
+        y: 473
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7823f29499f6c4e90800000000000000
+      internalID: -7040129413338418553
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_77
+      rect:
+        serializedVersion: 2
+        x: 618
+        y: 486
+        width: 11
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b819c8d05de407fa0800000000000000
+      internalID: -5805053242718252661
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_78
+      rect:
+        serializedVersion: 2
+        x: 688
+        y: 484
+        width: 14
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c422bdd5ff90e6e30800000000000000
+      internalID: 4498544070185656908
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_79
+      rect:
+        serializedVersion: 2
+        x: 796
+        y: 461
+        width: 11
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a288ac77f21a9a710800000000000000
+      internalID: 1705071159181740074
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_80
+      rect:
+        serializedVersion: 2
+        x: 916
+        y: 469
+        width: 10
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9d2bd3530429458b0800000000000000
+      internalID: -5164342068218318119
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_81
+      rect:
+        serializedVersion: 2
+        x: 779
+        y: 439
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 58ef229c8dca321d0800000000000000
+      internalID: -3376665248510312827
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_82
+      rect:
+        serializedVersion: 2
+        x: 43
+        y: 405
+        width: 13
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9e95f8c0d1233a1f0800000000000000
+      internalID: -1034928389018920471
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_83
+      rect:
+        serializedVersion: 2
+        x: 676
+        y: 409
+        width: 9
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c945feae3bd9c9670800000000000000
+      internalID: 8546879588908618908
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_84
+      rect:
+        serializedVersion: 2
+        x: 104
+        y: 366
+        width: 14
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7eacafc5c391a2b50800000000000000
+      internalID: 6569090753521961703
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_85
+      rect:
+        serializedVersion: 2
+        x: 175
+        y: 375
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1e2c287bc7350a420800000000000000
+      internalID: 2639201176758960865
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_86
+      rect:
+        serializedVersion: 2
+        x: 337
+        y: 374
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bd3612d01e5831960800000000000000
+      internalID: 7571542600174363611
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_87
+      rect:
+        serializedVersion: 2
+        x: 399
+        y: 371
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dc65b8ca10a9aa8e0800000000000000
+      internalID: -1681362178889001267
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_88
+      rect:
+        serializedVersion: 2
+        x: 1005
+        y: 377
+        width: 13
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b02568ccab216b630800000000000000
+      internalID: 3942359117314019851
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_89
+      rect:
+        serializedVersion: 2
+        x: 723
+        y: 350
+        width: 12
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 54e77db4b5a5b8aa0800000000000000
+      internalID: -6157728717338083771
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_90
+      rect:
+        serializedVersion: 2
+        x: 898
+        y: 351
+        width: 10
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 051b41807b5186c00800000000000000
+      internalID: 893988401891815760
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_91
+      rect:
+        serializedVersion: 2
+        x: 427
+        y: 331
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9a5e47cce289f9880800000000000000
+      internalID: -8601989436488227415
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_92
+      rect:
+        serializedVersion: 2
+        x: 916
+        y: 329
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a004d9281ae11cc0800000000000000
+      internalID: -3741952425866297180
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_93
+      rect:
+        serializedVersion: 2
+        x: 506
+        y: 308
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 433881aa258e97ad0800000000000000
+      internalID: -2703874659520576716
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_94
+      rect:
+        serializedVersion: 2
+        x: 693
+        y: 316
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6431eeac0d1fd96b0800000000000000
+      internalID: -5287804508403002554
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_95
+      rect:
+        serializedVersion: 2
+        x: 987
+        y: 305
+        width: 15
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bfcb8f388308c8370800000000000000
+      internalID: 8326170791321844987
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_96
+      rect:
+        serializedVersion: 2
+        x: 218
+        y: 296
+        width: 16
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 60e1c96c7c2885190800000000000000
+      internalID: -7973479345717240314
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_97
+      rect:
+        serializedVersion: 2
+        x: 439
+        y: 294
+        width: 18
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: abfa394759d08db90800000000000000
+      internalID: -7217003467304095814
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_98
+      rect:
+        serializedVersion: 2
+        x: 759
+        y: 300
+        width: 11
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a4e8626964cf22520800000000000000
+      internalID: 2675978508708515402
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_99
+      rect:
+        serializedVersion: 2
+        x: 356
+        y: 289
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cd25381437e8789e0800000000000000
+      internalID: -1619168915344895268
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_100
+      rect:
+        serializedVersion: 2
+        x: 703
+        y: 283
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dcb20c7ea925fc570800000000000000
+      internalID: 8489094647883246541
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_101
+      rect:
+        serializedVersion: 2
+        x: 917
+        y: 289
+        width: 9
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c40e499be7b8dc5a0800000000000000
+      internalID: -6499385310830075828
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_102
+      rect:
+        serializedVersion: 2
+        x: 866
+        y: 274
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 71b8f1d8b54fa68e0800000000000000
+      internalID: -1699277235332084969
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_103
+      rect:
+        serializedVersion: 2
+        x: 976
+        y: 280
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ef228ef7395796520800000000000000
+      internalID: 2695815128324514558
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_104
+      rect:
+        serializedVersion: 2
+        x: 214
+        y: 262
+        width: 9
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8967aa8ad593b3bf0800000000000000
+      internalID: -343617872139225448
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_105
+      rect:
+        serializedVersion: 2
+        x: 417
+        y: 267
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8586437813c612dc0800000000000000
+      internalID: -3665529661725317032
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_106
+      rect:
+        serializedVersion: 2
+        x: 593
+        y: 258
+        width: 31
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aab3a73cae9599e50800000000000000
+      internalID: 6816578375838743466
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_107
+      rect:
+        serializedVersion: 2
+        x: 936
+        y: 248
+        width: 31
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: efac66b42f04420c0800000000000000
+      internalID: -4601481509874513154
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_108
+      rect:
+        serializedVersion: 2
+        x: 410
+        y: 227
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3ea8773899b0bed20800000000000000
+      internalID: 3308751105197312739
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_109
+      rect:
+        serializedVersion: 2
+        x: 762
+        y: 234
+        width: 13
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3ee318d13925f1830800000000000000
+      internalID: 4044041782210674403
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_110
+      rect:
+        serializedVersion: 2
+        x: 791
+        y: 243
+        width: 13
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ff78c5ac2b4c46980800000000000000
+      internalID: -8546489920664074241
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_111
+      rect:
+        serializedVersion: 2
+        x: 701
+        y: 225
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8dea71b3170f99390800000000000000
+      internalID: -7810947709584036136
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_112
+      rect:
+        serializedVersion: 2
+        x: 148
+        y: 214
+        width: 10
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 65e1f98c5e85934d0800000000000000
+      internalID: -3154392320059695530
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_113
+      rect:
+        serializedVersion: 2
+        x: 996
+        y: 205
+        width: 12
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aa1d9b537b6f441a0800000000000000
+      internalID: -6826059868446010966
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_114
+      rect:
+        serializedVersion: 2
+        x: 339
+        y: 204
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e1e7a194a03d1f240800000000000000
+      internalID: 4823868717020118558
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_115
+      rect:
+        serializedVersion: 2
+        x: 924
+        y: 191
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 670895cc942e96040800000000000000
+      internalID: 4641489697570914422
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_116
+      rect:
+        serializedVersion: 2
+        x: 819
+        y: 172
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ee357dd948e740aa0800000000000000
+      internalID: -6195688079306042386
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_117
+      rect:
+        serializedVersion: 2
+        x: 54
+        y: 139
+        width: 17
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cf71c027d02e389b0800000000000000
+      internalID: -5078967407367940100
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_118
+      rect:
+        serializedVersion: 2
+        x: 215
+        y: 148
+        width: 11
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4b6e4f23918f3c0a0800000000000000
+      internalID: -6862368620069722444
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_119
+      rect:
+        serializedVersion: 2
+        x: 329
+        y: 138
+        width: 13
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 149ffc55a8f4954a0800000000000000
+      internalID: -6604159922998347455
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_120
+      rect:
+        serializedVersion: 2
+        x: 389
+        y: 149
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d9b64956d1003ebc0800000000000000
+      internalID: -3755157538038584419
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_121
+      rect:
+        serializedVersion: 2
+        x: 1003
+        y: 152
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84a19ad25af39e180800000000000000
+      internalID: -9085660794575054264
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_122
+      rect:
+        serializedVersion: 2
+        x: 12
+        y: 124
+        width: 13
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 05499f736344e1df0800000000000000
+      internalID: -207653533154438064
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_123
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 133
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a2afd923779282060800000000000000
+      internalID: 6928833618636569130
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_124
+      rect:
+        serializedVersion: 2
+        x: 376
+        y: 135
+        width: 9
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 63beca18e2d7f46e0800000000000000
+      internalID: -1851123283128423626
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_125
+      rect:
+        serializedVersion: 2
+        x: 398
+        y: 132
+        width: 7
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3edaae0791d37e380800000000000000
+      internalID: -8942111355642925597
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_126
+      rect:
+        serializedVersion: 2
+        x: 519
+        y: 125
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 51908e6c66e907a30800000000000000
+      internalID: 4211039815852362005
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_127
+      rect:
+        serializedVersion: 2
+        x: 282
+        y: 114
+        width: 9
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f38eaae4e375e0f70800000000000000
+      internalID: 9155351017610209343
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_128
+      rect:
+        serializedVersion: 2
+        x: 789
+        y: 111
+        width: 9
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bb37c9d5fa0f3abf0800000000000000
+      internalID: -314142913005325381
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_129
+      rect:
+        serializedVersion: 2
+        x: 1008
+        y: 102
+        width: 8
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 96c0a80296a967d60800000000000000
+      internalID: 7887661573694164073
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_130
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 76
+        width: 13
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9389bf866e7371270800000000000000
+      internalID: 8221101107531454521
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_131
+      rect:
+        serializedVersion: 2
+        x: 686
+        y: 87
+        width: 13
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cfb6a04565eec5560800000000000000
+      internalID: 7303974750232669180
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_132
+      rect:
+        serializedVersion: 2
+        x: 791
+        y: 75
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c45592238878e6050800000000000000
+      internalID: 5795718789499278668
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_133
+      rect:
+        serializedVersion: 2
+        x: 360
+        y: 57
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8d0ae5bae252d84d0800000000000000
+      internalID: -3130805283578797864
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_134
+      rect:
+        serializedVersion: 2
+        x: 393
+        y: 62
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 23a9bcd1e6e0a3c40800000000000000
+      internalID: 5492718561640815154
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_135
+      rect:
+        serializedVersion: 2
+        x: 772
+        y: 59
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 85f14e2f36ccee5a0800000000000000
+      internalID: -6490025283345440936
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_136
+      rect:
+        serializedVersion: 2
+        x: 94
+        y: 49
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3c38c6e4fc4ff6270800000000000000
+      internalID: 8246078613949809603
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_137
+      rect:
+        serializedVersion: 2
+        x: 313
+        y: 25
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: de6e234194e311ef0800000000000000
+      internalID: -139261629879359763
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_138
+      rect:
+        serializedVersion: 2
+        x: 771
+        y: 21
+        width: 14
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c9b434c6f6b4b73d0800000000000000
+      internalID: -3207887367641543780
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_139
+      rect:
+        serializedVersion: 2
+        x: 944
+        y: 32
+        width: 9
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fcbea13038e3860d0800000000000000
+      internalID: -3429422383828898865
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_140
+      rect:
+        serializedVersion: 2
+        x: 195
+        y: 12
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39830c3b2c5e84f70800000000000000
+      internalID: 9171833265542150291
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_141
+      rect:
+        serializedVersion: 2
+        x: 277
+        y: 17
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c95fa0b5b9f421fd0800000000000000
+      internalID: -2372746525004860004
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_142
+      rect:
+        serializedVersion: 2
+        x: 512
+        y: 11
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4d94226ce2d56e580800000000000000
+      internalID: -8798242366547670572
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: specks_143
+      rect:
+        serializedVersion: 2
+        x: 525
+        y: 6
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 376ae76ed22b2ce10800000000000000
+      internalID: 2216529876830037619
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      specks_0: -9196499439121659078
+      specks_1: -420880929953041070
+      specks_10: -5344379158822368965
+      specks_100: 8489094647883246541
+      specks_101: -6499385310830075828
+      specks_102: -1699277235332084969
+      specks_103: 2695815128324514558
+      specks_104: -343617872139225448
+      specks_105: -3665529661725317032
+      specks_106: 6816578375838743466
+      specks_107: -4601481509874513154
+      specks_108: 3308751105197312739
+      specks_109: 4044041782210674403
+      specks_11: -6993292993255196715
+      specks_110: -8546489920664074241
+      specks_111: -7810947709584036136
+      specks_112: -3154392320059695530
+      specks_113: -6826059868446010966
+      specks_114: 4823868717020118558
+      specks_115: 4641489697570914422
+      specks_116: -6195688079306042386
+      specks_117: -5078967407367940100
+      specks_118: -6862368620069722444
+      specks_119: -6604159922998347455
+      specks_12: 361462782835607355
+      specks_120: -3755157538038584419
+      specks_121: -9085660794575054264
+      specks_122: -207653533154438064
+      specks_123: 6928833618636569130
+      specks_124: -1851123283128423626
+      specks_125: -8942111355642925597
+      specks_126: 4211039815852362005
+      specks_127: 9155351017610209343
+      specks_128: -314142913005325381
+      specks_129: 7887661573694164073
+      specks_13: -8758311434361405385
+      specks_130: 8221101107531454521
+      specks_131: 7303974750232669180
+      specks_132: 5795718789499278668
+      specks_133: -3130805283578797864
+      specks_134: 5492718561640815154
+      specks_135: -6490025283345440936
+      specks_136: 8246078613949809603
+      specks_137: -139261629879359763
+      specks_138: -3207887367641543780
+      specks_139: -3429422383828898865
+      specks_14: -6014096207083619758
+      specks_140: 9171833265542150291
+      specks_141: -2372746525004860004
+      specks_142: -8798242366547670572
+      specks_143: 2216529876830037619
+      specks_15: 5210369174601208256
+      specks_16: 5242438459216825710
+      specks_17: -169844460585508958
+      specks_18: 5952589146098175793
+      specks_19: 5063635024038584070
+      specks_2: -6004273421932792612
+      specks_20: -5248944679827593269
+      specks_21: -2993553238949877313
+      specks_22: -3128451042534109219
+      specks_23: 8920502252644886362
+      specks_24: 8328084439185465251
+      specks_25: 7960550836460420807
+      specks_26: -8633603433229642279
+      specks_27: 477463604976294649
+      specks_28: 61978740944808825
+      specks_29: -9015389485321473865
+      specks_3: 3309211331143848917
+      specks_30: 1137647782481008107
+      specks_31: -4455164316806437518
+      specks_32: 7118697955210196862
+      specks_33: 1352961098224108240
+      specks_34: -5328484076774400948
+      specks_35: -2575937564790082213
+      specks_36: 3172495328470240349
+      specks_37: 6729618794158333363
+      specks_38: -1494548818654598434
+      specks_39: 5417698870848710678
+      specks_4: -7656194914780277283
+      specks_40: -6003378071531729061
+      specks_41: 1504316220750185367
+      specks_42: -4091790062601419174
+      specks_43: 1164150300984216942
+      specks_44: 47636818229381469
+      specks_45: -4805539191765286725
+      specks_46: -8414259084488487443
+      specks_47: 67903538151515787
+      specks_48: 4856866528631485957
+      specks_49: 7989366604270488183
+      specks_5: -4052889514911304814
+      specks_50: -973068350591802651
+      specks_51: 8455162644788726840
+      specks_52: -4208313901467287798
+      specks_53: -1495369584105492385
+      specks_54: 9068465220423409745
+      specks_55: -1544380076386831076
+      specks_56: 894762109001825316
+      specks_57: -3599932055730012664
+      specks_58: 5926768692075305366
+      specks_59: 6311587104211218686
+      specks_6: 800995818764782504
+      specks_60: 3300269249799930720
+      specks_61: -7795788291712224963
+      specks_62: 5425308915794307500
+      specks_63: 4256696531359656848
+      specks_64: 7794246475876102988
+      specks_65: 487567913406718356
+      specks_66: 5796708708140507851
+      specks_67: 9136061962643966635
+      specks_68: 8287139359965388579
+      specks_69: -8807772058659240022
+      specks_7: -5330114670720936913
+      specks_70: 4878978957750335474
+      specks_71: 3941361145058755907
+      specks_72: 7390320912020861160
+      specks_73: -6399210008592777867
+      specks_74: -1017932130587379637
+      specks_75: 6526056850682650501
+      specks_76: -7040129413338418553
+      specks_77: -5805053242718252661
+      specks_78: 4498544070185656908
+      specks_79: 1705071159181740074
+      specks_8: 8328778108090657367
+      specks_80: -5164342068218318119
+      specks_81: -3376665248510312827
+      specks_82: -1034928389018920471
+      specks_83: 8546879588908618908
+      specks_84: 6569090753521961703
+      specks_85: 2639201176758960865
+      specks_86: 7571542600174363611
+      specks_87: -1681362178889001267
+      specks_88: 3942359117314019851
+      specks_89: -6157728717338083771
+      specks_9: -2963322658815167007
+      specks_90: 893988401891815760
+      specks_91: -8601989436488227415
+      specks_92: -3741952425866297180
+      specks_93: -2703874659520576716
+      specks_94: -5287804508403002554
+      specks_95: 8326170791321844987
+      specks_96: -7973479345717240314
+      specks_97: -7217003467304095814
+      specks_98: 2675978508708515402
+      specks_99: -1619168915344895268
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

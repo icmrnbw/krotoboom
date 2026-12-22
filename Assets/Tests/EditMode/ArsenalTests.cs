@@ -33,7 +33,7 @@ namespace Krotoboom.Tests
             foreach (var wind in new[] { 0f, -10f })
             {
                 w.Wind = wind;
-                foreach (var type in new[] { WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Rocket })
+                foreach (var type in new[] { WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Drill, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.Harpoon })
                 {
                     // A mole standing at the enemy-side window of its floor, the place you throw from.
                     float worst = float.MaxValue; string log = "";
@@ -145,6 +145,243 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 60 * 10 && e == null; i++) { w.Step(null, 0, false, false); if (w.Explosions.Count > 0) e = w.Explosions[0]; }
             Assert.That(e, Is.Not.Null);
             Assert.That(e.Value.Y, Is.LessThan(y0 - 40f), "went off deep below where it hit");
+        }
+
+        // ---------------- the thirty ----------------
+
+        [Test]
+        public void ThereAreThirtyWeaponsWithNamesAndHints()
+        {
+            Assert.That(Weapons.Arsenal.Length, Is.EqualTo(30));
+            Assert.That(new HashSet<WeaponType>(Weapons.Arsenal).Count, Is.EqualTo(30), "no repeats");
+            var names = new HashSet<string>();
+            foreach (var t in Weapons.Arsenal)
+            {
+                Assert.That(Weapons.Name(t).Length, Is.GreaterThan(2), t.ToString());
+                Assert.That(Weapons.Def(t).Hint.Length, Is.GreaterThan(8), t.ToString());
+                Assert.That(names.Add(Weapons.Name(t)), Is.True, "every name is different");
+            }
+        }
+
+        /// <summary>Uses a weapon the way the game does.</summary>
+        static void Use(World w, Mole m, WeaponType t, float angle, float power, float targetX)
+        {
+            if (Weapons.Targeted(t)) w.Call(m, t, targetX);
+            else w.Fire(m, t, angle, power, 4);
+        }
+
+        [Test]
+        public void EveryWeaponFiresAndTheTurnEnds([ValueSource(typeof(Weapons), nameof(Weapons.Arsenal))] WeaponType type)
+        {
+            var w = Towers();
+            var m = w.Moles[0];
+            float enemyX = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            Use(w, m, type, 0.35f, 0.85f, enemyX);
+            Assert.That(w.Shots.Count + w.Bursts.Count, Is.GreaterThan(0), "it is heard");
+            int settled = 0, t = 0;
+            int marks = 0;
+            for (; t < 60 * 45 && settled < 40; t++)
+            {
+                w.Step(null, 0, false, false);
+                marks += w.Explosions.Count + w.Beams.Count + w.Arcs.Count + w.Digs.Count + w.Bounces.Count + w.Splashes.Count + w.NewBlocks.Count + w.Mines.Count + (type == WeaponType.Club ? 1 : 0) + (type == WeaponType.Flamethrower ? w.Projectiles.Count : 0);
+                w.Explosions.Clear(); w.Beams.Clear(); w.Arcs.Clear(); w.Digs.Clear(); w.Bounces.Clear(); w.Splashes.Clear();
+                if (t == 60 * 12) UnityEngine.Debug.Log($"[{type}] still busy at 12 s: {Busy(w)}");
+                settled = w.IsSettled() ? settled + 1 : 0;
+            }
+            UnityEngine.Debug.Log($"[{type}] settled after {t / 60f:F1} s, {marks} marks");
+            Assert.That(settled, Is.GreaterThanOrEqualTo(40), $"the turn ends: proj={w.Projectiles.Count} bursts={w.Bursts.Count} tugs={w.Tugs.Count} gas={w.GasClouds.Count} moving={w.BlocksMoving()}");
+            Assert.That(marks, Is.GreaterThan(0), "something happens");
+        }
+
+        static string Busy(World w)
+        {
+            string s = $"proj={w.Projectiles.Count} isl={w.Islands.Count} bursts={w.Bursts.Count} tugs={w.Tugs.Count} gas={w.GasClouds.Count}";
+            foreach (var m in w.Moles) if (!m.Drowned && (!m.Grounded || m.Knocked)) s += $" | mole{m.Id} {m.X:F0},{m.Y:F0} v {m.VX:F0},{m.VY:F0}";
+            foreach (var b in w.Blocks) if (!b.Broken && b.Awake && b.Speed > 12f) s += $" | #{b.Id} {Materials.Name(b.Mat)} {b.X:F0},{b.Y:F0} v {b.VX:F0},{b.VY:F0} w {b.W:F2} r {b.Radius:F0}";
+            return s;
+        }
+
+        /// <summary>A long flat field of dirt, 100 high, with the shooter at x = 200.</summary>
+        static World Field(out Mole me, params float[] foes)
+        {
+            var t = new TerrainMask(1400, 500);
+            for (int y = 0; y < 100; y++) for (int x = 0; x < 1400; x++) t.Set(x, y, Mat.Dirt);
+            var w = new World(t, 0);
+            me = w.AddMole(0, "a", 200, 100);
+            foreach (float x in foes) w.AddMole(1, "b", x, 100);
+            Go(w, 0.3f);
+            return w;
+        }
+
+        static void Go(World w, float seconds) { for (int i = 0; i < seconds * 60; i++) w.Step(null, 0, false, false); }
+
+        [Test]
+        public void GunsHurtWhatTheyHit()
+        {
+            foreach (var (type, x) in new[]
+            {
+                (WeaponType.Rifle, 700f), (WeaponType.MachineGun, 500f), (WeaponType.Shotgun, 280f), (WeaponType.AntiTank, 900f),
+                (WeaponType.Flamethrower, 330f), (WeaponType.Blaster, 900f), (WeaponType.Tesla, 600f), (WeaponType.Club, 235f),
+            })
+            {
+                var w = Field(out var me, x);
+                w.Fire(me, type, 0f, 1f, 0);
+                Go(w, 3f);
+                var foe = w.Moles[1];
+                UnityEngine.Debug.Log($"[{type}] foe at {x}: hp {foe.Hp}, thrown to {foe.X:F0}; shooter hp {me.Hp}, at {me.X:F0}");
+                Assert.That(foe.Hp, Is.InRange(20, 85), $"{type} hurts but does not kill at once");
+                Assert.That(me.Hp, Is.EqualTo(100), $"{type} spares the shooter");
+            }
+        }
+
+        [Test]
+        public void ShotgunAndFlamesAreUselessFromAfar()
+        {
+            foreach (var type in new[] { WeaponType.Shotgun, WeaponType.Flamethrower, WeaponType.Club })
+            {
+                var w = Field(out var me, 760f);
+                w.Fire(me, type, 0f, 1f, 0);
+                Go(w, 3f);
+                Assert.That(w.Moles[1].Hp, Is.EqualTo(100), type.ToString());
+            }
+        }
+
+        [Test]
+        public void ClubSendsTheEnemyFlying()
+        {
+            var w = Field(out var me, 232f);
+            float x0 = w.Moles[1].X;
+            w.Fire(me, WeaponType.Club, 0.4f, 1f, 0);
+            Go(w, 4f);
+            Assert.That(w.Moles[1].X - x0, Is.GreaterThan(150f));
+        }
+
+        [Test]
+        public void HarpoonDragsTheEnemyCloser()
+        {
+            var w = Field(out var me, 700f);
+            w.Fire(me, WeaponType.Harpoon, 0.06f, 1f, 0);
+            Go(w, 4f);
+            Assert.That(w.Moles[1].Hp, Is.LessThan(100), "it hits");
+            Assert.That(w.Moles[1].X, Is.LessThan(560f), "and pulls");
+        }
+
+        [Test]
+        public void HomingRocketFindsTheEnemy()
+        {
+            var w = Field(out var me, 1000f);
+            w.Fire(me, WeaponType.Homing, 1.2f, 0.5f, 0);
+            Go(w, 6f);
+            Assert.That(w.Moles[1].Hp, Is.LessThan(70));
+        }
+
+        [Test]
+        public void RatRunsToTheEnemyOverAStep()
+        {
+            var w = Field(out var me, 520f);
+            for (int y = 100; y < 128; y++) for (int x = 360; x < 400; x++) w.Mask.Set(x, y, Mat.Dirt); // a wall in its way
+            me.Facing = 1;
+            w.Fire(me, WeaponType.Rat, 0, 0, 0);
+            Go(w, 6f);
+            Assert.That(w.Moles[1].Hp, Is.LessThan(70));
+        }
+
+        [Test]
+        public void MineWaitsForSomeoneToWalkIn()
+        {
+            var w = Field(out var me, 330f);
+            w.Fire(me, WeaponType.Mine, 0, 0, 0);
+            for (int i = 0; i < 60 * 2; i++) w.Step(me, -1, false, false); // walks away in time
+            Go(w, 3f);
+            Assert.That(w.Mines.Count, Is.EqualTo(1), "quiet while nobody comes");
+            var foe = w.Moles[1];
+            for (int i = 0; i < 60 * 4 && w.Mines.Count > 0; i++) w.Step(foe, -1, false, false);
+            Assert.That(w.Mines.Count, Is.EqualTo(0), "went off");
+            Assert.That(foe.Hp, Is.LessThan(75));
+            Assert.That(me.Hp, Is.EqualTo(100));
+        }
+
+        [Test]
+        public void StickyBombStaysWhereItHits()
+        {
+            var w = Field(out var me);
+            for (int y = 100; y < 400; y++) for (int x = 700; x < 760; x++) w.Mask.Set(x, y, Mat.Dirt);
+            w.Fire(me, WeaponType.Sticky, 0.7f, 0.75f, 0);
+            for (int i = 0; i < 60 * 4 && !(w.Projectiles.Count > 0 && w.Projectiles[0].Stuck); i++) w.Step(null, 0, false, false);
+            var p = w.Projectiles[0];
+            float x0 = p.X, y0 = p.Y;
+            Assert.That(x0, Is.InRange(690f, 712f), "on the wall"); Assert.That(y0, Is.GreaterThan(130f), "above the ground");
+            Go(w, 1.5f);
+            Assert.That(Math.Abs(p.X - x0) + Math.Abs(p.Y - y0), Is.LessThan(1f), "holds");
+            Go(w, 1f);
+            Assert.That(w.Explosions.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void GasPoisonsAndThenClears()
+        {
+            var w = Field(out var me, 620f);
+            w.GasClouds.Add(new GasCloud { X = 620, Y = 120, R = 40, Life = 5.5f });
+            Go(w, 3f);
+            Assert.That(w.Moles[1].Hp, Is.InRange(60, 90));
+            Assert.That(me.Hp, Is.EqualTo(100));
+            Go(w, 4f);
+            Assert.That(w.GasClouds.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void VacuumPullsBeforeItBlows()
+        {
+            var w = Field(out var me, 700f);
+            w.Vortices.Add(new Vortex { X = 560, Y = 130, Left = 0.8f });
+            Go(w, 0.7f);
+            Assert.That(w.Moles[1].X, Is.LessThan(660f), "dragged in");
+            Assert.That(w.Explosions.Count, Is.EqualTo(0));
+            Go(w, 0.3f);
+            Assert.That(w.Explosions.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TeslaJumpsFromMoleToMole()
+        {
+            var w = Field(out var me, 500f, 640f, 780f);
+            w.Fire(me, WeaponType.Tesla, 0, 1, 0);
+            Assert.That(w.Moles[1].Hp, Is.LessThan(100)); Assert.That(w.Moles[2].Hp, Is.LessThan(100)); Assert.That(w.Moles[3].Hp, Is.LessThan(100));
+            Assert.That(w.Moles[3].Hp, Is.GreaterThan(w.Moles[1].Hp), "weaker with every jump");
+        }
+
+        [Test]
+        public void SlabGoesThroughTheRoof()
+        {
+            var w = Towers();
+            float tx = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f;
+            int before = w.Blocks.Count, broken = 0;
+            w.Call(w.Moles[0], WeaponType.Slab, tx);
+            Assert.That(w.Blocks.Count, Is.EqualTo(before + 1));
+            Assert.That(w.NewBlocks.Count, Is.EqualTo(1), "the view is told");
+            Go(w, 8f);
+            foreach (var b in w.Blocks) if (b.Broken) broken++;
+            Assert.That(broken, Is.GreaterThan(0), "something gave way");
+        }
+
+        [Test]
+        public void AntiTankRifleBreaksAConcreteWallSooner()
+        {
+            float Left(WeaponType t)
+            {
+                var w = Towers();
+                Block wall = null;
+                foreach (var b in w.Blocks) if (b.Mat == Mat.RConcrete && b.Layer == BlockLayer.Front && !b.IsStairs && b.Radius > 50 && b.X > 1500 && (wall == null || b.X > wall.X)) wall = b;
+                var m = w.Moles[1];
+                float hp = wall.Hp;
+                m.X = wall.X - 60; m.Y = wall.Y - 20;
+                w.Fire(m, t, 0f, 1f, 0);
+                return hp - wall.Hp;
+            }
+            float anti = Left(WeaponType.AntiTank), rifle = Left(WeaponType.Rifle);
+            UnityEngine.Debug.Log($"[Wall] anti-tank {anti:F0}, rifle {rifle:F0}");
+            Assert.That(anti, Is.GreaterThan(rifle * 4));
+            Assert.That(anti, Is.GreaterThan(80));
         }
     }
 }

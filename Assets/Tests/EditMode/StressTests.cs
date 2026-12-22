@@ -120,6 +120,7 @@ namespace Krotoboom.Tests
             foreach (var s in spawns) g.AddMole(s.Team, "m", s.X, s.Y);
             for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
             var rng = new Random(5);
+            var used = new Dictionary<WeaponType, int>(); var think = new Stopwatch();
             int team = 0; int[] next = { 0, 0 };
             int turn = 0;
             for (; turn < 120; turn++)
@@ -127,13 +128,17 @@ namespace Krotoboom.Tests
                 var list = g.Moles.FindAll(m => m.Team == team && m.Alive);
                 var me = list[next[team]++ % list.Count];
                 g.Wind = rng.Next(-10, 11);
+                think.Start();
                 var plan = Bot.Plan(g, me, rng);
+                think.Stop();
                 if (plan.WalkDir != 0)
                 {
                     for (int i = 0; i < 240; i++) g.Step(me, plan.WalkDir, false, false);
                     plan = Bot.Plan(g, me, rng, allowWalk: false);
                 }
-                g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+                used[plan.Weapon] = used.TryGetValue(plan.Weapon, out int n) ? n + 1 : 1;
+                if (Weapons.Targeted(plan.Weapon)) g.Call(me, plan.Weapon, plan.TargetX);
+                else g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
                 int settled = 0;
                 for (int t = 0; t < 60 * 15 && settled < 40; t++)
                 {
@@ -145,8 +150,10 @@ namespace Krotoboom.Tests
                 if (!g.Moles.Exists(m => m.Team == 0 && m.Alive) || !g.Moles.Exists(m => m.Team == 1 && m.Alive)) break;
                 team = 1 - team;
             }
-            UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns");
+            string kinds = ""; foreach (var kv in used) kinds += $" {kv.Key}x{kv.Value}";
+            UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns, {think.ElapsedMilliseconds / (turn + 1)} ms a turn to think:{kinds}");
             Assert.That(turn, Is.LessThan(120), "bots finish a match");
+            Assert.That(used.Count, Is.GreaterThan(4), "the bot likes variety:" + kinds);
         }
     
         static World Towers()

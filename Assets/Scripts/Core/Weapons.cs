@@ -67,11 +67,11 @@ namespace Krotoboom.Core
             Set(WeaponType.MegaBomb, new WeaponDef { Name = "Мегабомба", Hint = "Сносит башню. Отойдите подальше", Radius = 300, Damage = 70, BlockPower = 14f, StoneFactor = 1f, Speed0 = 120, Speed1 = 930, Size = 7f });
 
             // --- guns ---
-            Set(WeaponType.Rifle, new WeaponDef { Name = "Винтовка", Hint = "Точный выстрел, пробивает дерево и стекло", Use = S, Radius = 0, Damage = 38 });
-            Set(WeaponType.MachineGun, new WeaponDef { Name = "Пулемёт", Hint = "Длинная очередь, пули разлетаются", Use = S, Radius = 0, Damage = 5, Shots = 14, Interval = 0.07f, SpreadAngle = 0.035f });
+            Set(WeaponType.Rifle, new WeaponDef { Name = "Винтовка", Hint = "Точный выстрел, пробивает дерево и стекло", Use = S, Radius = 0, Damage = 30 });
+            Set(WeaponType.MachineGun, new WeaponDef { Name = "Пулемёт", Hint = "Длинная очередь, пули разлетаются", Use = S, Radius = 0, Damage = 3, Shots = 14, Interval = 0.07f, SpreadAngle = 0.035f });
             Set(WeaponType.Shotgun, new WeaponDef { Name = "Обрез", Hint = "Вблизи сбивает с ног, вдаль не достаёт", Use = S, Radius = 0, Damage = 5, SpreadAngle = 0.15f, Reach = 220f });
             Set(WeaponType.AntiTank, new WeaponDef { Name = "Бронебойка", Hint = "Проламывает бетонную стену, сильная отдача", Use = S, Radius = 0, Damage = 48 });
-            Set(WeaponType.Flamethrower, new WeaponDef { Name = "Огнемёт", Hint = "Бьёт недалеко, поджигает дерево и солому", Use = S, Radius = 0, Damage = 3, Shots = 28, Interval = 0.04f, SpreadAngle = 0.09f, Reach = 210f });
+            Set(WeaponType.Flamethrower, new WeaponDef { Name = "Огнемёт", Hint = "Бьёт недалеко, поджигает дерево и солому", Use = S, Radius = 0, Damage = 2, Shots = 28, Interval = 0.04f, SpreadAngle = 0.09f, Reach = 210f });
             Set(WeaponType.Blaster, new WeaponDef { Name = "Бластер", Hint = "Луч легко прожигает дерево, бетон с трудом", Use = S, Radius = 0, Damage = 40 });
             Set(WeaponType.Tesla, new WeaponDef { Name = "Молниемёт", Hint = "Разряд проходит сквозь стены и прыгает по кротам", Use = S, Radius = 0, Damage = 36, Reach = 300f });
             Set(WeaponType.Club, new WeaponDef { Name = "Окопная дубина", Hint = "Подойдите вплотную и отправьте врага в полёт", Use = S, Radius = 0, Damage = 34, Reach = 60f });
@@ -104,7 +104,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Bomblet, new WeaponDef { Name = "Бомбочка", Radius = 30, Damage = 18, BlockPower = 1.6f, Impact = true });
             Set(WeaponType.NapalmTank, new WeaponDef { Name = "Бак с напалмом", Radius = 26, Damage = 12, BlockPower = 0.8f, Windy = true, Impact = true });
             Set(WeaponType.Shell, new WeaponDef { Name = "Снаряд", Radius = 42, Damage = 26, BlockPower = 2.2f, Impact = true });
-            Set(WeaponType.Flame, new WeaponDef { Name = "Пламя", Radius = 0, Damage = 3, Gravity = 0.3f, Speed0 = 430, Speed1 = 0, Impact = true });
+            Set(WeaponType.Flame, new WeaponDef { Name = "Пламя", Radius = 0, Damage = 2, Gravity = 0.3f, Speed0 = 430, Speed1 = 0, Impact = true });
             return d;
         }
 

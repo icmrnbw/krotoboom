@@ -108,7 +108,7 @@ namespace Krotoboom.Core
             if (mole != null) { Hurt(mole, Weapons.Damage(WeaponType.Flame)); mole.VX += Math.Sign(p.VX) * 8f; }
             if (block != null && Materials.Flammability(block.Mat) > 0 && _rng.NextDouble() < Materials.Flammability(block.Mat) * 0.6 * FireFactor) block.Burning = true;
             if (GroundFires.Count < 60 && _rng.NextDouble() < 0.3)
-                GroundFires.Add(new GroundFire { X = p.X, Y = p.Y + 2, Life = 2f + (float)_rng.NextDouble() * 2f });
+                GroundFires.Add(new GroundFire { X = p.X, Y = p.Y + 2, Life = 1.2f + (float)_rng.NextDouble() * 1.2f });
         }
 
         // ---------------- lightning gun ----------------
@@ -199,7 +199,8 @@ namespace Krotoboom.Core
         {
             var s = Moles[p.OwnerId];
             if (mole != null) Hurt(mole, Weapons.Damage(WeaponType.Harpoon));
-            if (mole == null && block == null) { Digs.Add(new DigEvent { X = p.X, Y = p.Y }); return; }
+            else Digs.Add(new DigEvent { X = p.X, Y = p.Y });
+            if (mole == null && block == null) return;
             if (block != null) DamageBlock(block, 40f);
             if (block != null && block.Broken) return;
             float lx = 0, ly = 0;
@@ -230,8 +231,9 @@ namespace Krotoboom.Core
                 if (t.Mole != null) Throw(t.Mole, dx * 470f, dy * 330f + 150f);
                 else
                 {
-                    float dv = Math.Min(60f, 300000f / Math.Max(1f, t.Block.Mass));
-                    _physics?.Impulse(t.Block, dx * dv, dy * dv + 6f, 0);
+                    // Enough to tear out planks and rubble; a loaded concrete wall stays.
+                    float dv = Math.Min(14f, 60000f / Math.Max(1f, t.Block.Mass));
+                    _physics?.Impulse(t.Block, dx * dv, dy * dv + dv * 0.3f, 0);
                 }
             }
         }

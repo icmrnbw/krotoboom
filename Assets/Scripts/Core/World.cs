@@ -382,6 +382,45 @@ namespace Krotoboom.Core
             return false;
         }
 
+        /// <summary>
+        /// Beam energy it takes to get from the shooter's paws to a point, and the distance (for the bot).
+        /// Friends in the way count as a wall.
+        /// </summary>
+        public float LineCost(Mole shooter, float tx, float ty, float giveUp, out float angle, out float dist)
+        {
+            angle = (float)Math.Atan2(ty - (shooter.Y + HandY), tx - shooter.X);
+            Muzzle(shooter, (float)Math.Cos(angle), (float)Math.Sin(angle), out float x0, out float y0);
+            float dx = tx - x0, dy = ty - y0;
+            dist = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-3f; dx /= dist; dy /= dist;
+            angle = (float)Math.Atan2(dy, dx);
+            float cost = 0;
+            for (float d = 0; d < dist && cost < giveUp; d += 2f)
+            {
+                float x = x0 + dx * d, y = y0 + dy * d;
+                int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y);
+                if (Mask.Solid(xi, yi)) cost += 2f * BeamResist(Mat.Type(Mask.Data[yi * Mask.Width + xi]));
+                var b = BlockAt(x, y, 0);
+                if (b != null) cost += 2f * BeamResist(b.Mat);
+                foreach (var m in Moles)
+                    if (m.Alive && m != shooter && m.Team == shooter.Team && Math.Abs(x - m.X) < Mole.HitHalfW && y > m.Y && y < m.Y + Mole.HitH) return giveUp;
+            }
+            return cost;
+        }
+
+        /// <summary>How much stands between the sky and a point, in beam energy (for the bot).</summary>
+        public float SkyCost(float x, float y, float giveUp)
+        {
+            float cost = 0;
+            for (float yy = Mask.Height; yy > y && cost < giveUp; yy -= 3f)
+            {
+                int xi = (int)Math.Floor(x), yi = (int)Math.Floor(yy);
+                if (Mask.Solid(xi, yi)) cost += 3f * BeamResist(Mat.Type(Mask.Data[yi * Mask.Width + xi]));
+                var b = BlockAt(x, yy, 0);
+                if (b != null) cost += 3f * BeamResist(b.Mat);
+            }
+            return cost;
+        }
+
         /// <summary>Same physics as StepProjectile, used for the aiming preview.</summary>
         public void Predict(Mole shooter, WeaponType type, float angle, float power, float seconds, List<(float x, float y)> outPts)
         {
@@ -435,7 +474,7 @@ namespace Krotoboom.Core
                 if (p.Type == WeaponType.Cluster) SpawnBomblets(p);
                 if (p.Type == WeaponType.Molotov) SpillFire(p.X, p.Y);
                 if (p.Type == WeaponType.NapalmTank) SpillFire(p.X, p.Y, 4);
-                if (p.Type == WeaponType.Gas) GasClouds.Add(new GasCloud { X = p.X, Y = p.Y + 16, R = 40, Life = 7f });
+                if (p.Type == WeaponType.Gas) GasClouds.Add(new GasCloud { X = p.X, Y = p.Y + 16, R = 40, Life = 5.5f });
             }
             if (r != 0) p.Dead = true;
         }
@@ -548,6 +587,13 @@ namespace Krotoboom.Core
             return 0;
         }
 
+        /// <summary>Distance from a blast to the nearest part of a mole's body.</summary>
+        public static float BlastDistance(Mole m, float x, float y)
+        {
+            float dx = m.X - x, dy = Math.Max(m.Y + 8f, Math.Min(m.Y + 30f, y)) - y;
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
         void ExplodeAs(WeaponType t, float x, float y) => Explode(x, y, Weapons.Radius(t), Weapons.Damage(t), Weapons.StoneFactor(t), Weapons.BlockPower(t));
 
         public void Explode(float x, float y, int radius, int maxDamage, float stoneFactor = 0.6f, float blockPower = 2.2f)
@@ -560,14 +606,14 @@ namespace Krotoboom.Core
             foreach (var m in Moles)
             {
                 if (m.Drowned) continue;
-                float ddx = m.X - x, ddy = m.CenterY - y;
-                float d = (float)Math.Sqrt(ddx * ddx + ddy * ddy);
+                float d = BlastDistance(m, x, y);
                 float reach = radius + 10f;
                 if (d >= reach) continue;
                 float k = 1f - d / reach;
                 int dmg = (int)Math.Round(maxDamage * k);
                 if (m.Alive) Hurt(m, dmg);
-                float nx = d > 0.01f ? ddx / d : 0, ny = d > 0.01f ? ddy / d : 1;
+                float ddx = m.X - x, ddy = m.Y + 22f - y, dc = (float)Math.Sqrt(ddx * ddx + ddy * ddy);
+                float nx = dc > 0.01f ? ddx / dc : 0, ny = dc > 0.01f ? ddy / dc : 1;
                 ny += 0.6f; float l = (float)Math.Sqrt(nx * nx + ny * ny); nx /= l; ny /= l;
                 float speed = 90f + maxDamage * 7.5f * k;
                 m.VX = nx * speed; m.VY = ny * speed;

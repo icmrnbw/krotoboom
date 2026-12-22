@@ -157,6 +157,15 @@ namespace Krotoboom.Core
         {
             if (GroundFires.Count == 0) return;
             bool tick = Tick % 30 == 0;
+            if (tick)
+                foreach (var m in Moles)
+                {
+                    if (!m.Alive) continue;
+                    int near = 0; // standing in a big fire is no worse than between two flames
+                    foreach (var f in GroundFires)
+                        if (near < 2 && Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) near++;
+                    Hurt(m, 2 * near);
+                }
             for (int i = GroundFires.Count - 1; i >= 0; i--)
             {
                 var f = GroundFires[i];
@@ -165,11 +174,6 @@ namespace Krotoboom.Core
                 if (!SolidAt(f.X, f.Y - 1)) f.Y -= 2f;
                 if (f.Life <= 0 || f.Y < WaterLevel) { GroundFires.RemoveAt(i); continue; }
                 if (!tick) continue;
-                foreach (var m in Moles)
-                {
-                    if (!m.Alive) continue;
-                    if (Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) Hurt(m, 2);
-                }
                 foreach (var b in Blocks)
                 {
                     if (b.Broken || b.Burning || Materials.Flammability(b.Mat) <= 0) continue;
