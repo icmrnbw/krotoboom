@@ -49,6 +49,40 @@ namespace Krotoboom.Game
             }
         }
 
+        static Sprite _button;
+        /// <summary>Cartoon button: dark rim, glossy top, darker bottom. White-based so Image.color tints it.</summary>
+        public static Sprite Button
+        {
+            get
+            {
+                if (_button != null) return _button;
+                int n = 96; float rad = 28f;
+                var buf = new Color[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float dx = Mathf.Max(0, Mathf.Max(rad - x, x - (n - 1 - rad)));
+                        float dy = Mathf.Max(0, Mathf.Max(rad - y, y - (n - 1 - rad)));
+                        float d = rad - Mathf.Sqrt(dx * dx + dy * dy);          // distance inside the outline
+                        float edge = Mathf.Min(Mathf.Min(x, n - 1 - x), Mathf.Min(y, n - 1 - y));
+                        float inside = Mathf.Min(d, edge + 0.5f);
+                        if (dx <= 0 && dy <= 0) inside = edge + 0.5f;
+                        float a = Mathf.Clamp01(inside + 0.5f);
+                        float v = y / (float)(n - 1);
+                        float shade = Mathf.Lerp(0.78f, 1f, v);                  // darker bottom
+                        if (v > 0.58f && inside > 7f) shade = Mathf.Lerp(shade, 1.18f, 0.5f); // gloss band
+                        if (inside < 5f) shade = 0.32f;                          // rim
+                        else if (inside < 7f) shade = Mathf.Lerp(0.32f, shade, (inside - 5f) / 2f);
+                        if (v < 0.2f && inside >= 7f) shade *= 0.88f;
+                        buf[y * n + x] = new Color(Mathf.Min(1, shade), Mathf.Min(1, shade), Mathf.Min(1, shade), a);
+                    }
+                var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels(buf); t.Apply(false, true);
+                _button = Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(34, 34, 34, 34));
+                return _button;
+            }
+        }
+
         public static Sprite Square => _square ??= Make(8, 8, (x, y) => Color.white, 8);
         public static Sprite Star => _star ??= Make(64, 64, (x, y) =>
         {

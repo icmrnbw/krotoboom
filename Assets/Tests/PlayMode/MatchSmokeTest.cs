@@ -154,6 +154,16 @@ namespace Krotoboom.Tests
             Shot(gm, "22_orbital");
             yield return Wait(3f);
             Shot(gm, "23_orbital_after");
+
+            gm.DebugPause(true);
+            yield return null; yield return null;
+            Shot(gm, "24_pause");
+            gm.DebugSettings(true);
+            yield return null; yield return null;
+            Shot(gm, "25_settings");
+            gm.DebugSettings(false);
+            gm.DebugPause(false);
+            yield return Wait(0.2f);
         }
 
         static IEnumerator Wait(float s)

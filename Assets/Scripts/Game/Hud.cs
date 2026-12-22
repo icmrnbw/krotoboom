@@ -11,8 +11,12 @@ namespace Krotoboom.Game
         public RectTransform Root;
         public Text Timer, TurnLabel, WindLabel, WeaponLabel, FuseLabel, CurtainTitle, CurtainHint, Center, Loading;
         public RectTransform WindArrow, WindBar;
-        public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot;
-        public GameObject Curtain, FuseGo, RestartGo, WeaponMenuGo;
+        public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot, BtnSettings, BtnPause;
+        public GameObject Curtain, FuseGo, RestartGo, WeaponMenuGo, SettingsGo, PauseGo;
+        public RectTransform BtnMusic, BtnSfx, BtnVibro, BtnShake, BtnHints, BtnMusicMinus, BtnMusicPlus, BtnSfxMinus, BtnSfxPlus, BtnSettingsDone;
+        public RectTransform BtnResume, BtnPauseSettings, BtnToMenu;
+        Text _musicT, _sfxT, _vibroT, _shakeT, _hintsT, _musicVolT, _sfxVolT;
+        public Text MenuSubtitle;
         public static readonly WeaponType[] MenuWeapons =
         {
             WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.Orbital, WeaponType.MegaBomb,
@@ -66,6 +70,7 @@ namespace Krotoboom.Game
 
             // Skip turn (top-right)
             BtnSkip = Button(Root, "Пропустить", new Vector2(1, 1), new Vector2(-150, -60), new Vector2(240, 80), new Color(0.3f, 0.3f, 0.35f, 0.8f), 30, out _);
+            BtnPause = Button(Root, "II", new Vector2(1, 1), new Vector2(-335, -60), new Vector2(100, 80), new Color(0.3f, 0.3f, 0.35f, 0.8f), 36, out _);
 
             // Movement (bottom-left)
             BtnLeft = IconButton(Root, Art.Triangle, true, new Vector2(0, 0), new Vector2(120, 120), new Vector2(170, 170));
@@ -106,12 +111,85 @@ namespace Krotoboom.Game
             var modes = new GameObject("Modes", typeof(RectTransform)).GetComponent<RectTransform>();
             modes.SetParent(cur.rectTransform, false);
             modes.anchorMin = modes.anchorMax = new Vector2(0.5f, 0.5f); modes.sizeDelta = Vector2.zero;
-            BtnHotseat = Button(modes, "Двое на одном телефоне", new Vector2(0.5f, 0.5f), new Vector2(-300, -210), new Vector2(540, 130), new Color(0.3f, 0.55f, 0.85f, 1f), 38, out _);
-            BtnVsBot = Button(modes, "Против бота", new Vector2(0.5f, 0.5f), new Vector2(300, -210), new Vector2(540, 130), new Color(0.95f, 0.6f, 0.15f, 1f), 38, out _);
+            BtnVsBot = Button(modes, "Против бота", new Vector2(0.5f, 0.5f), new Vector2(0, -150), new Vector2(620, 115), new Color(0.98f, 0.62f, 0.16f, 1f), 42, out _);
+            BtnHotseat = Button(modes, "Вдвоём на одном телефоне", new Vector2(0.5f, 0.5f), new Vector2(0, -285), new Vector2(620, 115), new Color(0.3f, 0.58f, 0.92f, 1f), 38, out _);
+            BtnSettings = Button(modes, "Настройки", new Vector2(0.5f, 0.5f), new Vector2(0, -420), new Vector2(620, 100), new Color(0.35f, 0.7f, 0.35f, 1f), 38, out _);
             RestartGo = modes.gameObject;
             RestartGo.SetActive(false);
 
+            BuildPause();
+            BuildSettings();
             Loading = MakeText(Root, "Загрузка…", 60, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 100), Color.white);
+        }
+
+        RectTransform Panel(string name, Vector2 card, out RectTransform cardRt, string title)
+        {
+            var dim = MakeImage(Root, Art.White, new Color(0.05f, 0.04f, 0.09f, 0.7f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            dim.rectTransform.anchorMin = Vector2.zero; dim.rectTransform.anchorMax = Vector2.one; dim.rectTransform.sizeDelta = Vector2.zero;
+            dim.gameObject.name = name;
+            var c = MakeImage(dim.rectTransform, Art.Button, new Color(0.36f, 0.27f, 0.5f, 0.97f), new Vector2(0.5f, 0.5f), Vector2.zero, card);
+            var sh = c.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.5f); sh.effectDistance = new Vector2(0, -12);
+            cardRt = c.rectTransform;
+            var t = MakeText(cardRt, title, 64, new Vector2(0.5f, 1f), new Vector2(0, -70), new Vector2(card.x, 90), new Color(1f, 0.85f, 0.35f));
+            return dim.rectTransform;
+        }
+
+        void BuildPause()
+        {
+            var p = Panel("Pause", new Vector2(700, 600), out var card, "Пауза");
+            BtnResume = Button(card, "Продолжить", new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(520, 110), new Color(0.98f, 0.62f, 0.16f), 40, out _);
+            BtnPauseSettings = Button(card, "Настройки", new Vector2(0.5f, 0.5f), new Vector2(0, -50), new Vector2(520, 100), new Color(0.35f, 0.7f, 0.35f), 38, out _);
+            BtnToMenu = Button(card, "Главное меню", new Vector2(0.5f, 0.5f), new Vector2(0, -175), new Vector2(520, 100), new Color(0.3f, 0.58f, 0.92f), 38, out _);
+            PauseGo = p.gameObject;
+            PauseGo.SetActive(false);
+        }
+
+        void BuildSettings()
+        {
+            var p = Panel("Settings", new Vector2(1060, 1000), out var card, "Настройки");
+            float y = 330;
+            RectTransform Toggle(string label, out Text t)
+            {
+                MakeText(card, label, 40, new Vector2(0.5f, 0.5f), new Vector2(-200, y), new Vector2(560, 80), Color.white).alignment = TextAnchor.MiddleLeft;
+                var b = Button(card, "", new Vector2(0.5f, 0.5f), new Vector2(300, y), new Vector2(240, 84), Color.gray, 36, out t);
+                y -= 100;
+                return b;
+            }
+            void Volume(string label, out RectTransform minus, out RectTransform plus, out Text value)
+            {
+                MakeText(card, label, 34, new Vector2(0.5f, 0.5f), new Vector2(-200, y), new Vector2(560, 80), new Color(1, 1, 1, 0.85f)).alignment = TextAnchor.MiddleLeft;
+                minus = Button(card, "–", new Vector2(0.5f, 0.5f), new Vector2(200, y), new Vector2(84, 76), new Color(0.45f, 0.4f, 0.6f), 44, out _);
+                value = MakeText(card, "", 36, new Vector2(0.5f, 0.5f), new Vector2(300, y), new Vector2(120, 80), Color.white);
+                plus = Button(card, "+", new Vector2(0.5f, 0.5f), new Vector2(400, y), new Vector2(84, 76), new Color(0.45f, 0.4f, 0.6f), 44, out _);
+                y -= 100;
+            }
+            BtnMusic = Toggle("Музыка", out _musicT);
+            Volume("Громкость музыки", out BtnMusicMinus, out BtnMusicPlus, out _musicVolT);
+            BtnSfx = Toggle("Звуки", out _sfxT);
+            Volume("Громкость звуков", out BtnSfxMinus, out BtnSfxPlus, out _sfxVolT);
+            BtnVibro = Toggle("Вибрация", out _vibroT);
+            BtnShake = Toggle("Тряска экрана", out _shakeT);
+            BtnHints = Toggle("Подсказки", out _hintsT);
+            BtnSettingsDone = Button(card, "Готово", new Vector2(0.5f, 0.5f), new Vector2(0, -420), new Vector2(420, 100), new Color(0.98f, 0.62f, 0.16f), 40, out _);
+            SettingsGo = p.gameObject;
+            SettingsGo.SetActive(false);
+        }
+
+        /// <summary>Shows the current settings on the panel's buttons.</summary>
+        public void RefreshSettings()
+        {
+            void Set(RectTransform b, Text t, bool on)
+            {
+                t.text = on ? "Вкл" : "Выкл";
+                b.GetComponent<Image>().color = on ? new Color(0.35f, 0.75f, 0.35f) : new Color(0.55f, 0.5f, 0.55f);
+            }
+            Set(BtnMusic, _musicT, Settings.Music);
+            Set(BtnSfx, _sfxT, Settings.Sfx);
+            Set(BtnVibro, _vibroT, Settings.Vibration);
+            Set(BtnShake, _shakeT, Settings.Shake);
+            Set(BtnHints, _hintsT, Settings.Hints);
+            _musicVolT.text = Mathf.RoundToInt(Settings.MusicVolume * 100) + "%";
+            _sfxVolT.text = Mathf.RoundToInt(Settings.SfxVolume * 100) + "%";
         }
 
         public Text MoleLabel(int id, Color c)
@@ -184,14 +262,17 @@ namespace Krotoboom.Game
 
         RectTransform Button(RectTransform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, Color c, int font, out Text text)
         {
-            var img = MakeImage(parent, Art.RoundRect, c, anchor, pos, size);
-            text = MakeText(img.rectTransform, label, font, new Vector2(0.5f, 0.5f), Vector2.zero, size, Color.white);
+            var img = MakeImage(parent, Art.Button, c, anchor, pos, size);
+            img.type = Image.Type.Sliced;
+            var sh = img.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.4f * c.a); sh.effectDistance = new Vector2(0, -6);
+            text = MakeText(img.rectTransform, label, font, new Vector2(0.5f, 0.5f), new Vector2(0, 3), size, Color.white);
             return img.rectTransform;
         }
 
         RectTransform IconButton(RectTransform parent, Sprite icon, bool flip, Vector2 anchor, Vector2 pos, Vector2 size)
         {
-            var img = MakeImage(parent, Art.RoundRect, new Color(0.15f, 0.15f, 0.2f, 0.55f), anchor, pos, size);
+            var img = MakeImage(parent, Art.Button, new Color(0.3f, 0.3f, 0.4f, 0.75f), anchor, pos, size);
+            img.type = Image.Type.Sliced;
             var ic = MakeImage(img.rectTransform, icon, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, size * 0.45f);
             if (flip) ic.rectTransform.localScale = new Vector3(-1, 1, 1);
             return img.rectTransform;

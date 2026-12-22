@@ -103,6 +103,7 @@ namespace Krotoboom.Game
             _cam.nearClipPlane = -100; _cam.farClipPlane = 100;
             SetupPostFx();
             _hud = new Hud();
+            Sound.Create().Cam = _cam;
         }
 
         /// <summary>Soft bloom on bright flashes and fire, a light vignette and a little extra colour.</summary>
@@ -196,11 +197,7 @@ namespace Krotoboom.Game
                 // Mode choice over the freshly built map.
                 _phase = Phase.Menu;
                 _active = _world.Moles[0];
-                _hud.Curtain.SetActive(true);
-                _hud.CurtainTitle.text = "Кротобум";
-                _hud.CurtainTitle.color = new Color(1f, 0.78f, 0.3f);
-                _hud.CurtainHint.text = "Выберите режим игры";
-                _hud.RestartGo.SetActive(true);
+                ShowMainMenu("Кротобум", new Color(1f, 0.78f, 0.3f), "Кроты против кротов. Выберите режим игры");
             }
             else
             {
@@ -427,7 +424,10 @@ namespace Krotoboom.Game
             _followUser = false;
             _aiming = false;
             _phase = Phase.Curtain;
+            ShowTurnCurtain();
             _hud.Curtain.SetActive(true);
+            Sound.Ui("turn");
+            Sound.I?.PlayMusic("battle");
             _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]}";
             _hud.CurtainTitle.color = Art.TeamColors[_team];
             string sky = _world.Weather != before ? $"Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $"Погода: {World.WeatherName(_world.Weather).ToLower()}";
@@ -455,7 +455,7 @@ namespace Krotoboom.Game
         {
             // Moles knocked to zero health become tombstones.
             foreach (var m in _world.Moles)
-                if (m.Alive && m.Hp <= 0) { m.Alive = false; _vfx.Smoke(new Vector3(m.X, m.CenterY), 40); }
+                if (m.Alive && m.Hp <= 0) { m.Alive = false; _vfx.Smoke(new Vector3(m.X, m.CenterY), 40); Sound.At("death", new Vector2(m.X, m.Y), 0.9f, 0.05f); }
             bool a = _world.Moles.Exists(m => m.Team == 0 && m.Alive);
             bool b = _world.Moles.Exists(m => m.Team == 1 && m.Alive);
             if (!a || !b) { GameOver(); return; }
@@ -468,11 +468,98 @@ namespace Krotoboom.Game
             _phase = Phase.GameOver;
             bool a = _world.Moles.Exists(m => m.Team == 0 && m.Alive);
             bool b = _world.Moles.Exists(m => m.Team == 1 && m.Alive);
+            if (a == b) ShowMainMenu("Ничья!", Color.white, "Сыграем ещё?");
+            else { int w = a ? 0 : 1; ShowMainMenu($"Победили {Art.TeamNames[w]}!", Art.TeamColors[w], "Башня соперника пала. Сыграем ещё?"); }
+            Sound.Ui("victory");
+        }
+
+        void ShowMainMenu(string title, Color color, string hint)
+        {
             _hud.Curtain.SetActive(true);
-            if (a == b) { _hud.CurtainTitle.text = "Ничья!"; _hud.CurtainTitle.color = Color.white; }
-            else { int w = a ? 0 : 1; _hud.CurtainTitle.text = $"Победили {Art.TeamNames[w]}!"; _hud.CurtainTitle.color = Art.TeamColors[w]; }
-            _hud.CurtainHint.text = "Башня соперника пала";
+            _hud.Curtain.GetComponent<UnityEngine.UI.Image>().color = new Color(0.08f, 0.06f, 0.12f, 0.55f);
+            _hud.CurtainTitle.text = title;
+            _hud.CurtainTitle.color = color;
+            _hud.CurtainTitle.fontSize = 120;
+            _hud.CurtainTitle.rectTransform.anchoredPosition = new Vector2(0, 230);
+            _hud.CurtainHint.text = hint;
+            _hud.CurtainHint.rectTransform.anchoredPosition = new Vector2(0, 110);
             _hud.RestartGo.SetActive(true);
+            Sound.I?.PlayMusic("menu");
+        }
+
+        void ShowTurnCurtain()
+        {
+            _hud.Curtain.GetComponent<UnityEngine.UI.Image>().color = new Color(0.08f, 0.06f, 0.12f, 0.92f);
+            _hud.CurtainTitle.fontSize = 90;
+            _hud.CurtainTitle.rectTransform.anchoredPosition = new Vector2(0, 80);
+            _hud.CurtainHint.rectTransform.anchoredPosition = new Vector2(0, -60);
+        }
+
+        // ---------------- pause and settings ----------------
+
+        bool _settingsFromPause;
+
+        void OpenSettings(bool fromPause)
+        {
+            _settingsFromPause = fromPause;
+            _hud.PauseGo.SetActive(false);
+            _hud.RefreshSettings();
+            _hud.SettingsGo.SetActive(true);
+            Sound.Ui("pop");
+        }
+
+        void SetPaused(bool on)
+        {
+            _hud.PauseGo.SetActive(on);
+            Time.timeScale = on ? 0f : 1f;
+            _aiming = false; _aimPointer = int.MinValue;
+            Sound.Ui(on ? "pop" : "click");
+        }
+
+        /// <summary>Taps on the pause or settings panel. Returns true when one of them is open.</summary>
+        bool HandlePanels()
+        {
+            if (!_hud.SettingsGo.activeSelf && !_hud.PauseGo.activeSelf) return false;
+            foreach (var p in _ptrs)
+            {
+                if (!p.Began) continue;
+                var s = p.Pos;
+                if (_hud.SettingsGo.activeSelf)
+                {
+                    bool changed = true;
+                    if (_hud.Hit(_hud.BtnMusic, s)) Settings.Music = !Settings.Music;
+                    else if (_hud.Hit(_hud.BtnSfx, s)) Settings.Sfx = !Settings.Sfx;
+                    else if (_hud.Hit(_hud.BtnVibro, s)) { Settings.Vibration = !Settings.Vibration; Sound.Vibrate(); }
+                    else if (_hud.Hit(_hud.BtnShake, s)) Settings.Shake = !Settings.Shake;
+                    else if (_hud.Hit(_hud.BtnHints, s)) Settings.Hints = !Settings.Hints;
+                    else if (_hud.Hit(_hud.BtnMusicMinus, s)) Settings.MusicVolume = Mathf.Round(Settings.MusicVolume * 10 - 1) / 10f;
+                    else if (_hud.Hit(_hud.BtnMusicPlus, s)) Settings.MusicVolume = Mathf.Round(Settings.MusicVolume * 10 + 1) / 10f;
+                    else if (_hud.Hit(_hud.BtnSfxMinus, s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 - 1) / 10f;
+                    else if (_hud.Hit(_hud.BtnSfxPlus, s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 + 1) / 10f;
+                    else if (_hud.Hit(_hud.BtnSettingsDone, s))
+                    {
+                        _hud.SettingsGo.SetActive(false);
+                        if (_settingsFromPause) _hud.PauseGo.SetActive(true);
+                        changed = false;
+                        Sound.Ui("click");
+                    }
+                    else changed = false;
+                    if (changed) { _hud.RefreshSettings(); Sound.Ui("click"); }
+                }
+                else if (_hud.PauseGo.activeSelf)
+                {
+                    if (_hud.Hit(_hud.BtnResume, s)) SetPaused(false);
+                    else if (_hud.Hit(_hud.BtnPauseSettings, s)) OpenSettings(true);
+                    else if (_hud.Hit(_hud.BtnToMenu, s))
+                    {
+                        SetPaused(false);
+                        _hud.Loading.gameObject.SetActive(true);
+                        NewMatch(showMenu: true);
+                    }
+                }
+                break;
+            }
+            return true;
         }
 
         // ---------------- frame ----------------
@@ -498,6 +585,7 @@ namespace Krotoboom.Game
                 if (_active != null && _active.Alive && _active.Hp <= 0)
                 {
                     _active.Alive = false; _active.DigTime = 0;
+                    Sound.At("death", new Vector2(_active.X, _active.Y), 0.9f, 0.05f);
                     _vfx.Smoke(new Vector3(_active.X, _active.CenterY), 40);
                 }
                 if (_active != null && !_active.Alive) { _phase = Phase.Settle; _settleTime = 0; _aiming = false; _aimPointer = int.MinValue; }
@@ -541,6 +629,9 @@ namespace Krotoboom.Game
             }
             _world.Fire(_active, _weapon, _aimAngle, _aimPower, _weapon == WeaponType.Dynamite ? 4 : _fuse);
             _hud.WeaponMenuGo.SetActive(false);
+            var at = new Vector2(_active.X, _active.CenterY);
+            if (_weapon is WeaponType.Rocket or WeaponType.Drill or WeaponType.MegaBomb) Sound.At("launch", at, 0.9f);
+            else if (_weapon != WeaponType.Blaster) Sound.At("throw", at, 0.8f);
             _shotFired = true;
             _phase = Phase.Retreat;
             _timer = RetreatTime;
@@ -552,7 +643,7 @@ namespace Krotoboom.Game
         {
             if (_shotFired || _active == null || !_active.Alive || _active.Hp <= 0) return;
             if (_weapon == WeaponType.Orbital) _world.OrbitalStrike(_active, x);
-            else _world.Airstrike(_active, x);
+            else { _world.Airstrike(_active, x); Sound.Ui("launch", 0.6f); }
             _shotFired = true;
             _phase = Phase.Retreat;
             _timer = RetreatTime;
@@ -568,6 +659,9 @@ namespace Krotoboom.Game
                 Color dirt = TerrainRenderer.ColorAt(_world.Mask, (int)e.X, (int)e.Y - (int)e.Radius - 6);
                 if (dirt.a == 0) dirt = new Color(0.55f, 0.38f, 0.22f);
                 _vfx.Explosion(new Vector2(e.X, e.Y), e.Radius, dirt);
+                string boom = e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big";
+                Sound.At(boom, new Vector2(e.X, e.Y), 1f, 0.1f, 0.06f);
+                if (e.Radius >= 90) Sound.Vibrate();
             }
             _world.Explosions.Clear();
 
@@ -575,10 +669,11 @@ namespace Krotoboom.Game
             {
                 var m = _world.Moles[d.MoleId];
                 _hud.Popup($"-{d.Amount}", new Vector3(m.X, m.Y + 30), Color.Lerp(Art.TeamColors[m.Team], Color.white, 0.35f));
+                if (d.Amount >= 3) Sound.At("hurt", new Vector2(m.X, m.Y), 0.7f, 0.15f, 0.25f);
             }
             _world.Damages.Clear();
 
-            foreach (var s in _world.Splashes) _vfx.Splash(s.X, TwoTowersMap.WaterLevel, s.Size);
+            foreach (var s in _world.Splashes) { _vfx.Splash(s.X, TwoTowersMap.WaterLevel, s.Size); Sound.At("splash", new Vector2(s.X, TwoTowersMap.WaterLevel), 0.6f + 0.4f * s.Size); }
             _world.Splashes.Clear();
 
             foreach (var f in _world.NewIslands)
@@ -599,6 +694,8 @@ namespace Krotoboom.Game
             foreach (var b in _world.Breaks)
             {
                 var c = TerrainRenderer.MatColor(b.Mat);
+                string brk = b.Mat switch { Mat.Glass => "break_glass", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", _ => "break_stone" };
+                Sound.At(brk, new Vector2(b.X, b.Y), 0.8f, 0.12f, 0.08f);
                 if (b.Mat == Mat.Glass) _vfx.Shards(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 25), 8, 30));
                 else
                 {
@@ -610,6 +707,7 @@ namespace Krotoboom.Game
             foreach (var l in _world.Lightnings)
             {
                 _weather.Lightning(l.X, l.Y);
+                Sound.At("thunder", new Vector2(l.X, l.Y), 1f, 0.1f, 0.5f);
                 _vfx.Shake = Mathf.Max(_vfx.Shake, 0.8f);
                 _lastBlast = new Vector3(l.X, l.Y, 0); _lastBlastTime = Time.time;
             }
@@ -617,8 +715,8 @@ namespace Krotoboom.Game
             foreach (var b in _world.Beams)
             {
                 Vector2 a = new Vector2(b.X0, b.Y0), e = new Vector2(b.X1, b.Y1);
-                if (b.Orbital) _vfx.Beam(a, e, 22f, new Color(1f, 0.95f, 0.85f), new Color(1f, 0.35f, 0.25f, 0.7f));
-                else _vfx.Beam(a, e, 7f, new Color(0.85f, 1f, 0.97f), new Color(0.2f, 1f, 0.8f, 0.75f));
+                if (b.Orbital) { _vfx.Beam(a, e, 22f, new Color(1f, 0.95f, 0.85f), new Color(1f, 0.35f, 0.25f, 0.7f)); Sound.Ui("orbital"); Sound.Vibrate(); }
+                else { _vfx.Beam(a, e, 7f, new Color(0.85f, 1f, 0.97f), new Color(0.2f, 1f, 0.8f, 0.75f)); Sound.At("blaster", a, 0.9f); }
                 _lastBlast = new Vector3(b.X1, b.Y1, 0); _lastBlastTime = Time.time;
             }
             _world.Beams.Clear();
@@ -627,8 +725,10 @@ namespace Krotoboom.Game
                 Color dirt = TerrainRenderer.ColorAt(_world.Mask, (int)d.X, (int)d.Y - 16);
                 if (dirt.a == 0) dirt = new Color(0.55f, 0.38f, 0.22f);
                 _vfx.DigDust(new Vector2(d.X, d.Y), dirt);
+                Sound.At("dig", new Vector2(d.X, d.Y), 0.6f, 0.15f, 0.3f);
             }
             _world.Digs.Clear();
+            foreach (var p in _world.Bounces) Sound.At("bounce", new Vector2(p.X, p.Y), 0.6f, 0.15f, 0.06f);
             _world.Bounces.Clear();
 
             if (!_world.Dirty.IsEmpty) { UpdateProps(_world.Dirty); _terrain.Redraw(_world.Dirty); _world.Dirty = DirtyRect.Empty; }
@@ -836,7 +936,7 @@ namespace Krotoboom.Game
 
             // Shake (visual only)
             Vector3 basePos = _cam.transform.position;
-            if (_vfx.Shake > 0)
+            if (_vfx.Shake > 0 && Settings.Shake)
             {
                 float s = _vfx.Shake * 14f;
                 _cam.transform.position = basePos + new Vector3(Random.Range(-s, s), Random.Range(-s, s), 0);
@@ -899,6 +999,8 @@ namespace Krotoboom.Game
             CollectPointers();
             _walkDir = 0;
             var kb = Keyboard.current;
+            if (HandlePanels()) return;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle)) { SetPaused(true); return; }
 
             if (_phase == Phase.Curtain || _phase == Phase.GameOver || _phase == Phase.Menu)
             {
@@ -907,8 +1009,10 @@ namespace Krotoboom.Game
                     if (!p.Began) continue;
                     if (_phase == Phase.Menu || _phase == Phase.GameOver)
                     {
+                        if (_hud.Hit(_hud.BtnSettings, p.Pos)) { OpenSettings(false); break; }
                         bool hot = _hud.Hit(_hud.BtnHotseat, p.Pos), bot = _hud.Hit(_hud.BtnVsBot, p.Pos);
                         if (!hot && !bot) continue;
+                        Sound.Ui("click");
                         StartMode(bot);
                         break;
                     }
@@ -1001,7 +1105,7 @@ namespace Krotoboom.Game
         {
             foreach (var b in _hud.BtnWeapons) if (_hud.Hit(b, s)) return true;
             return _hud.Hit(_hud.BtnLeft, s) || _hud.Hit(_hud.BtnRight, s) || _hud.Hit(_hud.BtnJump, s) ||
-                   _hud.Hit(_hud.BtnWeapon, s) || _hud.Hit(_hud.BtnFuse, s) || _hud.Hit(_hud.BtnSkip, s);
+                   _hud.Hit(_hud.BtnWeapon, s) || _hud.Hit(_hud.BtnFuse, s) || _hud.Hit(_hud.BtnSkip, s) || _hud.Hit(_hud.BtnPause, s);
         }
 
         void OnMapTap(Vector2 screen, bool canAct)
@@ -1014,22 +1118,24 @@ namespace Krotoboom.Game
 
         void OnUiTap(Vector2 s)
         {
+            if (_hud.Hit(_hud.BtnPause, s)) { SetPaused(true); return; }
             if (BotTurn) return;
             bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
             if (_hud.Hit(_hud.BtnJump, s) && canAct)
             {
+                if (_active != null && _active.Grounded) Sound.At("jump", new Vector2(_active.X, _active.Y), 0.7f);
                 if (Time.time - _lastJumpTap < 0.3f) _flipQueued = true; else _jumpQueued = true;
                 _lastJumpTap = Time.time;
             }
             if (_hud.Hit(_hud.BtnWeapon, s) && _phase == Phase.Play && !_shotFired)
-            { _hud.WeaponMenuGo.SetActive(!_hud.WeaponMenuGo.activeSelf); return; }
+            { _hud.WeaponMenuGo.SetActive(!_hud.WeaponMenuGo.activeSelf); Sound.Ui("pop"); return; }
             for (int i = 0; i < _hud.BtnWeapons.Length; i++)
                 if (_hud.Hit(_hud.BtnWeapons[i], s) && _phase == Phase.Play && !_shotFired)
-                { _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); return; }
+                { _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select"); return; }
             if (_hud.Hit(_hud.BtnFuse, s) && _phase == Phase.Play)
-                _fuse = _fuse % 5 + 1;
+            { _fuse = _fuse % 5 + 1; Sound.Ui("click"); }
             if (_hud.Hit(_hud.BtnSkip, s) && _phase == Phase.Play)
-            { _phase = Phase.Settle; _settleTime = 0; _aiming = false; }
+            { _phase = Phase.Settle; _settleTime = 0; _aiming = false; Sound.Ui("click"); }
         }
 
         bool NearActive(Vector2 screen)
@@ -1121,6 +1227,8 @@ namespace Krotoboom.Game
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; Fire(); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _cam.transform.position = new Vector3(at.x, at.y, -10); }
         public void DebugFollow() { _followUser = false; }
+        public void DebugSettings(bool open) { if (open) OpenSettings(false); else _hud.SettingsGo.SetActive(false); }
+        public void DebugPause(bool on) => SetPaused(on);
         public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; _hud.WeaponMenuGo.SetActive(menu); }
         public void DebugOrbital(float x) { _weapon = WeaponType.Orbital; CallAirstrike(x); }
         public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.SetWeather(k, instant: true); }
@@ -1166,11 +1274,30 @@ namespace Krotoboom.Game
                 else if (_weapon == WeaponType.Blaster) center = "Луч прожигает дерево легко, бетон — с трудом";
                 else if (_timer > TurnTime - 6f) center = "Тяните от крота назад, чтобы прицелиться";
             }
+            if (!Settings.Hints) center = "";
             if (_aiming) center = $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (_phase == Phase.Retreat) center = "Отбегайте!";
             _hud.Center.text = center;
 
             _hud.UpdatePopups(_cam, dt);
+            UpdateAmbience();
+        }
+
+        int _lastTickSecond = -1;
+
+        /// <summary>Fire crackle, fuse hiss and the last-seconds clock tick.</summary>
+        void UpdateAmbience()
+        {
+            if (Sound.I == null) return;
+            int fires = _world.GroundFires.Count;
+            foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) fires++;
+            Sound.I.FireLevel = Mathf.Clamp01(fires / 6f) * (_phase == Phase.Menu || _phase == Phase.GameOver ? 0.3f : 1f);
+            bool fuse = false;
+            foreach (var p in _world.Projectiles) if (p.Type == WeaponType.Dynamite || p.Type == WeaponType.Grenade) { fuse = true; break; }
+            Sound.I.FuseLevel = fuse ? 1f : 0f;
+            int sec = Mathf.CeilToInt(_timer);
+            if (_phase == Phase.Play && !BotTurn && sec <= 5 && sec > 0 && sec != _lastTickSecond) Sound.Ui("tick", 0.8f);
+            _lastTickSecond = sec;
         }
     }
 }
