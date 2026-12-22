@@ -79,6 +79,39 @@ namespace Krotoboom.Tests
             Assert.That(fails, Is.Empty, string.Join("\n", fails));
         }
     
+        [Test]
+        // A few pixels of sag are normal (Block.InPlace allows 8); the bug slid a top wall by up to 72.
+        public void TowersStandStraightWhenAMatchStarts()
+        {
+            for (int k = 0; k < 6; k++)
+            {
+                var w = new World(TwoTowersMap.Generate(12345, new List<SpawnPoint>(), 3), TwoTowersMap.WaterLevel);
+                var built = new List<(float x, float y)>();
+                foreach (var b in w.Blocks) built.Add((b.X, b.Y));
+                Phys.Attach(w);
+                for (int i = 0; i < built.Count; i++)
+                {
+                    Assert.That(Math.Abs(w.Blocks[i].X - built[i].x), Is.LessThan(8f), $"match {k}: block #{i} slid sideways");
+                    Assert.That(Math.Abs(w.Blocks[i].Y - built[i].y), Is.LessThan(8f), $"match {k}: block #{i} sank");
+                }
+            }
+        }
+
+        [Test]
+        public void LeaningOnAWallDoesNotMoveTheTower()
+        {
+            for (int mi = 0; mi < 6; mi++)
+            {
+                var w = Towers();
+                var start = new Dictionary<Block, (float x, float y)>();
+                foreach (var b in w.Blocks) start[b] = (b.X, b.Y);
+                int outward = w.Moles[mi].Team == 0 ? -1 : 1;
+                for (int i = 0; i < 60 * 15; i++) w.Step(w.Moles[mi], outward, false, false);
+                foreach (var kv in start)
+                    Assert.That(Math.Abs(kv.Key.X - kv.Value.x) + Math.Abs(kv.Key.Y - kv.Value.y), Is.LessThan(1.5f), $"mole{mi} moved block #{kv.Key.Id}");
+            }
+        }
+
         [Test, Timeout(600000)]
         public void BotVersusBotFinishesAMatch()
         {

@@ -260,6 +260,8 @@ namespace Krotoboom.Core
             foreach (var b in Blocks)
             {
                 if (b.Broken || b.Background || b.IsStairs) continue;
+                // Only rubble gives way. Leaning on a standing wall used to wake the whole tower and drag it along.
+                if (b.InPlace) continue;
                 if (!BoxOverlaps(b, Math.Min(x0, x1), y0, Math.Max(x0, x1), y1)) continue;
                 float dv = Math.Min(4f, 2000f / Math.Max(1f, b.Mass));
                 if (dv < 0.3f) continue;

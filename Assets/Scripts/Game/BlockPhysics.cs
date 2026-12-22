@@ -14,6 +14,7 @@ namespace Krotoboom.Game
     {
         public const float Scale = 0.01f;
         const int Chunk = 64;
+        const float LinearDamping = 0.05f, AngularDamping = 0.1f, SettleDamping = 20f;
 
         readonly TerrainMask _mask;
         readonly GameObject _root, _groundRoot;
@@ -107,7 +108,7 @@ namespace Krotoboom.Game
             rb.collisionDetectionMode = CollisionDetectionMode2D.Discrete;
             rb.sleepMode = RigidbodySleepMode2D.StartAsleep;
             rb.interpolation = RigidbodyInterpolation2D.None;
-            rb.linearDamping = 0.05f; rb.angularDamping = 0.1f;
+            rb.linearDamping = LinearDamping; rb.angularDamping = AngularDamping;
             rb.useAutoMass = true;
             return rb;
         }
@@ -157,9 +158,13 @@ namespace Krotoboom.Game
 
         public void Settle(int steps, float dt)
         {
+            // Let the stacks sink on to each other as if in thick syrup: undamped, the sag now and then
+            // threw a top wall up to 70 px sideways, so some matches started with a crooked tower.
+            foreach (var b in _lookup.Values)
+                if (b.View is Handle d && d.Body != null) { d.Body.linearDamping = SettleDamping; d.Body.angularDamping = SettleDamping; }
             for (int i = 0; i < steps; i++) Physics2D.Simulate(dt);
             foreach (var b in _lookup.Values)
-                if (b.View is Handle h && h.Body != null) { h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0; h.Body.Sleep(); }
+                if (b.View is Handle h && h.Body != null) { h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0; h.Body.linearDamping = LinearDamping; h.Body.angularDamping = AngularDamping; h.Body.Sleep(); }
         }
 
         public void Sync(Block b)

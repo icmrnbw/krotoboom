@@ -114,6 +114,11 @@ namespace Krotoboom.Core
         public object View;              // physics/render handles, owned by the game layer
         public float C = 1, S;           // cos/sin of Angle
 
+        /// <summary>Pose the block was built in, once the tower has settled.</summary>
+        public float HomeX, HomeY, HomeAngle;
+        /// <summary>Still standing where it was built, as part of the building.</summary>
+        public bool InPlace => Math.Abs(X - HomeX) < 8f && Math.Abs(Y - HomeY) < 8f && Math.Abs(Angle - HomeAngle) < 0.12f;
+
         public float Damage01 => MaxHp <= 0 ? 0 : 1f - Math.Max(0, Hp) / MaxHp;
         public float Speed => (float)Math.Sqrt(VX * VX + VY * VY) + Math.Abs(W) * Radius;
 
@@ -173,6 +178,7 @@ namespace Krotoboom.Core
                     value.Sync(b);
                     b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
                     b.PendingImpact = 0; b.PendingOther = null;
+                    b.HomeX = b.X; b.HomeY = b.Y; b.HomeAngle = b.Angle;
                 }
             }
         }

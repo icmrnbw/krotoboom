@@ -260,6 +260,9 @@ namespace Krotoboom.Core
                     {
                         if (!BoxHit(m.X + sx, m.Y)) m.X += sx;
                         else if (!BoxHit(m.X + sx, m.Y + 2)) { m.X += sx; m.Y += 2; }
+                        // The low end of a staircase only holds a hop back until the feet are above it,
+                        // so jumping at the stairs from right beside them still lands on them.
+                        else if (!m.Knocked && !BoxHit(m.X + sx, m.Y, woodAtFeet: false)) sx = 0;
                         else { m.VX = m.Knocked ? -m.VX * 0.35f : 0; sx = m.Knocked ? -sx * 0.35f : 0; }
                     }
                     if (sy != 0)
