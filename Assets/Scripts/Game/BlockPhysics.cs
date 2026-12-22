@@ -33,6 +33,8 @@ namespace Krotoboom.Game
             public float LocalAngle;
             public readonly List<Handle> Children = new List<Handle>();
             public bool Still;                // held back a little because it hardly moves
+            public TargetJoint2D Nail;        // holds it where it was built, weakly
+            public Vector2 Home;
         }
 
         sealed class Contact : MonoBehaviour
@@ -57,7 +59,7 @@ namespace Krotoboom.Game
         readonly List<Seam> _seams = new List<Seam>();
         const int GroundLayer = 30, FrameLayer = 29, FrontLayer = 28;
         // How hard foam bends and when a seam tears (in the engine's units: 100 px = 1 m, a bubble weighs about 0.05 N).
-        public static float SeamStiffness = 50f, SeamDamping = 1f, SeamForce = 13f, SeamTorque = 1.3f;
+        const float SeamStiffness = 50f, SeamDamping = 1f, SeamForce = 13f, SeamTorque = 1.3f;
         const float FoamDamping = 0.8f, FoamSpin = 1.5f, WaterDamping = 5f;
 
         public BlockPhysics(TerrainMask mask, Transform parent = null)
@@ -215,6 +217,7 @@ namespace Krotoboom.Game
             if (b.View is Handle h && h.Go != null)
             {
                 CutSeams(h);
+                if (!b.IsFoam) PullNails(b.X, b.Y);
                 _lookup.Remove(h.Collider);
                 if (h.Parent != null) { h.Parent.Children.Remove(h); h.Body.WakeUp(); }
                 // Blocks bolted on to this one fall free with the velocity they had.
@@ -270,8 +273,32 @@ namespace Krotoboom.Game
                 {
                     h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0;
                     h.Still = true; h.Body.linearDamping = StillDamping; h.Body.angularDamping = StillDamping;
+                    if (h.Parent == null) Nail(h);
                     h.Body.Sleep();
                 }
+        }
+
+        /// <summary>
+        /// Nails hold every piece of a building to its place with a small part of its own weight: enough to
+        /// keep thin posts from wandering, far too little to hold up anything that has lost its support.
+        /// When a piece breaks or shifts, the nails come out of it and of everything it carried.
+        /// </summary>
+        void Nail(Handle h)
+        {
+            h.Home = h.Body.position;
+            var j = h.Nail = h.Go.AddComponent<TargetJoint2D>();
+            j.autoConfigureTarget = false;
+            j.anchor = Vector2.zero; j.target = h.Home;
+            j.frequency = 2.5f; j.dampingRatio = 1f;
+            j.maxForce = h.Body.mass * World.Gravity * Scale * NailHold;
+        }
+
+        const float NailHold = 0.2f, NailReach = 0.09f;
+
+        void PullNails(float x, float y)
+        {
+            foreach (var o in _lookup.Values)
+                if (o.View is Handle h && h.Nail != null && o.Y > y - 20f && Mathf.Abs(o.X - x) < 260f) { Object.DestroyImmediate(h.Nail); h.Nail = null; }
         }
 
         public void Sync(Block b)
@@ -280,6 +307,7 @@ namespace Krotoboom.Game
             var rb = h.Body;
             bool awake = rb.IsAwake();
             if (!awake && !b.Awake) return; // nothing has changed since the last time
+            if (h.Nail != null && (rb.position - h.Home).sqrMagnitude > NailReach * NailReach) PullNails(b.X, b.Y);
             // A block's pose is its centroid, which is where its game object sits.
             float a = rb.rotation * Mathf.Deg2Rad;
             Vector2 c = rb.position;

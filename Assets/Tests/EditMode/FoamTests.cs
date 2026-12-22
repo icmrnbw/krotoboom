@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Krotoboom.Core;
-using Krotoboom.Game;
 using NUnit.Framework;
 
 namespace Krotoboom.Tests
@@ -66,7 +65,7 @@ namespace Krotoboom.Tests
                     int t = 0; for (; t < 600; t++) { w.Step(null, 0, false, false); if (t > 5 && !w.Blocks.Any(b => b.Awake)) break; }
                     float worst = w.Blocks.Max(b => b.Broken ? 999 : Math.Abs(b.X - b.HomeX));
                     if (k == 5) TestContext.Out.WriteLine($"map {seed}: leans {worst:0.0} px after 6 touches, last one took {t / 60f:0.0} s");
-                    Assert.That(worst, Is.LessThan(8f), $"map {seed}, touch {k + 1}: something slid");
+                    Assert.That(worst, Is.LessThan(6f), $"map {seed}, touch {k + 1}: something slid");
                     Assert.That(t, Is.LessThan(60 * 5), $"map {seed}, touch {k + 1}: goes on creaking");
                 }
             }
@@ -118,8 +117,7 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 10; i++) w.AddFoam(410 + (i % 2) * 8, 214 + i * 21, 16);
             Go(w, 1);
             var m = w.AddMole(0, "m", 470, 202);
-            for (int i = 0; i < 60 * 10 && !(m.X < 425); i++) { w.Step(m, -1, false, false); if (i % 4 == 0 && i < 240) TestContext.Out.Write($" {m.X:0.0},{m.Y:0.0}{(m.Climbing ? "c" : "")}{(m.Grounded ? "" : "f")}"); }
-            Dump(w, "climb");
+            for (int i = 0; i < 60 * 10 && !(m.X < 425); i++) w.Step(m, -1, false, false);
             TestContext.Out.WriteLine($"mole at {m.X:0},{m.Y:0}");
             Assert.That(m.Y, Is.GreaterThan(400f));
             Go(w, 1);
