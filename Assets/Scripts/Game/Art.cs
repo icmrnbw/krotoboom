@@ -126,10 +126,10 @@ namespace Krotoboom.Game
         public static Sprite Mole(int team, int pose)
         {
             if (_moles[team, pose] != null) return _moles[team, pose];
-            Color fur = new Color(0.52f, 0.36f, 0.26f), furDark = new Color(0.36f, 0.24f, 0.17f), belly = new Color(0.86f, 0.7f, 0.54f);
+            Color fur = new Color(0.66f, 0.42f, 0.27f), furDark = new Color(0.46f, 0.28f, 0.18f), belly = new Color(0.98f, 0.82f, 0.62f);
             Color helmet = TeamColors[team], ink = new Color(0.14f, 0.08f, 0.06f);
             Color pink = new Color(1f, 0.56f, 0.64f), claw = new Color(0.96f, 0.9f, 0.8f);
-            var p = new Paint(56, 60, 4) { UnitWorld = 0.72f };
+            var p = new Paint(58, 62, 4) { UnitWorld = 0.84f };
             const float X = 4f; // shift right: room for a raised arm / tail
             // Body language per pose.
             float bob = 0, stepL = 0, stepR = 0, liftL = 0, liftR = 0, armY = 0, armX = 0, lean = 0;
@@ -146,7 +146,7 @@ namespace Krotoboom.Game
             float hx = X + lean; // head shift
 
             // Silhouette outline first: every outer shape, a bit larger, in ink.
-            const float o = 1.4f;
+            const float o = 2.1f;
             p.Ellipse(X + 9, 13 + bob, 4 + o, 3 + o, ink, 0);                                    // tail
             p.Ellipse(X + 16 + stepL, 4 + liftL, 7 + o, 4 + o, ink, 0); p.Ellipse(X + 32 + stepR, 4 + liftR, 7 + o, 4 + o, ink, 0); // feet
             p.Ellipse(X + 24, 17 + bob * 0.5f, 15 + o, 14 + o, ink, 0);                           // body
@@ -162,6 +162,13 @@ namespace Krotoboom.Game
             p.Ellipse(X + 16 + stepL, 4 + liftL, 7, 4, furDark, 0.4f);
             p.Ellipse(X + 24, 17 + bob * 0.5f, 15, 14, fur, 0.45f);
             p.Ellipse(X + 26, 14 + bob * 0.5f, 9.5f, 9.5f, belly, 0.25f);
+            // Overalls in the team colour: the team reads at a glance, like a bird's colour.
+            float waist = 17 + bob * 0.5f;
+            p.Ellipse(X + 24, 17 + bob * 0.5f, 15, 14, helmet, 0.45f, ceil: waist);
+            p.Rect(X + 25, waist - 1, X + 33, waist + 6, helmet);
+            p.Line(X + 27, waist + 6, X + 22, waist + 13, 1.3f, Dk(helmet, 0.8f));
+            p.Ellipse(X + 29, waist + 3, 1.3f, 1.3f, new Color(1f, 0.85f, 0.3f), 0.2f);
+            p.Line(X + 10.5f, waist, X + 37.5f, waist, 0.5f, Dk(helmet, 0.6f));
             p.Ellipse(X + 32 + stepR, 4 + liftR, 7, 4, furDark, 0.4f);
             for (int i = 0; i < 3; i++) p.Ellipse(X + 37 + stepR + i * 1.8f, 2.6f + liftR, 1.1f, 1.6f, claw, 0.2f);
             p.Ellipse(hx + 26, 33 + bob, 14, 12, fur, 0.45f);
@@ -220,7 +227,7 @@ namespace Krotoboom.Game
             p.Ellipse(X + 35 + armX, 17 + bob * 0.5f + armY, 5, 4, fur, 0.4f);
             for (int i = 0; i < 3; i++) p.Ellipse(X + 39.5f + armX, 15.5f + bob * 0.5f + armY + i * 1.6f, 1.6f, 0.9f, claw, 0.2f);
 
-            var sp = p.ToSprite(new Vector2((X + 24f) / 56f, 0f));
+            var sp = p.ToSprite(new Vector2((X + 24f) / 58f, 0f));
             _moles[team, pose] = sp;
             return sp;
         }
@@ -290,10 +297,10 @@ namespace Krotoboom.Game
             }
 
             /// <summary>Filled ellipse; shade gives it a round, lit-from-the-upper-left look. Pixels below top are skipped.</summary>
-            public void Ellipse(float cx, float cy, float rx, float ry, Color c, float shade, float top = float.MinValue)
+            public void Ellipse(float cx, float cy, float rx, float ry, Color c, float shade, float top = float.MinValue, float ceil = float.MaxValue)
             {
                 int x0 = Mathf.Max(0, (int)((cx - rx - 1) * _s)), x1 = Mathf.Min(_w - 1, (int)((cx + rx + 1) * _s));
-                int y0 = Mathf.Max(0, (int)((Mathf.Max(cy - ry, top) - 1) * _s)), y1 = Mathf.Min(_h - 1, (int)((cy + ry + 1) * _s));
+                int y0 = Mathf.Max(0, (int)((Mathf.Max(cy - ry, top) - 1) * _s)), y1 = Mathf.Min(_h - 1, (int)((Mathf.Min(cy + ry, ceil) + 1) * _s));
                 float rmin = Mathf.Min(rx, ry) * _s;
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
@@ -303,6 +310,7 @@ namespace Krotoboom.Game
                         float r = Mathf.Sqrt(nx * nx + ny * ny);
                         float cov = Mathf.Clamp01((1f - r) * rmin + 0.5f);
                         if (uy < top) cov *= Mathf.Clamp01((uy - top) * _s + 0.5f);
+                        if (uy > ceil) cov *= Mathf.Clamp01((ceil - uy) * _s + 0.5f);
                         if (cov <= 0) continue;
                         Color col = c;
                         if (shade > 0)

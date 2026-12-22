@@ -12,6 +12,7 @@ namespace Krotoboom.Game
         readonly Block _b;
         readonly SpriteRenderer _sr, _shadow;
         const int Res = 2; // texture pixels per map pixel: crisp edges when zoomed in
+        const float Pad = 2.6f; // the chunky ink outline reaches this far outside the collider
         readonly Texture2D _tex;
         readonly int _w, _h;
         readonly float _ox, _oy; // texture origin relative to the block centre
@@ -32,8 +33,8 @@ namespace Krotoboom.Game
             float area = 0;
             for (int i = 0; i < b.Verts.Length; i++) { var a = b.Verts[i]; var c = b.Verts[(i + 1) % b.Verts.Length]; area += a.x * c.y - c.x * a.y; }
             _rect = b.Verts.Length == 4 && !b.IsStairs && Mathf.Abs(area) * 0.5f > (maxX - minX) * (maxY - minY) * 0.97f;
-            _ox = Mathf.Floor(minX) - 1; _oy = Mathf.Floor(minY) - 1;
-            _w = (Mathf.CeilToInt(maxX - _ox) + 2) * Res; _h = (Mathf.CeilToInt(maxY - _oy) + 2) * Res;
+            _ox = Mathf.Floor(minX) - 4; _oy = Mathf.Floor(minY) - 4;
+            _w = (Mathf.CeilToInt(maxX - _ox) + 5) * Res; _h = (Mathf.CeilToInt(maxY - _oy) + 5) * Res;
             _tex = new Texture2D(_w, _h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var go = new GameObject("BlockView" + b.Id);
             go.transform.SetParent(parent, false);
@@ -102,11 +103,12 @@ namespace Krotoboom.Game
                 {
                     float lx = (x + 0.5f) / Res + _ox, ly = (y + 0.5f) / Res + _oy;
                     float d = Inside(lx, ly, out float nx, out float ny);
-                    float cov = Mathf.Clamp01(d * Res + 0.5f);
+                    float cov = Mathf.Clamp01((d + Pad) * Res + 0.5f);
                     if (cov <= 0) continue;
                     Color32 col;
                     const float edge = 1.3f;
-                    if (kenney)
+                    if (d < (kenney ? 0.6f : edge)) col = _b.Mat == Mat.Glass ? new Color32(40, 78, 100, 255) : Ink;
+                    else if (kenney)
                     {
                         // 9-slice along the long axis: the ends keep their caps, the middle repeats.
                         float u = (horiz ? lx - _bx0 : _by1 - ly) * scale, v = (horiz ? ly - _by0 : lx - _bx0) * scale;
@@ -120,10 +122,10 @@ namespace Krotoboom.Game
                         if (col.a < 8) continue;
                         col = new Color32((byte)Mathf.Min(255, col.r * tint.r), (byte)Mathf.Min(255, col.g * tint.g), (byte)Mathf.Min(255, col.b * tint.b), col.a);
                         int tx = Mathf.FloorToInt(lx - _ox), ty = Mathf.FloorToInt(ly - _oy);
-                        if (dmg > 0.7f && TerrainRenderer.Crack(_b.Id + 1, tx, ty, dmg)) col = TerrainRenderer.Shade(col, -0.5f);
+                        // Cracks grow in stages: hairlines first, then the cracked texture, then deep splits.
+                        if (dmg > 0.2f && TerrainRenderer.Crack(_b.Id + 1, tx, ty, dmg * (dmg > 0.7f ? 1f : 0.75f))) col = TerrainRenderer.Shade(col, dmg > 0.7f ? -0.6f : -0.4f);
                         if (ch > 0) col = Color32.Lerp(col, new Color32(34, 24, 20, col.a), Mathf.Min(0.85f, ch));
                     }
-                    else if (d < edge) col = _b.Mat == Mat.Glass ? new Color32(70, 110, 130, 255) : Ink;
                     else
                     {
                         // Texture in block space so patterns move with the block.
@@ -168,18 +170,23 @@ namespace Krotoboom.Game
             return best;
         }
 
-        /// <summary>The ramp is drawn as steps with a stringer underneath.</summary>
+        /// <summary>The ramp is drawn as wide wooden treads with a darker stringer underneath.</summary>
         Color32 Stairs(float lx, float ly)
         {
             var v = _b.Verts;
-            // Bottom edge runs from vertex 0 to 1 (counter-clockwise ramp): treads every 8 px along x.
             float x0 = Mathf.Min(v[0].x, v[1].x), x1 = Mathf.Max(v[0].x, v[1].x);
-            float t = (lx - x0) / Mathf.Max(1f, x1 - x0);
-            int step = (int)((lx - x0) / 8f);
-            bool seam = ((int)(lx - x0) % 8) == 0 || ((int)ly % 6) == 0;
-            float n = (step * 13 % 7) / 7f;
-            var c = new Color32((byte)(170 + n * 14), (byte)(116 + n * 10), (byte)(64 + n * 6), 255);
-            return seam ? new Color32(96, 62, 34, 255) : c;
+            // Height of the lower edge here, so the stringer follows the slope.
+            float t = Mathf.Clamp01((lx - x0) / Mathf.Max(1f, x1 - x0));
+            float yb0 = v[0].x < v[1].x ? v[0].y : v[1].y, yb1 = v[0].x < v[1].x ? v[1].y : v[0].y;
+            float above = ly - Mathf.Lerp(yb0, yb1, t);
+            int step = Mathf.FloorToInt((lx - x0) / 18f);
+            float u = (lx - x0) - step * 18f;
+            float n = (step * 13 % 5) / 5f;
+            var tread = new Color32((byte)(204 + n * 16), (byte)(134 + n * 10), (byte)(66 + n * 6), 255);
+            if (above < 5f) return new Color32(132, 80, 40, 255);           // stringer
+            if (u < 1.6f) return new Color32(96, 56, 28, 255);              // gap between treads
+            if (u < 4f) return TerrainRenderer.Shade(tread, 0.18f);           // lit front edge
+            return tread;
         }
     }
 }

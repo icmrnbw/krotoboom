@@ -143,8 +143,8 @@ namespace Krotoboom.Game
             // Time of day: warm sunset, deep blue night.
             Color dayTint = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.58f), Dusk);
             dayTint = Color.Lerp(dayTint, new Color(0.16f, 0.2f, 0.4f), Night);
-            Color hillTint = Color.Lerp(Color.white, new Color(0.9f, 0.66f, 0.62f), Dusk);
-            hillTint = Color.Lerp(hillTint, new Color(0.22f, 0.26f, 0.42f), Night);
+            Color hillTint = Color.Lerp(Color.white, new Color(0.66f, 0.52f, 0.68f), Dusk);  // hills sink into a violet haze, towers stay in front
+            hillTint = Color.Lerp(hillTint, new Color(0.17f, 0.2f, 0.34f), Night);
             if (_sky != null) _sky.color = skyTint * dayTint;
             foreach (var h in _hills) h.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f) * hillTint;
             if (_sun != null)

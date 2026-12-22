@@ -244,9 +244,10 @@ namespace Krotoboom.Game
             // Three layers of hills with parallax and haze: far mountains, mid hills, near woods.
             _layers.Clear();
             _hillViews.Clear();
-            AddHills(mask, "Mountains", 11, 0.86f, -40f, new Color(0.56f, 0.64f, 0.82f), new Color(0.72f, 0.8f, 0.92f), 95, 55, ridged: true, snow: true, trees: 0, order: -95);
-            AddHills(mask, "Hills", 23, 0.72f, 40f, new Color(0.42f, 0.62f, 0.6f), new Color(0.58f, 0.75f, 0.78f), 60, 35, ridged: false, snow: false, trees: 1, order: -92);
-            AddHills(mask, "Woods", 37, 0.58f, 120f, new Color(0.32f, 0.55f, 0.38f), new Color(0.46f, 0.66f, 0.54f), 38, 22, ridged: false, snow: false, trees: 2, order: -90);
+            // Background colours are muted towards the sky haze so towers and moles stand out in front.
+            AddHills(mask, "Mountains", 11, 0.86f, -40f, Mute(new Color(0.56f, 0.64f, 0.82f), 0.45f), Mute(new Color(0.72f, 0.8f, 0.92f), 0.45f), 95, 55, ridged: true, snow: true, trees: 0, order: -95);
+            AddHills(mask, "Hills", 23, 0.72f, 40f, Mute(new Color(0.42f, 0.62f, 0.6f), 0.35f), Mute(new Color(0.58f, 0.75f, 0.78f), 0.35f), 60, 35, ridged: false, snow: false, trees: 1, order: -92);
+            AddHills(mask, "Woods", 37, 0.58f, 120f, Mute(new Color(0.32f, 0.55f, 0.38f), 0.22f), Mute(new Color(0.46f, 0.66f, 0.54f), 0.22f), 38, 22, ridged: false, snow: false, trees: 2, order: -90);
             _hills = _layers[_layers.Count - 1].T;
 
             // Water: back layer behind terrain, front layer in front with transparency.
@@ -458,6 +459,13 @@ namespace Krotoboom.Game
         SpriteRenderer _sun;
 
         /// <summary>One tiling layer of hills: smooth or ridged profile, hazy towards the foot, snow caps or trees.</summary>
+        static Color Mute(Color c, float k)
+        {
+            float g = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+            var grey = new Color(g, g, g);
+            return Color.Lerp(Color.Lerp(c, grey, k * 0.6f), new Color(0.78f, 0.86f, 0.95f), k * 0.6f);
+        }
+
         void AddHills(TerrainMask mask, string name, int seed, float parallax, float yOff, Color top, Color haze,
                       float baseH, float amp, bool ridged, bool snow, int trees, int order)
         {
@@ -967,7 +975,7 @@ namespace Krotoboom.Game
                 var label = _hud.MoleLabel(m.Id, Art.TeamColors[m.Team]);
                 label.gameObject.SetActive(m.Alive && _phase != Phase.Curtain);
                 label.text = $"{m.Name}\n{m.Hp}";
-                _hud.PlaceAtWorld(label.rectTransform, _cam, new Vector3(m.X, m.Y + 62));
+                _hud.PlaceAtWorld(label.rectTransform, _cam, new Vector3(m.X, m.Y + 68));
             }
 
             // Active mole marker
@@ -1159,7 +1167,7 @@ namespace Krotoboom.Game
             var p = _cam.transform.position;
             float W = _world.Mask.Width, H = _world.Mask.Height;
             p.x = w * 2 >= W + 400 ? W / 2 : Mathf.Clamp(p.x, w - 200, W + 200 - w);
-            p.y = h * 2 >= H ? H / 2 : Mathf.Clamp(p.y, h + 20, H - h);
+            p.y = h * 2 >= H ? H / 2 : Mathf.Clamp(p.y, h - 60, H - h); // may dip under the sea floor line: more water, less empty sky
             p.z = -10;
             _cam.transform.position = p;
         }

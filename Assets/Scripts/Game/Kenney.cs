@@ -63,11 +63,11 @@ namespace Krotoboom.Game
             string n; tint = Color.white;
             switch (mat)
             {
-                case Mat.Wood: n = "wood"; break;
-                case Mat.Concrete: n = "stone"; break;
-                case Mat.RConcrete: n = "stone"; tint = new Color(0.72f, 0.76f, 0.86f); break;
-                case Mat.Brick: n = "stone"; tint = new Color(1.25f, 0.68f, 0.52f); break;
-                case Mat.Steel: n = "metal"; tint = new Color(0.92f, 0.95f, 1.05f); break;
+                case Mat.Wood: n = "wood"; tint = new Color(1.12f, 0.98f, 0.82f); break;
+                case Mat.Concrete: n = "stone"; tint = new Color(1.08f, 1.02f, 0.9f); break;
+                case Mat.RConcrete: n = "stone"; tint = new Color(0.8f, 0.8f, 0.84f); break;
+                case Mat.Brick: n = "stone"; tint = new Color(1.4f, 0.62f, 0.42f); break;
+                case Mat.Steel: n = "metal"; tint = new Color(0.72f, 0.9f, 1.2f); break;
                 case Mat.Glass: n = "glass"; break;
                 default: px = null; w = h = 0; return false;
             }
