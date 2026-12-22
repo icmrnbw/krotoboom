@@ -18,6 +18,8 @@ namespace Krotoboom.Core
         public const byte Concrete = 8;
         public const byte Steel = 9;
         public const byte RConcrete = 10;
+        /// <summary>Building foam: only ever a block, never in the mask.</summary>
+        public const byte Foam = 11;
         public const byte TypeMask = 0x0F;
         public const byte Burnt = 0x10;
 

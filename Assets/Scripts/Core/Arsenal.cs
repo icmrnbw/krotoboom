@@ -26,7 +26,7 @@ namespace Krotoboom.Core
         /// </summary>
         public static float BeamResist(byte m) => m switch
         {
-            Mat.Straw => 0.15f, Mat.Glass => 0.2f, Mat.Wood => 0.35f, Mat.Stairs => 0.35f, Mat.Brick => 1.0f,
+            Mat.Straw => 0.15f, Mat.Foam => 0.25f, Mat.Glass => 0.2f, Mat.Wood => 0.35f, Mat.Stairs => 0.35f, Mat.Brick => 1.0f,
             Mat.Steel => 1.6f, Mat.Concrete => 2.4f, Mat.RConcrete => 3.0f, Mat.Stone => 2.0f, Mat.Dirt => 0.5f, _ => 1f,
         };
 
@@ -268,7 +268,7 @@ namespace Krotoboom.Core
                 // Only rubble gives way. Leaning on a standing wall used to wake the whole tower and drag it along.
                 if (b.InPlace) continue;
                 if (!BoxOverlaps(b, Math.Min(x0, x1), y0, Math.Max(x0, x1), y1)) continue;
-                float dv = Math.Min(4f, 2000f / Math.Max(1f, b.Mass));
+                float dv = b.IsFoam ? 1f : Math.Min(4f, 2000f / Math.Max(1f, b.Mass));
                 if (dv < 0.3f) continue;
                 _physics?.Impulse(b, dir * dv, 0, 0);
             }

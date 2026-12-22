@@ -19,6 +19,8 @@ namespace Krotoboom.Core
         public bool WalkingThisTick;
         public float StillTime;
         public float DigTime, DigDX, DigDY;   // digging a tunnel: seconds left and direction
+        public int ClingTick = -9;            // last tick it climbed foam with its claws
+        public bool Climbing;
 
         public const int HalfW = 6, H = 22;         // the box that walks and bumps into things
         public const int HitHalfW = 13, HitH = 50;  // the body that shots can hit
@@ -167,7 +169,7 @@ namespace Krotoboom.Core
         /// Mole collision box. Wood (stairs) only counts at the feet row, so moles walk up stairs
         /// but pass under and jump through them; nothing can get boxed in beneath a staircase.
         /// </summary>
-        bool BoxHit(float x, float y, bool woodAtFeet = true)
+        bool BoxHit(float x, float y, bool woodAtFeet = true, bool foam = true)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
             for (int py = yi; py <= yi + Mole.H - 1; py++)
@@ -180,9 +182,11 @@ namespace Krotoboom.Core
                     return true;
                 }
             float x0 = xi - Mole.HalfW, x1 = xi + Mole.HalfW + 1, y0 = yi, y1 = yi + Mole.H;
-            foreach (var b in Blocks)
+            var near = _grid.Around(x0, y0, x1, y1);
+            while (near.Next(out int i))
             {
-                if (b.Broken || b.Background) continue;
+                var b = Blocks[i];
+                if (b.Broken || b.Background || (b.IsFoam && !foam)) continue;
                 if (b.IsStairs) { if (woodAtFeet && BoxOverlaps(b, x0, y0, x1, y0 + 1)) return true; continue; }
                 if (BoxOverlaps(b, x0, y0, x1, y1)) return true;
             }
@@ -197,11 +201,12 @@ namespace Krotoboom.Core
         {
             if (m.Drowned) return;
             m.WalkingThisTick = false;
+            m.Climbing = m.ClingTick >= Tick - 1 && dir != 0;
             if (m.DigTime > 0) { StepDig(m); return; }
 
             if (m.Grounded && !m.Knocked)
             {
-                if (!GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
+                if (!GroundBelow(m) && !m.Climbing) { m.Grounded = false; m.FallStartY = m.Y; }
                 else if (m.Alive && (jump || backflip))
                 {
                     m.Grounded = false; m.FallStartY = m.Y;
@@ -215,7 +220,12 @@ namespace Krotoboom.Core
                     while (Math.Abs(m.WalkAcc) >= 1f)
                     {
                         int s = Math.Sign(m.WalkAcc); m.WalkAcc -= s;
-                        if (!WalkStep(m, s)) { m.WalkAcc = 0; PushBlocksAhead(m, s); break; }
+                        if (m.Climbing && ClimbFoam(m, s)) { m.WalkingThisTick = true; continue; }
+                        if (!WalkStep(m, s))
+                        {
+                            if (ClimbFoam(m, s)) { m.WalkingThisTick = true; continue; }
+                            m.WalkAcc = 0; PushBlocksAhead(m, s); break;
+                        }
                         m.WalkingThisTick = true;
                         if (!m.Grounded) break;
                     }
@@ -274,18 +284,51 @@ namespace Krotoboom.Core
         bool WalkStep(Mole m, int s)
         {
             float nx = m.X + s;
-            for (int up = 0; up <= StepUp; up++)
+            int most = StepUp;
+            for (int up = 0; up <= most; up++)
             {
+                // Bubbles of foam are lumpy but easy to clamber over.
+                if (up == StepUp && BoxHit(nx, m.Y + up) && !BoxHit(nx, m.Y + up, true, foam: false)) most = 17;
                 if (!BoxHit(nx, m.Y + up))
                 {
                     m.X = nx; m.Y += up;
                     // Follow the slope down.
                     int down = 0;
                     while (down < StepUp && !GroundBelow(m)) { m.Y -= 1; down++; }
-                    if (!GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y + down; m.VX = s * WalkSpeed * 0.6f; m.VY = 0; }
+                    if (!GroundBelow(m))
+                    {
+                        if (m.Climbing) { m.Y += down; m.ClingTick = Tick; return true; }
+                        m.Grounded = false; m.FallStartY = m.Y + down; m.VX = s * WalkSpeed * 0.6f; m.VY = 0;
+                    }
                     return true;
                 }
             }
+            return false;
+        }
+
+        /// <summary>Pressed against foam, a mole digs its claws in and climbs, round small overhangs too.</summary>
+        bool ClimbFoam(Mole m, int s)
+        {
+            if (!FoamIn(m.X + (m.Climbing ? 8 : 2) * s, m.Y + 2)) return false;
+            for (int back = 0; back <= 8; back++)
+            {
+                if (back > 0 && BoxHit(m.X - back * s, m.Y)) return false;
+                if (BoxHit(m.X - back * s, m.Y + 1)) continue;
+                m.X -= back * s; m.Y += 1;
+                m.ClingTick = Tick; m.Climbing = true;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Is there building foam in a mole's box standing here?</summary>
+        bool FoamIn(float x, float y)
+        {
+            if (_foam.Count == 0) return false;
+            float x0 = x - Mole.HalfW, x1 = x + Mole.HalfW + 1, y1 = y + Mole.H;
+            var near = _grid.Around(x0, y, x1, y1);
+            while (near.Next(out int i))
+                if (Blocks[i].IsFoam && !Blocks[i].Broken && BoxOverlaps(Blocks[i], x0, y, x1, y1)) return true;
             return false;
         }
 
@@ -520,7 +563,7 @@ namespace Krotoboom.Core
             for (int i = 0; i < n; i++)
             {
                 float nx = p.X + sx, ny = p.Y + sy;
-                var mole = p.Type == WeaponType.Dynamite ? null : HitsMole(p, nx, ny);
+                var mole = p.Type == WeaponType.Dynamite || p.Type == WeaponType.FoamBlob ? null : HitsMole(p, nx, ny);
                 bool terrain = HitsTerrain(nx, ny, r);
                 if (p.Type == WeaponType.Drill && (mole != null || terrain))
                 {
@@ -536,11 +579,12 @@ namespace Krotoboom.Core
                 if (def.Impact && (mole != null || terrain))
                 {
                     p.X = nx; p.Y = ny;
-                    if (p.Type != WeaponType.Harpoon && p.Type != WeaponType.Flame && p.Type != WeaponType.Foam) return 1;
+                    if (p.Type != WeaponType.Harpoon && p.Type != WeaponType.Flame && p.Type != WeaponType.Foam && p.Type != WeaponType.FoamBlob) return 1;
                     if (!events) return 1;
                     var hit = mole == null ? BlockAt(nx, ny, r) : null;
                     if (p.Type == WeaponType.Harpoon) HarpoonHit(p, mole, hit);
                     else if (p.Type == WeaponType.Foam) FoamHit(nx, ny);
+                    else if (p.Type == WeaponType.FoamBlob) FoamStick(hit, nx, ny, Math.Sign(p.VX));
                     else FlameHit(p, mole, hit);
                     return 2;
                 }
@@ -588,6 +632,11 @@ namespace Krotoboom.Core
                 bool slow = Math.Abs(p.VX) + Math.Abs(p.VY) < 45f;
                 p.Fuse -= slow ? Dt * 8f : Dt;
                 if (p.Fuse <= 0) { if (events) Digs.Add(new DigEvent { X = p.X, Y = p.Y }); return 2; }
+            }
+            if (p.Type == WeaponType.FoamBlob && p.Y < WaterLevel + 2)
+            {
+                if (events) FoamStick(null, p.X, WaterLevel, Math.Sign(p.VX)); // foam floats
+                return 2;
             }
             if (p.Y < WaterLevel - 8)
             {

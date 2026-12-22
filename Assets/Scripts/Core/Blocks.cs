@@ -10,38 +10,38 @@ namespace Krotoboom.Core
         public static int Hp(byte m) => m switch
         {
             Mat.Straw => 40, Mat.Wood => 120, Mat.Stairs => 120, Mat.Glass => 12, Mat.Brick => 220,
-            Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, _ => 200,
+            Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, Mat.Foam => 60, _ => 200,
         };
         /// <summary>Mass per pixel (the physics uses it as density).</summary>
         public static float Density(byte m) => m switch
         {
             Mat.Straw => 0.3f, Mat.Wood => 0.6f, Mat.Stairs => 0.6f, Mat.Glass => 1.0f, Mat.Brick => 1.6f,
-            Mat.Concrete => 2.0f, Mat.Steel => 3.0f, Mat.RConcrete => 2.4f, _ => 1.5f,
+            Mat.Concrete => 2.0f, Mat.Steel => 3.0f, Mat.RConcrete => 2.4f, Mat.Foam => 0.12f, _ => 1.5f,
         };
         public static float Friction(byte m) => m switch
         {
-            Mat.Straw => 0.9f, Mat.Glass => 0.35f, Mat.Steel => 0.45f, Mat.Wood => 0.75f, Mat.Stairs => 0.75f, _ => 0.7f,
+            Mat.Straw => 0.9f, Mat.Foam => 0.9f, Mat.Glass => 0.35f, Mat.Steel => 0.45f, Mat.Wood => 0.75f, Mat.Stairs => 0.75f, _ => 0.7f,
         };
         /// <summary>Impact damage multiplier: glass shatters, steel shrugs it off.</summary>
         public static float Fragility(byte m) => m switch
         {
             Mat.Straw => 0.5f, Mat.Wood => 0.8f, Mat.Stairs => 0.8f, Mat.Glass => 3f, Mat.Brick => 1f,
-            Mat.Concrete => 0.8f, Mat.Steel => 0.3f, Mat.RConcrete => 0.5f, _ => 1f,
+            Mat.Concrete => 0.8f, Mat.Steel => 0.3f, Mat.RConcrete => 0.5f, Mat.Foam => 0.12f, _ => 1f,
         };
         /// <summary>Chance to catch fire (0 = never).</summary>
         public static float Flammability(byte m) => m switch
         {
-            Mat.Straw => 1f, Mat.Wood => 0.45f, Mat.Stairs => 0.45f, _ => 0f,
+            Mat.Straw => 1f, Mat.Foam => 0.9f, Mat.Wood => 0.45f, Mat.Stairs => 0.45f, _ => 0f,
         };
         /// <summary>Hit points lost per second while burning.</summary>
         public static float BurnRate(byte m) => m switch
         {
-            Mat.Straw => 6f, Mat.Wood => 5f, Mat.Stairs => 5f, _ => 0f,
+            Mat.Straw => 6f, Mat.Foam => 12f, Mat.Wood => 5f, Mat.Stairs => 5f, _ => 0f,
         };
         public static string Name(byte m) => m switch
         {
             Mat.Straw => "солома", Mat.Wood => "дерево", Mat.Stairs => "лестница", Mat.Glass => "стекло", Mat.Brick => "кирпич",
-            Mat.Concrete => "бетон", Mat.Steel => "сталь", Mat.RConcrete => "железобетон", _ => "?",
+            Mat.Concrete => "бетон", Mat.Steel => "сталь", Mat.RConcrete => "железобетон", Mat.Foam => "пена", _ => "?",
         };
     }
 
@@ -104,6 +104,9 @@ namespace Krotoboom.Core
         public float Charred;            // 0..1
         public float Acid, Eaten;        // acid on it now, and how much it has been eaten away (0..1)
         public float Foam;               // seconds of protection left from soda foam
+        public float Grow = 1f;          // a bubble of building foam swelling up, 0..1
+        public float Load, LoadSent, Standing, Bearing; // extra weight on building foam: moles, minus what the water carries
+        public bool IsFoam;              // a bubble of building foam
         public float X, Y, Angle;        // pose (centroid)
         public float VX, VY, W;          // velocity, px/s and rad/s
         public bool Awake;
@@ -137,6 +140,12 @@ namespace Krotoboom.Core
         void Add(Block b);
         /// <summary>Bolts block a to block b at the given world point (breaks under load).</summary>
         void Joint(Block a, Block b, float x, float y);
+        /// <summary>Glues a bubble of foam to a block, or to the ground when b is null, at a world point. Bends and tears under load.</summary>
+        void Weld(Block a, Block b, float x, float y);
+        /// <summary>Lets two blocks overlap without pushing each other apart.</summary>
+        void PassThrough(Block a, Block b);
+        /// <summary>Extra weight resting on a block (negative: something lifts it), and whether it is in water.</summary>
+        void Load(Block b, float mass, bool wet);
         void Remove(Block b);
         void Step(float dt);
         /// <summary>Runs the simulation for a while with nothing else going on, then puts every body to sleep.</summary>
@@ -177,11 +186,13 @@ namespace Krotoboom.Core
                 value.Settle(240, Dt);
                 foreach (var b in Blocks)
                 {
+                    b.Awake = true; // so that the pose is read although the body sleeps
                     value.Sync(b);
                     b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
                     b.PendingImpact = 0; b.PendingOther = null;
                     b.HomeX = b.X; b.HomeY = b.Y; b.HomeAngle = b.Angle;
                 }
+                RebuildGrid();
             }
         }
 
@@ -207,6 +218,7 @@ namespace Krotoboom.Core
                 b.Radius = (float)Math.Sqrt(r2);
                 Blocks.Add(b);
             }
+            RebuildGrid();
         }
 
         // ---------------- geometry ----------------
@@ -263,19 +275,6 @@ namespace Krotoboom.Core
             }
             if (isIn) { nx = inx; ny = iny; return inside; }
             return best;
-        }
-
-        /// <summary>The block a point is in (within r), for shots; background posts don't count.</summary>
-        Block BlockAt(float x, float y, float r)
-        {
-            foreach (var b in Blocks)
-            {
-                if (b.Broken || b.Background) continue;
-                float dx = b.X - x, dy = b.Y - y, rr = b.Radius + r;
-                if (dx * dx + dy * dy > rr * rr) continue;
-                if (Distance(b, x, y, out _, out _) <= r) return b;
-            }
-            return null;
         }
 
         /// <summary>Solid ground or a block at a point.</summary>
@@ -336,18 +335,24 @@ namespace Krotoboom.Core
         {
             if (_physics == null) return;
             _physics.Step(Dt);
+            bool moved = false;
             foreach (var b in Blocks)
             {
                 if (b.Broken) continue;
+                bool was = b.Awake;
                 _physics.Sync(b);
-                b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
                 if (b.HitCooldown > 0) b.HitCooldown -= Dt;
-                if (b.Y + b.Radius < WaterLevel - 10 || b.X < -400 || b.X > Mask.Width + 400)
+                if (!b.Awake && !was) continue;
+                moved = true;
+                b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
+                if (b.Y + b.Radius < WaterLevel - (b.IsFoam ? 90 : 10) || b.X < -400 || b.X > Mask.Width + 400)
                 {
                     if (b.Y < WaterLevel) Splashes.Add(new SplashEvent { X = b.X, Size = Math.Min(4f, 1f + b.Area / 4000f) });
                     b.Broken = true; b.Burning = false; _physics.Remove(b);
                 }
             }
+            if (moved) RebuildGrid();
+            StepFoam();
             // Hard knocks hurt.
             foreach (var b in Blocks)
             {
@@ -386,7 +391,7 @@ namespace Krotoboom.Core
                     float rx = m.X - b.X, ry = m.CenterY - b.Y;
                     float vx = b.VX - b.W * ry, vy = b.VY + b.W * rx;
                     float v = (float)Math.Sqrt(vx * vx + vy * vy);
-                    if (v > 110f && b.Crushed.Add(m.Id))
+                    if (v > 110f && !b.IsFoam && b.Crushed.Add(m.Id))
                     {
                         int dmg = (int)Math.Min(40f, v / 12f * Math.Min(1f, 0.3f + b.Mass / 4000f));
                         Hurt(m, dmg);
@@ -399,7 +404,7 @@ namespace Krotoboom.Core
                 // Only a block that moved into the mole squeezes it out (a mole hopping up through
                 // a staircase is not stuck).
                 if (pushed && BoxHit(m.X, m.Y)) { Unstick(m); if (m.Grounded && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; } }
-                else if (m.Grounded && !m.Knocked && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
+                else if (m.Grounded && !m.Knocked && m.ClingTick != Tick && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
             }
         }
 

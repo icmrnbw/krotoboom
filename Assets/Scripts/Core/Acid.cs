@@ -24,7 +24,7 @@ namespace Krotoboom.Core
         public static float AcidRate(byte m) => m switch
         {
             Mat.Steel => 15f, Mat.RConcrete => 13f, Mat.Concrete => 11f, Mat.Brick => 7f,
-            Mat.Wood => 2.4f, Mat.Stairs => 2.4f, Mat.Straw => 1.6f, Mat.Glass => 0.03f, _ => 5f,
+            Mat.Wood => 2.4f, Mat.Stairs => 2.4f, Mat.Straw => 1.6f, Mat.Foam => 14f, Mat.Glass => 0.03f, _ => 5f,
         };
 
         const float DropAmount = 0.3f;

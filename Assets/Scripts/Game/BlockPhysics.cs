@@ -21,7 +21,6 @@ namespace Krotoboom.Game
         readonly Dictionary<int, GameObject> _chunks = new Dictionary<int, GameObject>();
         readonly PhysicsMaterial2D[] _mats = new PhysicsMaterial2D[16];
         readonly PhysicsMaterial2D _groundMat;
-        readonly List<Collider2D> _frame = new List<Collider2D>(), _front = new List<Collider2D>(), _beams = new List<Collider2D>();
 
         sealed class Handle
         {
@@ -33,6 +32,7 @@ namespace Krotoboom.Game
             public Vector2 LocalPos;          // pose relative to the parent body
             public float LocalAngle;
             public readonly List<Handle> Children = new List<Handle>();
+            public bool Still;                // held back a little because it hardly moves
         }
 
         sealed class Contact : MonoBehaviour
@@ -52,6 +52,14 @@ namespace Krotoboom.Game
 
         readonly Dictionary<Collider2D, Block> _lookup = new Dictionary<Collider2D, Block>();
 
+        /// <summary>Foam glued to a block or to the ground.</summary>
+        sealed class Seam { public Handle A, B; public FixedJoint2D Joint; public Vector2 At; }
+        readonly List<Seam> _seams = new List<Seam>();
+        const int GroundLayer = 30, FrameLayer = 29, FrontLayer = 28;
+        // How hard foam bends and when a seam tears (in the engine's units: 100 px = 1 m, a bubble weighs about 0.05 N).
+        public static float SeamStiffness = 50f, SeamDamping = 1f, SeamForce = 13f, SeamTorque = 1.3f;
+        const float FoamDamping = 0.8f, FoamSpin = 1.5f, WaterDamping = 5f;
+
         public BlockPhysics(TerrainMask mask, Transform parent = null)
         {
             _mask = mask;
@@ -64,8 +72,12 @@ namespace Krotoboom.Game
             Physics2D.velocityIterations = 24;
             Physics2D.positionIterations = 8;
             Physics2D.defaultContactOffset = 0.005f;
-            Physics2D.linearSleepTolerance = 0.04f;   // 4 px/s: tall stacks creep slower than that and should rest
+            // Tall stacks creep slower than 7 px/s and should rest. The sooner they do, the less a tower
+            // leans each time it is woken.
+            Physics2D.linearSleepTolerance = 0.07f;
             Physics2D.angularSleepTolerance = 3f;
+            Physics2D.timeToSleep = 0.28f;
+            Physics2D.IgnoreLayerCollision(FrontLayer, FrameLayer, true);
             _groundMat = new PhysicsMaterial2D("ground") { friction = 0.8f, bounciness = 0f };
         }
 
@@ -76,7 +88,9 @@ namespace Krotoboom.Game
 
         public void Add(Block b)
         {
-            var go = new GameObject("Block" + b.Id);
+            // Posts stand in depth: they hold beams but pass through walls, sills, stairs and foam. This goes by
+            // layers: telling colliders in pairs to ignore each other wakes both, and with them whole towers.
+            var go = new GameObject("Block" + b.Id) { layer = b.Layer == BlockLayer.Frame ? FrameLayer : b.Layer == BlockLayer.Front ? FrontLayer : 0 };
             go.transform.SetParent(_root.transform, false);
             go.transform.position = new Vector3(b.X * Scale, b.Y * Scale, 0);
             go.transform.rotation = Quaternion.Euler(0, 0, b.Angle * Mathf.Rad2Deg);
@@ -88,15 +102,11 @@ namespace Krotoboom.Game
             col.density = Materials.Density(b.Mat);
             col.sharedMaterial = MatFor(b.Mat);
             rb.useAutoMass = true;
+            if (b.IsFoam) { rb.linearDamping = FoamDamping; rb.angularDamping = FoamSpin; rb.sleepMode = RigidbodySleepMode2D.StartAwake; }
             var contact = go.AddComponent<Contact>();
             contact.Block = b; contact.Lookup = _lookup;
             _lookup[col] = b;
             b.View = new Handle { Go = go, Body = rb, Collider = col, Block = b };
-
-            // Posts stand in depth: they hold beams but pass through walls, sills and stairs.
-            if (b.Layer == BlockLayer.Frame) { foreach (var o in _front) Physics2D.IgnoreCollision(col, o); _frame.Add(col); }
-            else if (b.Layer == BlockLayer.Front) { foreach (var o in _frame) Physics2D.IgnoreCollision(col, o); _front.Add(col); }
-            else _beams.Add(col);
 
         }
 
@@ -128,12 +138,84 @@ namespace Krotoboom.Game
             ha.LocalAngle = ha.Go.transform.localEulerAngles.z * Mathf.Deg2Rad;
         }
 
+        // ---------------- foam ----------------
+
+        /// <summary>
+        /// Foam is held by springy joints between separate bodies. The sag that makes such joints useless
+        /// for stairs is just what foam should do; past a limit the seam tears.
+        /// </summary>
+        public void Weld(Block a, Block b, float x, float y)
+        {
+            if (!(a.View is Handle ha) || ha.Go == null) return;
+            var hb = b?.View as Handle;
+            if (b != null && (hb == null || hb.Body == null)) return;
+            var p = new Vector2(x * Scale, y * Scale);
+            var j = ha.Go.AddComponent<FixedJoint2D>();
+            j.autoConfigureConnectedAnchor = false;
+            j.connectedBody = hb?.Body;
+            j.anchor = ha.Go.transform.InverseTransformPoint(p);
+            j.connectedAnchor = hb != null ? (Vector2)hb.Body.transform.InverseTransformPoint(p) : p;
+            j.enableCollision = true; // which pairs may overlap is up to PassThrough
+            j.frequency = SeamStiffness; j.dampingRatio = SeamDamping;
+            j.breakForce = SeamForce; j.breakTorque = SeamTorque;
+            if (hb == null) ha.Collider.excludeLayers = 1 << GroundLayer; // it sits in the ground a little
+            _seams.Add(new Seam { A = ha, B = hb, Joint = j, At = p });
+        }
+
+        public void PassThrough(Block a, Block b)
+        {
+            if (a.View is Handle ha && b.View is Handle hb && ha.Collider != null && hb.Collider != null) Physics2D.IgnoreCollision(ha.Collider, hb.Collider);
+        }
+
+        public void Load(Block b, float mass, bool wet)
+        {
+            if (!(b.View is Handle h) || h.Body == null || h.Parent != null) return;
+            h.Body.gravityScale = 1f + mass / b.Mass;
+            h.Body.linearDamping = wet ? WaterDamping : FoamDamping;
+            h.Body.angularDamping = wet ? WaterDamping : FoamSpin;
+            h.Body.WakeUp();
+        }
+
+        /// <summary>Forgets torn seams; what was glued to walls or ground bumps into them again.</summary>
+        void CheckSeams()
+        {
+            for (int i = _seams.Count - 1; i >= 0; i--)
+                if (_seams[i].Joint == null) { Loosen(_seams[i]); _seams.RemoveAt(i); }
+        }
+
+        void Loosen(Seam s)
+        {
+            if (s.A.Go == null || s.A.Collider == null) return;
+            if (s.B == null) { if (!Anchored(s.A, s)) s.A.Collider.excludeLayers = 0; }
+            else if (!s.B.Block.IsFoam && s.B.Collider != null) Physics2D.IgnoreCollision(s.A.Collider, s.B.Collider, false);
+            if (s.A.Body != null) s.A.Body.WakeUp();
+        }
+
+        bool Anchored(Handle a, Seam except)
+        {
+            foreach (var s in _seams) if (s != except && s.A == a && s.B == null && s.Joint != null) return true;
+            return false;
+        }
+
+        /// <summary>Cuts the seams that hold on to a block before it goes, or Unity would pin them to the world.</summary>
+        void CutSeams(Handle h)
+        {
+            for (int i = _seams.Count - 1; i >= 0; i--)
+            {
+                var s = _seams[i];
+                if (s.A != h && s.B != h && (s.B == null || s.B.Body != h.Body || h.Parent != null)) continue;
+                if (s.Joint != null) Object.DestroyImmediate(s.Joint);
+                _seams.RemoveAt(i);
+                if (s.A != h) Loosen(s);
+            }
+        }
+
         public void Remove(Block b)
         {
             if (b.View is Handle h && h.Go != null)
             {
+                CutSeams(h);
                 _lookup.Remove(h.Collider);
-                _frame.Remove(h.Collider); _front.Remove(h.Collider); _beams.Remove(h.Collider);
                 if (h.Parent != null) { h.Parent.Children.Remove(h); h.Body.WakeUp(); }
                 // Blocks bolted on to this one fall free with the velocity they had.
                 foreach (var c in h.Children)
@@ -154,7 +236,27 @@ namespace Krotoboom.Game
             b.Awake = false; b.VX = b.VY = b.W = 0;
         }
 
-        public void Step(float dt) => Physics2D.Simulate(dt);
+        /// <summary>
+        /// Bodies that hardly move are held back a little, as if by static friction. Without this a tall
+        /// tower, once woken, wandered on its thin posts and now and then fell over from a mere touch;
+        /// anything really falling is past this speed at once.
+        /// </summary>
+        const float StillDamping = 8f, StillSpeed = 0.15f, StillSpin = 12f;
+
+        public void Step(float dt)
+        {
+            foreach (var b in _lookup.Values)
+            {
+                if (b.IsFoam || !(b.View is Handle h) || h.Parent != null || h.Body == null || !h.Body.IsAwake()) continue;
+                bool still = h.Body.linearVelocity.sqrMagnitude < StillSpeed * StillSpeed && Mathf.Abs(h.Body.angularVelocity) < StillSpin;
+                if (still == h.Still) continue;
+                h.Still = still;
+                h.Body.linearDamping = still ? StillDamping : LinearDamping;
+                h.Body.angularDamping = still ? StillDamping : AngularDamping;
+            }
+            Physics2D.Simulate(dt);
+            if (_seams.Count > 0) CheckSeams();
+        }
 
         public void Settle(int steps, float dt)
         {
@@ -164,13 +266,20 @@ namespace Krotoboom.Game
                 if (b.View is Handle d && d.Body != null) { d.Body.linearDamping = SettleDamping; d.Body.angularDamping = SettleDamping; }
             for (int i = 0; i < steps; i++) Physics2D.Simulate(dt);
             foreach (var b in _lookup.Values)
-                if (b.View is Handle h && h.Body != null) { h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0; h.Body.linearDamping = LinearDamping; h.Body.angularDamping = AngularDamping; h.Body.Sleep(); }
+                if (b.View is Handle h && h.Body != null)
+                {
+                    h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0;
+                    h.Still = true; h.Body.linearDamping = StillDamping; h.Body.angularDamping = StillDamping;
+                    h.Body.Sleep();
+                }
         }
 
         public void Sync(Block b)
         {
             if (!(b.View is Handle h) || h.Body == null) return;
             var rb = h.Body;
+            bool awake = rb.IsAwake();
+            if (!awake && !b.Awake) return; // nothing has changed since the last time
             // A block's pose is its centroid, which is where its game object sits.
             float a = rb.rotation * Mathf.Deg2Rad;
             Vector2 c = rb.position;
@@ -185,7 +294,7 @@ namespace Krotoboom.Game
             var v = rb.GetPointVelocity(c);
             b.VX = v.x / Scale; b.VY = v.y / Scale;
             b.W = rb.angularVelocity * Mathf.Deg2Rad;
-            b.Awake = rb.IsAwake();
+            b.Awake = awake;
         }
 
         public void Impulse(Block b, float vx, float vy, float spin)
@@ -216,11 +325,27 @@ namespace Krotoboom.Game
             for (int cy = r0; cy <= r1; cy++)
                 for (int cx = c0; cx <= c1; cx++)
                     BuildChunk(cx, cy);
+            // Foam lets go of ground that is no longer there.
+            for (int i = _seams.Count - 1; i >= 0; i--)
+            {
+                var s = _seams[i];
+                if (s.B != null || s.Joint == null || Held(s.At)) continue;
+                Object.DestroyImmediate(s.Joint);
+                _seams.RemoveAt(i);
+                Loosen(s);
+            }
             // Bodies resting on changed ground must notice.
             foreach (var b in _lookup.Values)
                 if (b.View is Handle hh && hh.Body != null
                     && b.X + b.Radius > r.XMin - 8 && b.X - b.Radius < r.XMax + 8 && b.Y + b.Radius > r.YMin - 8 && b.Y - b.Radius < r.YMax + 8)
                     hh.Body.WakeUp();
+        }
+
+        bool Held(Vector2 at)
+        {
+            int x = Mathf.FloorToInt(at.x / Scale), y = Mathf.FloorToInt(at.y / Scale);
+            for (int dy = -5; dy <= 5; dy += 2) for (int dx = -5; dx <= 5; dx += 2) if (_mask.Solid(x + dx, y + dy)) return true;
+            return false;
         }
 
         readonly List<Vector2> _segA = new List<Vector2>(), _segB = new List<Vector2>();
@@ -255,7 +380,7 @@ namespace Krotoboom.Game
                     }
                 }
             if (_segA.Count == 0) return;
-            var go = new GameObject($"GroundChunk_{cx}_{cy}");
+            var go = new GameObject($"GroundChunk_{cx}_{cy}") { layer = GroundLayer };
             go.transform.SetParent(_groundRoot.transform, false);
             _chunks[key] = go;
             foreach (var chain in Chains())

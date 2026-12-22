@@ -355,6 +355,7 @@ namespace Krotoboom.Core
             b.Mass = b.Area * Materials.Density(mat);
             Blocks.Add(b); NewBlocks.Add(b);
             _physics?.Add(b);
+            RebuildGrid();
             return b;
         }
     }

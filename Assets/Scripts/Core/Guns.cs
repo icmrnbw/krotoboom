@@ -46,6 +46,12 @@ namespace Krotoboom.Core
             return false;
         }
 
+        /// <summary>Swings a weapon that is still firing round to a new aim.</summary>
+        public void Steer(Mole m, float angle, float power)
+        {
+            foreach (var b in Bursts) if (b.OwnerId == m.Id) { b.Angle = angle; b.Power = power; }
+        }
+
         void StepBursts()
         {
             for (int i = Bursts.Count - 1; i >= 0; i--)
@@ -63,6 +69,7 @@ namespace Krotoboom.Core
                 {
                     case WeaponType.MachineGun: Bullet(m, b.Type, a, 5.5f, 2600f, 2, 2.4f, 48f, 30f); break;
                     case WeaponType.Soda: Launch(m, WeaponType.Foam, a, (float)_rng.NextDouble(), 0, b.Type); break;
+                    case WeaponType.FoamGun: Launch(m, WeaponType.FoamBlob, a, p, 0, b.Type); break;
                     case WeaponType.Flamethrower: Launch(m, WeaponType.Flame, a, (float)_rng.NextDouble(), 0, b.Type); break;
                     default: Launch(m, b.Type, a, p, b.Fuse, b.Type); break;
                 }
