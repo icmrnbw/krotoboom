@@ -5,6 +5,7 @@ RGB is the plain colour, A tells the game's shader how the spot leans: 128 = neu
 so they follow every crater and crack.
 """
 import random
+from PIL import Image
 from eng import *
 
 PPU = 2
@@ -253,6 +254,43 @@ def glass():
         t.flat(LN(1.6, (x - 32, -10), (x + 106, 138)), '#d9ebe4', .8)
     t.lean[:] = .62
     return t.sheet(.1, .1)
+
+
+def marks(path):
+    """Wear that every block shares, 256 x 256 units, tileable, four grey maps:
+    R cracks (a pixel turns black once damage > 1 - R), G slow noise for wobbly outlines, B quick noise for soot, acid and foam, A chips."""
+    N = 512
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / PPU
+    # cracks: borders of irregular cells, big cells first; bent by noise
+    wx = (fbm(N, N, 40, 5, 2, wrap=True) - .5) * 17
+    wy = (fbm(N, N, 40, 6, 2, wrap=True) - .5) * 17
+    crack = np.zeros((N, N), np.float32)
+    for cell, lo, hi, seed in ((64, .12, .5, 1), (32, .42, .8, 2), (64 / 3, .72, 1.02, 3)):
+        r = np.random.default_rng(seed)
+        n = int(round(256 / cell))
+        px = (np.arange(n)[None, :] + r.uniform(.1, .9, (n, n))) * 256 / n
+        py = (np.arange(n)[:, None] + r.uniform(.1, .9, (n, n))) * 256 / n
+        d1 = np.full((N, N), 1e9, np.float32); d2 = d1.copy()
+        i1 = np.zeros((N, N), np.int32); i2 = i1.copy()
+        k = 0
+        for j in range(n):
+            for i in range(n):
+                dx = np.abs(xx + wx - px[j, i]); dx = np.minimum(dx % 256, 256 - dx % 256)
+                dy = np.abs(yy + wy - py[j, i]); dy = np.minimum(dy % 256, 256 - dy % 256)
+                d = np.hypot(dx, dy)
+                a = d < d1
+                b = (~a) & (d < d2)
+                d2 = np.where(a, d1, np.where(b, d, d2)); i2 = np.where(a, i1, np.where(b, k, i2))
+                d1 = np.where(a, d, d1); i1 = np.where(a, k, i1)
+                k += 1
+        T = r.uniform(lo, hi, (k, k)); T = np.triu(T) + np.triu(T, 1).T
+        thr = T[i1, i2]
+        e = (d2 - d1) * .5
+        crack = np.maximum(crack, 1 - thr - e / 3.4)
+    g = fbm(N, N, 26, 8, 4, wrap=True)
+    b = fbm(N, N, 17, 9, 5, wrap=True)
+    a = fbm(N, N, 24, 10, 3, wrap=True)
+    Image.fromarray((np.clip(np.dstack([crack, g, b, a]), 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(path, optimize=True)
 
 
 ALL = dict(ground=ground, masonry=masonry, brick=brick, wood=wood, concrete=lambda: concrete(0), rconcrete=lambda: concrete(1), steel=steel, straw=straw, glass=glass)

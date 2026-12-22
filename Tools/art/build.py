@@ -1,7 +1,7 @@
 """Renders every picture of the game into Assets/Resources/Comic: python3 build.py [group ...]
 
 Sprites are packed into atlases described by atlas.json (rect, pivot, pixels per unit, 9-slice border).
-Material sheets go in as raw .bytes PNGs: the game reads their pixels and shades blocks and ground itself.
+Material sheets hold plain colour (RGB) and how light or dark the spot leans (A): the shaders add light, dots and ink.
 """
 import json
 import os
@@ -67,6 +67,12 @@ def jobs():
             j.append(('world', f'{TEAM[t]}_flag{f}', 'flag', (t, f)))
     for n in props.ALL:
         j.append(('world', 'prop_' + n, 'prop', (n,)))
+    for f in range(3):
+        j += [('world', f'stairs{f}_{"r" if d > 0 else "l"}', 'stairs', (f, d)) for d in (1, -1)]
+        j.append(('world', f'foam{f}', 'foam', (f,)))
+    j += [('world', n, 'piece', (n,)) for n in props.PIECES] + [('world', f'grass{i}', 'grass', (i,)) for i in range(4)]
+    j += [('world', 'foam_ink', 'foam', (None,)), ('world', 'bubble', 'foam', ('bubble',)), ('world', 'shade', 'shade', ())]
+    j += [('world', 'shot_acid', 'gear', ('acid',)), ('world', 'shot_acidbarrel', 'gear', ('acidbarrel',))]
     for n, fn in (('rocket', 'rocket'), ('shell', 'shell'), ('grenade', 'grenade'), ('cluster', 'cluster'), ('bomblet', 'bomblet'), ('molotov', 'molotov'),
                   ('dynamite', 'dynamite'), ('megabomb', 'megabomb'), ('drill', 'drill'), ('mshell', 'mshell'), ('minirocket', 'minirocket'), ('seeker', 'seeker'),
                   ('harpoon', 'harpoon'), ('ball', 'ball'), ('sticky', 'sticky'), ('gascan', 'gascan'), ('vacuum', 'vacuum'), ('mine', 'mine'), ('napalm', 'napalm')):
@@ -107,6 +113,26 @@ def render(job):
         r = drawn(cast.grave, (-50, -8, 50, 80), .75, 5)
     elif what == 'prop':
         r = drawn(props.ALL[a[0]], (-90, -70, 90, 140), 1, 4 * WORLD, ppu=4)
+    elif what == 'stairs':
+        # world pixels; the pivot is the centroid of the wedge the physics uses
+        q = [(0, 14), (200, 110), (200, 150), (0, 26)]
+        A = cx = cy = 0
+        for (x0, y0), (x1, y1) in zip(q, q[1:] + q[:1]):
+            c = x0 * y1 - x1 * y0
+            A += c / 2; cx += (x0 + x1) * c; cy += (y0 + y1) * c
+        cx, cy = cx / 6 / A * a[1], cy / 6 / A
+        x0, x1 = (-14, 214) if a[1] > 0 else (-214, 14)
+        im, p, _ = drawn(lambda cv: props.stairs(cv, *a), (x0, -20, x1, 166), 1 / WORLD, 3)
+        r = (im, (p[0] + cx * 3, p[1] + cy * 3), 3)
+    elif what == 'foam':
+        fn = props.foam_ink if a[0] is None else props.bubble if a[0] == 'bubble' else lambda cv: props.foam(cv, *a)
+        r = drawn(fn, (-64, -64, 64, 64), 1, 1.3, ppu=65 if a[0] != 'bubble' else 65)
+    elif what == 'piece':
+        r = drawn(props.PIECES[a[0]], (-26, -8, 26, 50), 1 / WORLD, 4)
+    elif what == 'grass':
+        r = drawn(lambda cv: props.grass(cv, *a), (-20, -4, 20, 18), 1 / WORLD, 4)
+    elif what == 'shade':
+        r = drawn(lambda cv: props.shade(cv, 188, 128), (-6, -4, 216, 132), 1, 1.5)
     elif what == 'flag':
         r = drawn(lambda cv: props.flag(cv, *a), (-10, -60, 90, 50), 1, 4 * WORLD, ppu=4)
     elif what == 'gear':
@@ -216,7 +242,7 @@ def skeletons():
 
 
 def tile(n):
-    Image.fromarray(tiles.ALL[n](), 'RGBA').save(os.path.join(OUT, f'sheet_{n}.bytes'), format='PNG', optimize=True)
+    Image.fromarray(tiles.ALL[n](), 'RGBA').save(os.path.join(OUT, f'sheet_{n}.png'), optimize=True)
     return n
 
 
@@ -287,7 +313,7 @@ def main():
             list(ex.map(tile, tiles.ALL))
         if not only or 'bg' in only:
             list(ex.map(backdrop, ('city0', 'city1', 'front', 'airship')))
-            water(); sky()
+            water(); sky(); tiles.marks(os.path.join(OUT, 'marks.png'))
     for at in sorted({q[0] for q in done}):
         A, sp = pack([q for q in done if q[0] == at], WIDTH[at])
         Image.fromarray(A, 'RGBA').save(os.path.join(OUT, at + '.png'), optimize=True)

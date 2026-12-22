@@ -1,0 +1,44 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Krotoboom.EditorTools
+{
+    /// <summary>
+    /// Import settings for the generated pictures (Tools/art): plain textures with mipmaps, cut up at
+    /// run time with atlas.json. Setting them here keeps the .meta files small and the same everywhere.
+    /// </summary>
+    sealed class ComicImporter : AssetPostprocessor
+    {
+        const string Dir = "Assets/Resources/Comic/";
+
+        public override uint GetVersion() => 3;
+
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.StartsWith(Dir)) return;
+            var t = (TextureImporter)assetImporter;
+            string n = Path.GetFileNameWithoutExtension(assetPath);
+            bool sheet = n.StartsWith("sheet_"), data = n == "marks";
+            bool tiles = sheet || data || n == "specks", band = n.StartsWith("city") || n == "front" || n == "water";
+            t.textureType = TextureImporterType.Default;
+            t.textureShape = TextureImporterShape.Texture2D;
+            t.sRGBTexture = !data;
+            t.alphaSource = TextureImporterAlphaSource.FromInput;
+            t.alphaIsTransparency = !sheet && !data;
+            t.isReadable = false;
+            t.mipmapEnabled = true;
+            t.npotScale = TextureImporterNPOTScale.None;
+            t.filterMode = tiles ? FilterMode.Trilinear : FilterMode.Bilinear;
+            t.wrapModeU = tiles || band ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            t.wrapModeV = tiles ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            t.maxTextureSize = 4096;
+            t.textureCompression = TextureImporterCompression.Uncompressed;
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+            {
+                name = "Android", overridden = true, maxTextureSize = 4096, compressionQuality = 60,
+                format = n == "ui" || n == "cast" || data ? TextureImporterFormat.ASTC_4x4 : n is "fx" or "world" or "words" ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6,
+            });
+        }
+    }
+}

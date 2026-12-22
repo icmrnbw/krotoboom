@@ -273,6 +273,127 @@ def shade(cv, w, h):
         cv.flat(P((x - 4, y - 1.5), (x + L, y - .5), (x - 4, y + 1.7)), '#120b0c')
 
 
+# ---------------- pieces of the towers; units are world pixels ----------------
+
+def stairs(cv, stage, d):
+    """An open flight of wooden stairs climbing to the right (d = 1) or to the left (d = -1).
+    The feet walk along the line from (0, 26) to (200, 150); the body of the block is the wedge below it."""
+    r = random.Random(40 + stage * 3 + d)
+    T = lambda x: 26 + .62 * x
+    B = lambda x: 14 + .48 * x
+    q = lambda *p: [(x * d, y) for x, y in p]
+    W1, W2 = '#a07a52', '#b18a5e'
+    def bar(a, b, w, col=W1, infl=2.2, ow=None):
+        """A board from a to b (centre line), with nicked edges."""
+        a, b = np.array(a, float), np.array(b, float)
+        t = b - a
+        L = math.hypot(*t)
+        t /= L
+        n = np.array([-t[1], t[0]])
+        N = max(2, int(L / 14))
+        jig = lambda: r.uniform(-.5, .5) + (r.uniform(.8, 1.8) if r.random() < .13 else 0)
+        up = [a + t * L * i / N + n * (w / 2 - jig()) for i in range(N + 1)]
+        dn = [a + t * L * i / N - n * (w / 2 - jig()) for i in range(N + 1)]
+        cv.part(P(*q(*(up + dn[::-1]))), col, infl, tex=1.1, ow=ow)
+        cv.flat(LN(.8, *q(a + t * 3 + n * .4, b - t * 3 + n * r.uniform(-.6, .6))), INK, .6, clip=True)
+    # what holds the flight up
+    for i, x in enumerate((38, 78, 118, 158)):
+        if stage == 2 and i == 1:
+            continue
+        bar((x, B(x) + 2), (x + (5 if stage == 1 and i == 2 else 0), T(x) - 5), 4.4, '#8a6846', 1.6)
+    for i, x in enumerate((78, 118, 158)):
+        if stage == 0 or (stage == 1 and i != 1) or (stage == 2 and i == 2):
+            bar((x + 2, B(x) + 4), (x + 38, T(x + 38) - 8), 3.4, '#7d5e40', 1.4)
+    bar((196, B(196)), (196, T(196) - 1), 6.4, '#8a6846', 2)
+    if stage == 2:
+        bar((2, B(2) + 2.4), (92, B(92) + 1), 6, W1)
+        bar((104, B(104) - 3), (199, B(199) + 2.4), 6, W1)
+        bar((86, B(86) - 1), (70, B(70) - 24), 4.4, '#8a6846', 1.6)          # a board hanging by one nail
+    else:
+        bar((2, B(2) + 2.4), (199, B(199) + 2.4), 6, W1)
+    bar((1, T(1) - 5), (199, T(199) - 5), 8.4, W2, 3)
+    if stage:
+        for x in ((64, 142) if stage == 1 else (30, 84, 128, 172)):
+            y = T(x) - 5
+            cv.flat(LN(1.3, *q((x - 3, y + 6), (x + 1.4, y + 2), (x - 1, y - 1), (x + 3, y - 6))), INK, clip=True)
+    # treads
+    n = 12
+    run = 200 / n
+    gone = {0: (), 1: (4,), 2: (2, 5, 6, 9)}[stage]
+    broken = {0: (), 1: (8,), 2: (3, 10)}[stage]
+    for k in range(n):
+        x0, x1 = k * run, (k + 1) * run
+        y = T((x0 + x1) / 2)
+        if k in gone:
+            cv.flat(EL((x0 + 5) * d, y - 4, .9, .9), INK)
+            continue
+        x2 = x0 + run * .55 if k in broken else x1 + 1.2
+        cv.part(P(*q((x0 - 1, y - 3), (x0 + 8, y - 3), (x0 + 1, y - 10.5))), '#6d4f36', 1.2, ow=1.1)      # bracket
+        e = [(x0 - 3, y - 3.8), (x2, y - 3.8), (x2 + (2 if k in broken else 0), y - 2), (x2 - (1.6 if k in broken else 0), y), (x0 - 3, y)]
+        cv.part(P(*q(*e)), '#c09a6c', 1.8, tex=.9, ow=1.4, bias=.05)
+
+
+def keg(cv):
+    """A powder keg: staves, iron hoops, a skull and a stub of fuse."""
+    cv.part(SM((-11, 1), (-14.4, 9), (-15.4, 17), (-14.4, 25), (-11, 33), (0, 34.4), (11, 33), (14.4, 25), (15.4, 17), (14.4, 9), (11, 1), (0, -.6)), '#9a5a34', 6, tex=1.1)
+    for x in (-8, -3, 3, 8):
+        cv.flat(LN(.9, (x * .8, 1.6), (x * 1.16, 17), (x * .8, 32.6)), INK, .75, clip=True)
+    for y, w in ((5.4, 13.2), (28.6, 13.2)):
+        cv.part(LN(3.2, (-w, y), (0, y - 1.3), (w, y)), C['steel'], 1.2, ow=.9, rust=C['rust'])
+    cv.part(EL(0, 17, 8.4, 8.8), C['red'], 1.6, ow=1, tex=.8)
+    skull(cv, 0, 15.6, .5)
+    cv.flat(LN(1.7, (1, 33), (3, 38), (7, 40.4)), INK)
+    cv.flat(LN(.8, (1, 33.4), (3, 38), (7, 40.2)), '#d9c08a')
+
+
+def grass(cv, i):
+    """A tuft of dry trench grass, 30 px wide, foot at the origin."""
+    r = random.Random(80 + i)
+    for k in range(9 + i % 3 * 3):
+        x = r.uniform(-13, 13)
+        h = r.uniform(5, 13) * (1 - abs(x) / 22)
+        b = r.uniform(-5, 5)
+        cv.flat(LN(r.uniform(.9, 1.5), (x, -2), (x + b * .3, h * .55), (x + b, h)), INK if k % 3 else '#4a3d31')
+
+
+def foam_ink(cv):
+    """What shows round a bubble of building foam: drawn under all of them, so the lumps melt together."""
+    r = random.Random(1)
+    cv.flat(SM(*[((57 + r.uniform(-1.4, 1.4)) * math.cos(a * .5236), (57 + r.uniform(-1.4, 1.4)) * math.sin(a * .5236)) for a in range(12)]), INK)
+
+
+def foam(cv, i):
+    """A bubble of building foam without an outline, radius 50."""
+    r = random.Random(90 + i)
+    p = [((49 + r.uniform(-3, 2.4)) * math.cos(a * .3927), (49 + r.uniform(-3, 2.4)) * math.sin(a * .3927)) for a in range(16)]
+    cv.part(SM(*p), '#f0d68f', 17, tex=.75, ink=False, bias=.06, bump=.95)
+    for k in range(4):      # smaller lumps on its face
+        a, R, q = r.uniform(.6, 3.6), r.uniform(6, 28), r.uniform(8, 13)
+        x, y = R * math.cos(a), R * math.sin(a)
+        t0 = r.uniform(-1.6, -.4)
+        cv.flat(LN(2.6, *[(x + q * math.cos(t0 - t * .2), y + q * math.sin(t0 - t * .2)) for t in range(8)]), '#7d5a26', .85, clip=True)
+    for k in range(5):
+        a, R = r.uniform(0, 6.28), r.uniform(8, 40)
+        cv.flat(EL(R * math.cos(a), R * math.sin(a), 1.6, 1.6), INK, .9, clip=True)
+    cv.flat(LN(4, *[(37 * math.cos(t), 37 * math.sin(t)) for t in np.linspace(1.9, 2.75, 7)]), '#fff6d4', .9, clip=True)
+
+
+def bubble(cv):
+    """Soda foam: a white bubble, radius 50."""
+    cv.part(EL(0, 0, 44, 44), '#f4fbf6', 12, tex=.2, ow=9, bias=.14, bump=.7)
+    cv.flat(LN(6, *[(28 * math.cos(t), 28 * math.sin(t)) for t in np.linspace(1.8, 2.9, 7)]), '#ffffff')
+
+
+def acidpool(cv):
+    """A steaming puddle, 34 px wide."""
+    cv.part(SM((-17, 0), (-12, 3.6), (-4, 2.4), (3, 4.6), (11, 3), (17, 0), (9, -2.6), (-8, -2.8)), '#9fd83c', 2, tex=.2, ow=1.5, bias=.15)
+    for x, y, q in ((-8, 2.8, 2.2), (4, 4.4, 2.8), (11, 2, 1.6)):
+        cv.part(EL(x, y, q, q), '#d6f58a', .8, tex=.1, ow=1, bias=.2)
+
+
+PIECES = dict(keg=keg, acidpool=acidpool)
+
+
 ALL = dict(bags1=lambda c: sandbags(c, 3, 2), bags2=lambda c: sandbags(c, 4, 3), wire=wire, coil=coil, hedgehog=hedgehog,
            tree1=lambda c: deadtree(c, 2), tree2=lambda c: deadtree(c, 7), tree3=lambda c: deadtree(c, 12), crate=crate, ammo=ammo, barrel=barrel,
            barrel_red=lambda c: barrel(c, True), sign=sign, bomb=bomb, table=table, stool=stool, bunk=bunk, stove=stove, shelf=shelf,
