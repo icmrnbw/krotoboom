@@ -107,7 +107,7 @@ namespace Krotoboom.Tests
             var w = new World(t, 0);
             var shooter = w.AddMole(0, "a", 100, 50);
             Run(w, 0.3f);
-            w.Fire(shooter, WeaponType.Grenade, 0.7f, 0.6f, 3);
+            w.Fire(shooter, WeaponType.Grenade, 0.7f, 0.433f, 3);
             Run(w, 1.5f);
             Assert.That(w.Projectiles.Count, Is.EqualTo(1), "grenade still alive after 1.5 s");
             Run(w, 2f);

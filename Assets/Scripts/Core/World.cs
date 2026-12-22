@@ -21,9 +21,9 @@ namespace Krotoboom.Core
         /// <summary>Launch speed for a power 0..1.</summary>
         public static float Speed(WeaponType t, float power) => t switch
         {
-            WeaponType.Rocket or WeaponType.MegaBomb or WeaponType.Drill => 120f + power * 830f,
+            WeaponType.Rocket or WeaponType.MegaBomb or WeaponType.Drill => 120f + power * 930f,
             WeaponType.Dynamite => 0f,
-            _ => 100f + power * 620f,
+            _ => 100f + power * 860f,
         };
         /// <summary>How much of the radius also eats stone (pillars, foundations).</summary>
         public static float StoneFactor(WeaponType t) => t switch

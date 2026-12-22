@@ -26,6 +26,33 @@ namespace Krotoboom.Tests
         }
 
         [Test]
+        public void ThrownWeaponsReachTheEnemyTower()
+        {
+            var w = Towers();
+            int enemyX = TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth;
+            foreach (var wind in new[] { 0f, -10f })
+            {
+                w.Wind = wind;
+                foreach (var type in new[] { WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Rocket })
+                {
+                    // A mole standing at the enemy-side window of its floor, the place you throw from.
+                    float worst = float.MaxValue; string log = "";
+                    foreach (var m0 in w.Moles)
+                    {
+                        if (m0.Team != 0) continue;
+                        var m = new Mole { X = 330 + TwoTowersMap.TowerWidth - 40, Y = m0.Y, Facing = 1, Team = 0, Id = 999 };
+                        float best = float.MinValue;
+                        for (float a = 0.05f; a < 1.5f; a += 0.02f)
+                            if (w.SimulateShot(m, type, a, 1f, 5f, out float x, out _)) best = Math.Max(best, x);
+                        worst = Math.Min(worst, best); log += $" y{m.Y:0}:{best:0}";
+                    }
+                    TestContext.Out.WriteLine($"{type} wind {wind}: reach{log} (enemy tower at {enemyX})");
+                    Assert.That(worst, Is.GreaterThan(enemyX + (wind == 0 ? 40 : 10)), $"{type} wind {wind}");
+                }
+            }
+        }
+
+        [Test]
         public void ConcreteResistsTheBeamMost()
         {
             Assert.That(World.BeamResist(Mat.Straw), Is.LessThan(World.BeamResist(Mat.Wood)));
@@ -89,7 +116,7 @@ namespace Krotoboom.Tests
         {
             var w = Towers();
             var m = MoleOnOpenGround(w, 900);
-            w.Fire(m, WeaponType.Cluster, (float)Math.PI * 0.45f, 0.5f, 0);
+            w.Fire(m, WeaponType.Cluster, (float)Math.PI * 0.45f, 0.36f, 0);
             int blasts = 0;
             for (int i = 0; i < 60 * 10 && (blasts == 0 || w.Projectiles.Count > 0); i++) { w.Step(null, 0, false, false); blasts += w.Explosions.Count; w.Explosions.Clear(); }
             Assert.That(blasts, Is.GreaterThanOrEqualTo(4), "main blast plus bomblets");
@@ -100,7 +127,7 @@ namespace Krotoboom.Tests
         {
             var w = Towers();
             var m = MoleOnOpenGround(w, 900);
-            w.Fire(m, WeaponType.Molotov, 0.9f, 0.45f, 0);
+            w.Fire(m, WeaponType.Molotov, 0.9f, 0.325f, 0);
             for (int i = 0; i < 60 * 6 && w.Projectiles.Count > 0; i++) w.Step(null, 0, false, false);
             Assert.That(w.GroundFires.Count, Is.GreaterThan(0));
             for (int i = 0; i < 60 * 10; i++) w.Step(null, 0, false, false);

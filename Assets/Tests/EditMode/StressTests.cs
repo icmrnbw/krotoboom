@@ -25,7 +25,7 @@ namespace Krotoboom.Tests
                     for (int i = 0; i < 240; i++) w.Step(null, 0, false, false);
                     var m = w.Moles[mi];
                     float angle = (float)((a % 8) * Math.PI / 4);
-                    w.Fire(m, a < 8 ? WeaponType.Rocket : WeaponType.Grenade, angle, a < 8 ? 0.15f : 0.4f, 2);
+                    w.Fire(m, a < 8 ? WeaponType.Rocket : WeaponType.Grenade, angle, a < 8 ? 0.15f : 0.29f, 2);
                     shots++;
                     var sw = Stopwatch.StartNew();
                     int t = 0; int settledFor = 0;
