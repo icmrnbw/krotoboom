@@ -1,0 +1,146 @@
+"""Interface art: cut-corner plates, icons, title lettering. Units are 1080p interface pixels."""
+from PIL import Image
+import fx
+import gear
+import mole
+from eng import *
+
+PPU = 1.5       # texture pixels per interface pixel
+CREAM = '#f4e6c4'
+
+
+def octagon(w, h, cut, k=PPU):
+    """Signed distance (interface px, > 0 inside) to a w x h plate with cut corners."""
+    W, Hh = int(round(w * k)), int(round(h * k))
+    yy, xx = np.mgrid[0:Hh, 0:W].astype(np.float32)
+    x = np.abs((xx + .5) / k - w / 2)
+    y = np.abs((yy + .5) / k - h / 2)
+    return -np.maximum(np.maximum(x - w / 2, y - h / 2), (x + y - (w + h) / 2 + cut) / 1.41421)
+
+
+def plate(fill, alpha, edge, size=72, cut=15, line=3.2, ink=2.4, dots=None):
+    """9-slice plate: thin ink rim, coloured line, flat fill."""
+    d = octagon(size, size, cut)
+    cov = lambda t: np.clip((d - t) * PPU + .5, 0, 1)
+    a0, a1, a2 = cov(0), cov(ink), cov(ink + line)
+    rgb = np.zeros(d.shape + (3,), np.float32) + H(INK)
+    al = a0.copy()
+    if line:
+        rgb = rgb * (1 - a1[..., None]) + H(edge) * a1[..., None]
+    rgb = rgb * (1 - a2[..., None]) + H(fill) * a2[..., None]
+    al = al * (1 - a2) + a2 * alpha
+    return (np.clip(np.dstack([rgb, al]), 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def bars():
+    """Health bar fill: flat with a dotted lower edge; tiles along x every 12 px."""
+    k = PPU
+    w, h = 48, 26
+    yy, xx = np.mgrid[0:int(h * k), 0:int(w * k)].astype(np.float32) / k
+    a = 6 / 1.41421
+    u, v = (xx + yy) * .70711 / a, (xx - yy) * .70711 / a
+    dot = np.hypot(u - np.floor(u) - .5, v - np.floor(v) - .5) / .7071
+    t = np.clip((yy / h - .45) / .75, 0, 1)
+    c = np.clip((dot - t) * 3 + .5, 0, 1)
+    g = 1 - (1 - c) * .55
+    return (np.dstack([g, g, g, np.ones_like(g)]) * 255 + .5).astype(np.uint8)
+
+
+# ---------------- icons: 100 x 100, centre at the origin ----------------
+
+def tri(cv, d=1, col=CREAM):
+    cv.part(P((-22 * d, 32), (30 * d, 0), (-22 * d, -32)), col, 6, tex=.9, ow=3, bias=.15)
+
+
+def up(cv):
+    cv.part(P((0, 38), (31, 6), (13, 6), (13, -34), (-13, -34), (-13, 6), (-31, 6)), CREAM, 6, tex=.9, ow=3, bias=.15)
+
+
+def pause(cv):
+    for x in (-15, 15):
+        cv.part(P((x - 9, -30), (x + 9, -30), (x + 9, 30), (x - 9, 30)), CREAM, 5, tex=.8, ow=3, bias=.15)
+
+
+def skip(cv):
+    for x in (-32, -4):
+        cv.part(P((x, 27), (x + 26, 0), (x, -27)), CREAM, 5, tex=.8, ow=3, bias=.15)
+    cv.part(P((25, -27), (34, -27), (34, 27), (25, 27)), CREAM, 4, tex=.8, ow=3, bias=.15)
+
+
+def cog(cv):
+    p = []
+    for i in range(8):
+        for a, q in ((-.24, 25), (-.17, 36), (.17, 36), (.24, 25)):
+            t = i * math.pi / 4 + a
+            p.append((q * math.cos(t), q * math.sin(t)))
+    cv.part(P(*p), CREAM, 6, tex=.9, ow=3, bias=.12)
+    cv.flat(EL(0, 0, 11, 11), INK)
+
+
+def wind(cv):
+    cv.part(P((-40, 5), (12, 5), (12, 19), (40, 0), (12, -19), (12, -5), (-40, -5)), CREAM, 4, tex=.7, ow=3, bias=.15)
+
+
+def cloud(cv, col='#a89a86', y=0):
+    cv.part([EL(-16, y, 17, 14), EL(4, y + 9, 20, 18), EL(22, y - 1, 15, 13), P((-24, y - 14), (28, y - 14), (28, y), (-24, y))], col, 8, tex=.9, ow=2.6)
+
+
+def w_clear(cv):
+    for i in range(12):
+        a = i * math.pi / 6
+        cv.flat(P((26 * math.cos(a - .1), 26 * math.sin(a - .1)), (42 * math.cos(a), 42 * math.sin(a)), (26 * math.cos(a + .1), 26 * math.sin(a + .1))), CREAM)
+    cv.part(EL(0, 0, 21, 21), '#ffd16e', 8, tex=.7, ow=2.6, bias=.1)
+
+
+def w_windy(cv):
+    for y, x, L in ((18, -34, 52), (2, -40, 74), (-14, -26, 46)):
+        cv.part(LN(5, (x, y), (x + L * .8, y), (x + L * .95, y + 5), (x + L * .92, y + 13), (x + L * .8, y + 13)), CREAM, 2, tex=.3, ow=2.2, bias=.2)
+
+
+def w_rain(cv, bolt=False):
+    cloud(cv, '#8f8576', 12)
+    if bolt:
+        cv.part(P((4, 0), (-10, -20), (0, -19), (-6, -40), (16, -13), (5, -14), (12, 0)), '#ffd16e', 3, tex=.3, ow=2.4, bias=.2)
+    for x in (-22, 22) if bolt else (-20, -4, 12, 26):
+        cv.flat(LN(6.4, (x, -8), (x - 7, -30)), INK)
+        cv.flat(LN(3.2, (x, -8), (x - 7, -30)), CREAM)
+
+
+def w_snow(cv):
+    cloud(cv, '#c9bda6', 12)
+    for x, y in ((-20, -14), (-2, -28), (16, -12), (28, -30), (-30, -34)):
+        cv.part(EL(x, y, 4.4, 4.4), '#fffbe8', 1, tex=.1, ow=2, bias=.3)
+
+
+def w_fog(cv):
+    for y, a, b in ((24, -26, 30), (10, -38, 22), (-4, -28, 38), (-18, -38, 26)):
+        cv.part(LN(6, (a, y), (b, y)), '#c9bda6', 2, tex=.6, ow=2.2, bias=.1)
+
+
+ICONS = dict(left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
+             clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog)
+
+
+def fighter(cv, team, kind, pose, what, aim=8):
+    """A whole mole with a weapon, feet at the origin, in mole units."""
+    mole.body(cv, team, kind, pose)
+    q = mole.POSES[pose]
+    with cv.push(scale(mole.SIZE[kind]) @ move(-50, 0) @ move(0, q.get('bob', 0)) @ rot(q.get('lean', 0), 50, 16) @ move(*mole.shoulder(kind)) @ rot(aim)):
+        mole.rig(cv, team, what)
+
+
+def logo():
+    """«КРОТОБУМ» across a burst."""
+    w = fx.word('КРОТОБУМ', 4, 210, sx=1.0)
+    cv = Cv(420, 170, 3.6, 5)
+    with cv.push(move(210, 85) @ scale(1.78, .74)):
+        fx.boom(cv, 1)
+    b = Image.fromarray(cv.out(3.6))
+    t = Image.fromarray(w)
+    t = t.crop(t.getbbox())
+    k = b.width * .97 / t.width
+    t = t.resize((int(t.width * k), int(t.height * k)), Image.LANCZOS)
+    b.alpha_composite(t, ((b.width - t.width) // 2, (b.height - t.height) // 2))
+    a = np.array(b)
+    a[a[..., 3] == 0, :3] = (13, 11, 12)
+    return a

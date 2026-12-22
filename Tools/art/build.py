@@ -1,0 +1,279 @@
+"""Renders every picture of the game into Assets/Resources/Comic: python3 build.py [group ...]
+
+Sprites are packed into atlases described by atlas.json (rect, pivot, pixels per unit, 9-slice border).
+Material sheets go in as raw .bytes PNGs: the game reads their pixels and shades blocks and ground itself.
+"""
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+import cv2
+import numpy as np
+from PIL import Image
+import bg
+import fx
+import gear
+import mole
+import props
+import tiles
+import ui
+from eng import *
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Assets', 'Resources', 'Comic')
+TEAM = ('red', 'blue')
+WORLD = .85                 # world units per sample unit (a mole is 75 sample units tall)
+MU = .75 * WORLD            # world units per mole unit (a mole is 100 mole units tall)
+
+
+def drawn(fn, box, k, density, seed=1, ppu=None, args=()):
+    """Draws fn on a canvas covering box = (x0, y0, x1, y1) in fn's own units.
+    k: sample units per fn unit; density: texture pixels per fn unit. Returns (rgba, pivot px, ppu)."""
+    x0, y0, x1, y1 = box
+    S = max(2.0, 2 * density / k)
+    cv = Cv((x1 - x0) * k, (y1 - y0) * k, S, seed)
+    with cv.push(scale(k) @ move(-x0, -y0)):
+        fn(cv, *args)
+    a = cv.out(density / k)
+    return a, (-x0 * density, -y0 * density), ppu if ppu else density
+
+
+def crop(a, piv, m=2):
+    ys, xs = np.nonzero(a[..., 3] > 2)
+    if len(ys) == 0:
+        return a, piv
+    y0, y1, x0, x1 = max(0, ys.min() - m), min(a.shape[0], ys.max() + 1 + m), max(0, xs.min() - m), min(a.shape[1], xs.max() + 1 + m)
+    return a[y0:y1, x0:x1], (piv[0] - x0, piv[1] - (a.shape[0] - y1))
+
+
+def mole_box(kind): return (-52, -4, 66, 116)
+
+
+# ---------------- the list of sprites: (atlas, name, function name, arguments) ----------------
+
+def jobs():
+    j = []
+    for t in (0, 1):
+        for k in mole.KINDS:
+            for p in mole.POSE_ORDER:
+                j.append((f'moles{t}', f'{TEAM[t]}_{k}_{p}', 'body', (t, k, p)))
+            j.append(('ui', f'face_{TEAM[t]}_{k}', 'face', (t, k)))
+        j.append((f'moles{t}', f'{TEAM[t]}_grave', 'grave', (t,)))
+        for r in mole.RIGS:
+            j.append((f'rigs{t}', f'{TEAM[t]}_rig_{r}', 'rig', (t, r)))
+        for f in range(3):
+            j.append(('world', f'{TEAM[t]}_flag{f}', 'flag', (t, f)))
+    for n in props.ALL:
+        j.append(('world', 'prop_' + n, 'prop', (n,)))
+    for n, fn in (('rocket', 'rocket'), ('shell', 'shell'), ('grenade', 'grenade'), ('cluster', 'cluster'), ('bomblet', 'bomblet'), ('molotov', 'molotov'),
+                  ('dynamite', 'dynamite'), ('megabomb', 'megabomb'), ('drill', 'drill'), ('mshell', 'mshell'), ('minirocket', 'minirocket'), ('seeker', 'seeker'),
+                  ('harpoon', 'harpoon'), ('ball', 'ball'), ('sticky', 'sticky'), ('gascan', 'gascan'), ('vacuum', 'vacuum'), ('mine', 'mine'), ('napalm', 'napalm')):
+        j.append(('world', 'shot_' + n, 'gear', (fn,)))
+    for f in range(3):
+        j.append(('world', f'shot_rat{f}', 'rat', (f,)))
+    j += [('fx', f'boom{f}', 'boom', (f,)) for f in range(4)] + [('fx', 'rays', 'rays', ()), ('fx', 'lines', 'lines', ()), ('fx', 'halo', 'halo', ()), ('fx', 'slash', 'slash', ())]
+    j += [('fx', f'smoke{i}', 'puff', (i + 1, True)) for i in range(3)] + [('fx', f'dust{i}', 'puff', (i + 4, False)) for i in range(3)]
+    j += [('fx', f'flame{i}', 'flame', (i,)) for i in range(4)] + [('fx', f'rock{i}', 'bit', ('rock', i, 14)) for i in range(3)] + [('fx', f'splinter{i}', 'bit', ('splinter', i, 24)) for i in range(2)]
+    j += [('fx', f'shard{i}', 'bit', ('shard', i, 14)) for i in range(2)] + [('fx', 'spark', 'bit', ('spark', None, 26)), ('fx', 'ember', 'bit', ('ember', None, 8)), ('fx', 'drop', 'bit', ('drop', None, 16))]
+    j += [('fx', f'crown{i}', 'crown', (i,)) for i in range(2)] + [('fx', f'muzzle{i}', 'muzzle', (i,)) for i in range(2)]
+    j += [('fx', n, 'basic', (n,)) for n in ('disc', 'white', 'marker', 'aimdot', 'ring', 'flake')]
+    j += [('words', 'word_' + n, 'word', (n,)) for n in fx.WORDS]
+    j += [('ui', 'plate', 'plate', ('#17100f', .87, ui.CREAM)), ('ui', 'plate_red', 'plate', ('#a3271f', .97, ui.CREAM)), ('ui', 'plate_dim', 'plate', ('#17100f', .8, '#7a6a55')),
+          ('ui', 'plate_bone', 'plate', ('#e9d8ae', 1.0, '#0d0b0c')), ('ui', 'plate_blue', 'plate', ('#235c9c', .97, ui.CREAM)), ('ui', 'tag', 'tag', ()), ('ui', 'bar', 'bar', ())]
+    j += [('ui', 'ic_' + n, 'icon', (n,)) for n in ui.ICONS] + [('ui', 'wp_' + n, 'weapon', (n,)) for n in gear.ICONS]
+    j += [('title', 'logo', 'logo', ()), ('title', 'hero_red', 'hero', (0, 'lean', 'launcher', 14)), ('title', 'hero_blue', 'hero', (1, 'heavy', 'mg', 10)), ('title', 'hero_red2', 'hero', (0, 'small', 'club', 0)), ('title', 'hero_blue2', 'hero', (1, 'small', 'rifle', 4))]
+    return j
+
+
+def render(job):
+    atlas, name, what, a = job
+    border = None
+    if what == 'body':
+        r = drawn(lambda cv: mole.body(cv, *a), mole_box(a[1]), .75, 4 * MU, seed=3 + mole.KINDS.index(a[1]))
+        r = (r[0], r[1], 4)
+    elif what == 'rig':
+        r = drawn(lambda cv: mole.rig(cv, *a), (-62, -56, 130, 100), .75, 4 * MU, seed=5)
+        r = (r[0], r[1], 4)
+    elif what == 'grave':
+        r = drawn(lambda cv: mole.grave(cv, *a), (-40, -4, 40, 96), .75, 4 * MU)
+        r = (r[0], r[1], 4)
+    elif what == 'prop':
+        r = drawn(props.ALL[a[0]], (-90, -70, 90, 140), 1, 4 * WORLD, ppu=4)
+    elif what == 'flag':
+        r = drawn(lambda cv: props.flag(cv, *a), (-10, -60, 90, 50), 1, 4 * WORLD, ppu=4)
+    elif what == 'gear':
+        r = drawn(getattr(gear, a[0]), (-44, -20, 44, 50), .75, 5 * MU, ppu=5)
+    elif what == 'rat':
+        r = drawn(lambda cv: gear.rat(cv, a[0]), (-50, -6, 40, 44), .75, 5 * MU, ppu=5)
+    elif what == 'boom':
+        r = drawn(lambda cv: fx.boom(cv, *a), (-135, -130, 135, 130), 1, 2.6, ppu=260)
+    elif what == 'rays':
+        r = drawn(fx.rays, (-200, -200, 200, 200), 1, 1.8, ppu=180)
+    elif what in ('lines', 'halo'):
+        r = drawn(getattr(fx, what), (-104, -104, 104, 104), 1, 2.4, ppu=240)
+    elif what == 'slash':
+        r = drawn(fx.slash, (-10, -64, 70, 70), 1, 4, ppu=4)
+    elif what == 'puff':
+        r = drawn(lambda cv: fx.puff(cv, *a), (-50, -48, 50, 48), 1, 3.2, ppu=320)
+    elif what == 'flame':
+        r = drawn(lambda cv: fx.flame(cv, *a), (-34, -6, 34, 72), 1, 3, ppu=180)
+    elif what == 'bit':
+        n, sd, half = a
+        r = drawn(getattr(fx, n), (-half - 4, -half - 4, half + 4, half + 4), 1, 80 / half / 2, ppu=80, args=() if sd is None else (sd,))
+    elif what == 'crown':
+        r = drawn(lambda cv: fx.crown(cv, *a), (-100, -12, 100, 130), 1, 2, ppu=200)
+    elif what == 'muzzle':
+        r = drawn(lambda cv: fx.muzzle(cv, *a), (-10, -28, 54, 28), 1, 4 * WORLD, ppu=4)
+    elif what == 'basic':
+        fn = dict(disc=lambda c: c.flat(EL(0, 0, 50, 50), '#ffffff'), white=lambda c: c.flat(P((-60, -60), (60, -60), (60, 60), (-60, 60)), '#ffffff'),
+                  marker=lambda c: c.part(P((-46, 30), (46, 30), (0, -40)), '#ffd16e', 9, tex=.7, ow=9, bias=.12),
+                  aimdot=lambda c: (c.flat(EL(0, 0, 50, 50), INK), c.flat(EL(0, 0, 33, 33), ui.CREAM)), flake=lambda c: (c.flat(EL(0, 0, 50, 50), INK), c.flat(EL(0, 0, 40, 40), '#fffbe8')),
+                  ring=lambda c: [c.flat(LN(4.4, *[(48 * math.cos(t), 48 * math.sin(t)) for t in np.linspace(i * .5236, i * .5236 + .3, 6)]), '#ffffff') for i in range(12)])[a[0]]
+        big = a[0] == 'disc'
+        box = (-50, -50, 50, 50) if a[0] == 'white' else (-60, -60, 60, 60)
+        d = 5 if big else .3 if a[0] == 'white' else 1.6
+        r = drawn(fn, box, 1, d, ppu=100 * d)
+    elif what == 'word':
+        t, ang = fx.WORDS[a[0]]
+        w = fx.word(t, ang, 130)
+        r = (w, (w.shape[1] / 2, w.shape[0] / 2), 100)
+    elif what == 'plate':
+        w = ui.plate(*a)
+        q = int(24 * ui.PPU)
+        return atlas, name, w, (w.shape[1] / 2, w.shape[0] / 2), 100 * ui.PPU, (q, q, q, q)
+    elif what == 'tag':
+        w = ui.plate('#0d0b0c', .8, '#0d0b0c', size=40, cut=7, line=0, ink=0)
+        q = int(12 * ui.PPU)
+        return atlas, name, w, (w.shape[1] / 2, w.shape[0] / 2), 100 * ui.PPU, (q, q, q, q)
+    elif what == 'bar':
+        w = ui.bars()
+        return atlas, name, w, (w.shape[1] / 2, w.shape[0] / 2), 100 * ui.PPU, (6, 0, 6, 0)
+    elif what == 'icon':
+        r = drawn(ui.ICONS[a[0]], (-50, -50, 50, 50), .5, 1.6, ppu=160)
+    elif what == 'weapon':
+        r = drawn(gear.ICONS[a[0]], (-60, -50, 84, 60), .75, 2.3, ppu=230)
+    elif what == 'face':
+        t, k = a
+        sm, big = (lambda cv: ui.fighter(cv, t, k, 'idle', dict(heavy='mg', lean='launcher', small='rifle')[k], 20)), 2.6
+        r = drawn(sm, (-50, 26, 66, 112), .75, big, seed=3 + mole.KINDS.index(k), ppu=100 * big)
+    elif what == 'hero':
+        t, k, w, aim = a
+        r = drawn(lambda cv: ui.fighter(cv, t, k, 'aim' if w != 'club' else 'happy', w, aim), (-56, -4, 96, 150), .75, 5.4, seed=3 + mole.KINDS.index(k), ppu=540)
+    elif what == 'logo':
+        w = ui.logo()
+        r = (w, (w.shape[1] / 2, w.shape[0] / 2), 360)
+    im, piv = crop(r[0], r[1])
+    return atlas, name, im, piv, r[2], border
+
+
+def pack(items, W):
+    """Shelf packing, tallest first. Returns the atlas and each sprite's (x, y from the bottom)."""
+    items = sorted(items, key=lambda q: -q[2].shape[0])
+    x = y = sh = 0
+    pos = []
+    for it in items:
+        h, w = it[2].shape[:2]
+        if x + w + 2 > W:
+            x, y, sh = 0, y + sh, 0
+        pos.append((x + 1, y + 1))
+        x += w + 2
+        sh = max(sh, h + 2)
+    Hh = (y + sh + 3) // 4 * 4
+    A = np.zeros((Hh, W, 4), np.uint8)
+    A[..., :3] = (13, 11, 12)
+    out = []
+    for it, (px, py) in zip(items, pos):
+        h, w = it[2].shape[:2]
+        A[py:py + h, px:px + w] = it[2]
+        d = dict(n=it[1], x=px, y=Hh - py - h, w=w, h=h, px=round(float(it[3][0]), 2), py=round(float(it[3][1]), 2), ppu=round(float(it[4]), 3))
+        if it[5]:
+            d['b'] = list(it[5])
+        out.append(d)
+    return A, out
+
+
+WIDTH = dict(moles0=2048, moles1=2048, rigs0=2048, rigs1=2048, world=2048, fx=2048, words=2048, ui=2048, title=2048)
+
+
+def tile(n):
+    Image.fromarray(tiles.ALL[n](), 'RGBA').save(os.path.join(OUT, f'sheet_{n}.bytes'), format='PNG', optimize=True)
+    return n
+
+
+def backdrop(n):
+    k = 1.6
+    G, L = '#a8a8a8', '#d8d8d8'
+    if n == 'city0':
+        f = bg.city(2560, 420, k, 3, 120, (60, 190), (60, 150), .35, (24, 30))
+    elif n == 'city1':
+        f = bg.city(2560, 420, k, 8, 110, (50, 150), (90, 190), .22, (26, 32))
+    elif n == 'front':
+        f = bg.front(2560, 420, k, 5, 70)
+    else:
+        f = bg.airship(4)
+    a = f.out(G, L, 1.0 if n[:4] == 'city' or n == 'airship' else 0)
+    Image.fromarray(a, 'RGBA').save(os.path.join(OUT, n + '.png'))
+    if n[:4] == 'city':         # lit windows for the night: a third of the openings
+        w = cv2.resize(cv2.min(f.win, f.al), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
+        cnt, lab = cv2.connectedComponents((w > 90).astype(np.uint8))
+        keep = np.random.default_rng(4).random(cnt) < .33
+        keep[0] = False
+        w = np.where(cv2.dilate(keep[lab].astype(np.uint8), np.ones((3, 3))) > 0, w, 0)
+        Image.fromarray(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), 'RGBA').save(os.path.join(OUT, n + '_lit.png'))
+    return n
+
+
+def water():
+    """Surface strip 256 x 64 units: scalloped crest, bone foam line, strokes."""
+    cv = Cv(256, 64, 6, 9)
+    x = np.linspace(-8, 264, 200)
+    top = 50 + 3.4 * np.sin(x / 256 * 6.2832 * 3) + 1.6 * np.sin(x / 256 * 6.2832 * 8 + 1)
+    pts = list(zip(x, top))
+    cv.flat(P(*pts, (270, -4), (-10, -4)), '#1d1718')
+    cv.flat(LN(4.4, *[(a, b + .6) for a, b in pts]), INK)
+    r = np.random.default_rng(2)
+    for i in range(9):
+        a = i * 28.4 + r.uniform(0, 8)
+        L = r.uniform(9, 20)
+        cv.flat(LN(1.8, *[(q, np.interp(q, x, top) - .4) for q in np.linspace(a, a + L, 6)]), BONE)
+    for i in range(16):
+        a, b, L = r.uniform(4, 226), r.uniform(6, 40), r.uniform(8, 24)
+        cv.flat(LN(1.2, (a, b), (a + L, b)), '#5a4a42' if i % 3 else BONE)
+    Image.fromarray(cv.out(3), 'RGBA').save(os.path.join(OUT, 'water.png'))
+
+
+def sky():
+    """Paper specks over the sky, 512 x 512 units, tileable; and the disc's craters."""
+    r = np.random.default_rng(12)
+    cv = Cv(512, 512, 4, 9)
+    for i in range(150):
+        x, y, q = r.uniform(4, 508), r.uniform(4, 508), r.uniform(.5, 1.9) ** 1.4
+        cv.flat(EL(x, y, q * r.uniform(1, 1.7), q, r.uniform(0, 180)), INK if i % 2 else BONE)
+    Image.fromarray(cv.out(2), 'RGBA').save(os.path.join(OUT, 'specks.png'))
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    only = set(sys.argv[1:])
+    t0 = time.time()
+    J = [q for q in jobs() if not only or q[0] in only]
+    man = os.path.join(OUT, 'atlas.json')
+    old = {a['name']: a for a in json.load(open(man))['atlases']} if only and os.path.exists(man) else {}
+    with ProcessPoolExecutor(os.cpu_count()) as ex:
+        done = list(ex.map(render, J, chunksize=2))
+        if not only or 'tiles' in only:
+            list(ex.map(tile, tiles.ALL))
+        if not only or 'bg' in only:
+            list(ex.map(backdrop, ('city0', 'city1', 'front', 'airship')))
+            water(); sky()
+    for at in sorted({q[0] for q in done}):
+        A, sp = pack([q for q in done if q[0] == at], WIDTH[at])
+        Image.fromarray(A, 'RGBA').save(os.path.join(OUT, at + '.png'), optimize=True)
+        old[at] = dict(name=at, sprites=sp)
+        print(f'{at}: {A.shape[1]}x{A.shape[0]}, {len(sp)} sprites')
+    json.dump(dict(atlases=[old[k] for k in sorted(old)]), open(man, 'w'), separators=(',', ':'))
+    print(f'{time.time() - t0:.0f} s')
+
+
+if __name__ == '__main__':
+    main()

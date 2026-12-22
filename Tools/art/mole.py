@@ -193,9 +193,13 @@ def arm(cv, team, sh, el, ha, near, r=7.2, ang=20, band=True, spread=21):
 
 
 GUNS = dict(rifle=gear.rifle, mg=gear.machinegun, launcher=gear.launcher, blaster=gear.blaster,
-            mega=lambda cv: gear.launcher(cv, gear.megabomb), drill=lambda cv: gear.launcher(cv, gear.drill), shovel=gear.shovel)
-THROWN = dict(grenade=gear.grenade, cluster=gear.cluster, molotov=gear.molotov, empty=None)
-RIGS = tuple(GUNS) + tuple(THROWN) + ('dynamite', 'radio', 'flail')
+            mega=lambda cv: gear.launcher(cv, gear.megabomb), drill=lambda cv: gear.launcher(cv, gear.drill), shovel=gear.shovel,
+            shotgun=gear.shotgun, antitank=gear.antitank, flamer=gear.flamer, tesla=gear.tesla, mortar=gear.mortar, salvo=gear.salvo,
+            homing=lambda cv: gear.launcher(cv, gear.seeker), harpoon=gear.harpoongun, cannon=gear.cannon)
+THROWN = dict(grenade=gear.grenade, cluster=gear.cluster, molotov=gear.molotov, sticky=gear.sticky, gas=gear.gascan, vacuum=gear.vacuum,
+              club=gear.club, empty=None)
+HELD = dict(radio=gear.radio, pendant=gear.pendant, dish=gear.dish)
+RIGS = tuple(GUNS) + tuple(THROWN) + tuple(HELD) + ('dynamite', 'mine', 'rat', 'flare', 'binoc', 'swing', 'flail')
 
 
 def rig(cv, team, what):
@@ -210,7 +214,7 @@ def rig(cv, team, what):
             # wound up to throw: the near arm is cocked back over the shoulder, the far one points the way
             arm(cv, team, (58, 52), (72, 50), (88, 54), False, 6.4, 8)
             if THROWN[what]:
-                with cv.push(move(17, 92) @ rot(18)):
+                with cv.push(move(17, 84) @ rot(72) if what == 'club' else move(17, 92) @ rot(18)):
                     THROWN[what](cv)
                 arm(cv, team, (40, 54), (21, 60), (18, 82), True, ang=80)
             else:
@@ -220,11 +224,36 @@ def rig(cv, team, what):
             with cv.push(move(76, 22) @ rot(-8)):
                 gear.dynamite(cv)
             arm(cv, team, (40, 54), (46, 33), (66, 30), True, ang=30)
-        elif what == 'radio':
+        elif what == 'mine':
+            arm(cv, team, (58, 52), (76, 40), (92, 33), False, 6.4, 100)
+            with cv.push(move(80, 32) @ rot(6) @ scale(1.15)):
+                gear.mine(cv)
+            arm(cv, team, (40, 54), (48, 33), (68, 31), True, ang=25)
+        elif what == 'rat':
+            arm(cv, team, (58, 52), (74, 38), (92, 33), False, 6.4, 60)
+            with cv.push(move(78, 33) @ rot(8) @ scale(.95)):
+                gear.rat(cv, 1)
+            arm(cv, team, (40, 54), (47, 32), (70, 33), True, ang=40)
+        elif what in HELD:
             arm(cv, team, (58, 52), (72, 46), (88, 52), False, 6.4, 20)
             with cv.push(move(68, 60) @ rot(-6)):
-                gear.radio(cv)
+                HELD[what](cv)
             arm(cv, team, (40, 54), (48, 36), (64, 50), True, ang=50)
+        elif what == 'flare':
+            arm(cv, team, (58, 52), (70, 40), (60, 34), False, 6.4, 170)
+            with cv.push(move(75, 88) @ rot(62)):
+                gear.flaregun(cv)
+            arm(cv, team, (40, 54), (60, 62), (74, 80), True, ang=70)
+        elif what == 'binoc':
+            arm(cv, team, (58, 52), (78, 50), (87, 64), False, 6.4, 90)
+            with cv.push(move(80, 69) @ rot(4)):
+                gear.binoculars(cv)
+            arm(cv, team, (40, 54), (58, 44), (74, 62), True, ang=70)
+        elif what == 'swing':
+            arm(cv, team, (58, 52), (68, 40), (62, 34), False, 6.4, 200)
+            with cv.push(move(80, 50) @ rot(-12)):
+                gear.club(cv)
+            arm(cv, team, (40, 54), (60, 57), (79, 50), True, ang=10)
         elif what == 'flail':
             arm(cv, team, (56, 52), (74, 62), (86, 80), False, 6.4, 60, spread=27)
             arm(cv, team, (40, 54), (22, 62), (14, 82), True, ang=108, spread=27)

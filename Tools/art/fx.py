@@ -150,9 +150,39 @@ def lines(cv):
         cv.flat(P(d * R0, d * R1 + n, d * R1 - n), '#ffffff')
 
 
+def muzzle(cv, sd=0):
+    """Flash at a gun's muzzle, pointing right; the muzzle is the origin, ~46 long."""
+    r = random.Random(70 + sd)
+    def s(k):
+        return P((-3, -3 * k), (4, -7 * k), (15 * k + 2, -19 * k + r.uniform(-2, 2)), (16 * k, -7 * k), (46 * k, r.uniform(-3, 3)), (17 * k, 7 * k), (14 * k + 2, 18 * k + r.uniform(-2, 2)), (4, 7 * k), (-3, 3 * k))
+    cv.part(s(1), ORANGE, 1, ow=2.6, emit=True)
+    cv.flat(s(.72), YELLOW)
+    cv.flat(s(.42), WHITE)
+
+
+def slash(cv):
+    """Arc of a swung club, opening to the right; radius ~50."""
+    a = [(56 * math.cos(t), 56 * math.sin(t)) for t in np.linspace(-1.05, 1.5, 24)]
+    b = [((56 - 20 * math.sin((t + 1.05) / 2.55 * math.pi) ** .8) * math.cos(t), (56 - 20 * math.sin((t + 1.05) / 2.55 * math.pi) ** .8) * math.sin(t)) for t in np.linspace(1.5, -1.05, 24)]
+    cv.part(P(*(a + b)), '#fffbe8', 1, ow=2.4, emit=True)
+
+
+def halo(cv, n=13):
+    """A round glow made of dots that shrink towards the rim (white, radius 100, to be tinted)."""
+    p = 100 / n
+    for i in range(-n - 2, n + 3):
+        for j in range(-n - 2, n + 3):
+            x, y = (i + .5 * (j % 2)) * p, j * p * .866
+            d = math.hypot(x, y) / 100
+            q = p * .66 * (1 - d) ** .75 if d < 1 else 0
+            if q > .5:
+                cv.flat(EL(x, y, q, q), '#ffffff')
+
+
 WORDS = {   # name: text, angle, letters
     'babah': ('БА-БАХ!', 9), 'boom': ('БУМ!', -7), 'trah': ('ТРАХ!', 8), 'bdysh': ('БДЫЩ!', -9), 'babababah': ('БА-БА-БАХ!!!', 7),
     'plyuh': ('ПЛЮХ!', -6), 'hryas': ('ХРЯСЬ!', 8), 'dzyn': ('ДЗЫНЬ!', -8), 'vzhuh': ('ВЖУХ!', 6), 'pshsh': ('ПШ-Ш-Ш', -5), 'grob': ('ГОТОВ!', 6),
+    'ratata': ('ТРА-ТА-ТА!', 6), 'bzzz': ('БЗЗЗТ!', -8), 'bac': ('БАЦ!', 9),
 }
 
 

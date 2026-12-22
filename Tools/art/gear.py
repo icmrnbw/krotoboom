@@ -178,3 +178,335 @@ def shovel(cv):
     cv.part(P((-38, -6), (-34, -6), (-34, 6), (-38, 6)), C['wood'], 1.4)
     cv.part(SM((22, -8), (24, -10), (38, -9), (49, 0), (38, 9), (24, 10), (22, 8)), C['metal'], 4.4, tex=1, rust=C['rust'])
     cv.flat(LN(1.2, (26, 0), (41, 0)), INK, .8)
+
+
+# ---------------- the wider arsenal ----------------
+
+def shotgun(cv):
+    """Sawn-off double barrel."""
+    cv.part(P((-30, -10), (-13, -3), (-9, 5), (-18, 6), (-31, -1)), C['wood'], 3, tex=.9)
+    cv.part(P((-14, -1), (28, 1), (28, 10.5), (-14, 9)), C['metal'], 3, tex=1, rust=C['rust'])
+    cv.flat(LN(1.3, (-12, 4.6), (28, 5.8)), INK, .95)
+    cv.part(P((-1, -4), (16, -3), (16, 2), (-1, 1)), C['wood'], 1.8)
+    for y in (3.4, 8.4):
+        cv.part(EL(28.4, y, 1.8, 2.6), C['black'], .6, ow=1)
+    cv.part(P((-13, 9), (-8, 14.5), (-5, 13), (-7, 8.6)), C['dark'], 1, ow=1)
+
+
+def antitank(cv):
+    """A rifle as long as the mole is tall."""
+    cv.part(P((-44, -8), (-22, -3), (-20, 6), (-44, 5)), C['wood'], 3)
+    cv.part(P((-48, -8), (-43, -8), (-43, 6), (-48, 6)), C['leather'], 1.4)
+    cv.part(P((-24, -4), (8, -3), (8, 9), (-24, 9)), C['metal'], 3.4, tex=1, rust=C['rust'])
+    cv.part(P((6, -.4), (62, .6), (62, 5.6), (6, 6.4)), C['metal'], 1.8, tex=.8)
+    cv.part(P((60, -3.6), (75, -3.6), (75, 10), (60, 10)), C['dark'], 2.4)
+    for x in (65, 70):
+        cv.flat(LN(1.6, (x, -2.4), (x, 8.6)), INK, 1)
+    cv.part(P((-18, 12), (6, 12), (6, 17.6), (-18, 17.6)), C['dark'], 1.6, ow=1.4)
+    cv.part(EL(6.6, 14.8, 1.4, 3), C['cyan'], .6, ow=.8, bias=.3)
+    for s in (0, 5):
+        cv.part(LN(2, (24, 0), (12 + s, -11)), C['dark'], .8, ow=1)
+
+
+def flamer(cv, flame_=True):
+    """Flamethrower: fuel bottle, hose, burner with a pilot flame."""
+    cv.part(LN(3.4, (-22, 2), (-32, -8), (-22, -17), (-8, -13)), C['black'], 1.2, ow=1)
+    cv.part(SM((-14, -15), (-12, -5), (12, -5), (15, -10), (12, -15.5)), C['red'], 3.4, tex=1, rust=C['rust'])
+    cv.part(P((-24, -1), (4, -1), (4, 8), (-24, 8)), C['metal'], 2.6, tex=1)
+    tube(cv, 2, 40, 3.4, 5, C['brass'], tex=.9)
+    cv.part(P((38, -2.6), (47, -5), (47, 12), (38, 9.6)), C['dark'], 2.4)
+    cv.part(EL(-10, 11, 4.4, 4.4), C['bone'], 1.2, ow=1.2)
+    cv.flat(LN(1, (-10, 11), (-8, 13.6)), INK)
+    if flame_:
+        cv.part(SM((47, -1), (56, -3), (66, 5), (57, 9), (47, 8)), C['orange'], 2, tex=.3, ow=1.3, bias=.25)
+        cv.flat(SM((48, 1), (54, 1), (60, 5), (54, 7), (48, 6)), C['yellow'])
+
+
+def tesla(cv, sparks=True):
+    """Lightning thrower: copper coil and a charged ball."""
+    cv.part(P((-13, -12), (-4, -12), (0, 0), (-10, 0)), C['wood'], 2.4)
+    cv.part(P((-24, -3), (8, -4), (10, 10), (-24, 10)), C['dark'], 3.6, tex=1, rust=C['rust'])
+    cv.part(EL(-15, 13, 6.4, 5), C['yellow'], 2, tex=.2, bias=.3, ow=1.4)
+    for i, x in enumerate((13, 18.4, 23.8, 29)):
+        cv.part(EL(x, 3.4, 2.6, 10.4 - i * 1.5), '#c4703a', 1.6, tex=.8, ow=1.2)
+    cv.part(EL(38, 3.4, 8.4, 8.4), C['metal'], 4, tex=.6)
+    if sparks:
+        for p in (((44, 10), (51, 16), (50, 10.6), (60, 15)), ((46, 2), (54, 0), (53, 4.6), (64, 2)), ((42, -4), (47, -11), (49, -6.4), (57, -12))):
+            cv.flat(LN(4, *p), INK)
+            cv.flat(LN(1.9, *p), C['white'])
+
+
+def mshell(cv):
+    """Mortar bomb, nose at +15."""
+    for s in (1, -1):
+        cv.part(P((-9, s * 1.6), (-17, s * 7.6), (-15, s * 1.4)), C['dark'], 1.2, ow=1.4)
+    cv.part(LN(3, (-15, 0), (-6, 0)), C['dark'], .8, ow=1)
+    cv.part(SM((-8, -3), (0, -6.4), (9, -5), (15.5, 0), (9, 5), (0, 6.4), (-8, 3)), C['green'], 3, tex=1)
+    cv.part(LN(2, (2, -6), (2, 6)), C['yellow'], .7, ow=.4)
+
+
+def mortar(cv):
+    """Hand mortar: a stubby barrel you could lose a paw in."""
+    cv.part(P((-36, -11), (-14, -5), (-13, 5), (-36, -1)), C['wood'], 3)
+    with cv.push(move(26, 1.6)):
+        mshell(cv)
+    cv.part(P((-17, -8), (24, -10.6), (24, 13.6), (-17, 11)), C['metal'], 6, tex=1, rust=C['rust'])
+    cv.part(P((22, -13), (30, -13), (30, 16), (22, 16)), C['dark'], 2.4)
+    for x in (-11, 6):
+        cv.part(P((x, -9), (x + 3.4, -9), (x + 3.4, 12.4), (x, 12)), C['leather'], 1.4, ow=.6)
+
+
+def minirocket(cv):
+    """Salvo rocket, nose at +12."""
+    for s in (1, -1):
+        cv.part(P((-8, s * 1.6), (-14, s * 6), (-14, s * 1.6)), C['dark'], 1, ow=1.2)
+    cv.part(P((-12, -2.8), (5, -2.8), (5, 2.8), (-12, 2.8)), C['green'], 1.8, tex=.8, ow=1.6)
+    cv.part(SM((4, -3), (8, -2.6), (12.5, 0), (8, 2.6), (4, 3)), C['red'], 1.6, ow=1.6)
+
+
+def salvo(cv, load=True):
+    """Six-tube rocket rack."""
+    cv.part(P((-16, -13), (-8, -13), (-5, -4), (-14, -4)), C['wood'], 2.2)
+    for y in (-1.5, 7.5, 16.5):
+        if load:
+            with cv.push(move(27, y)):
+                minirocket(cv)
+        tube(cv, -30, 28, y, 8, C['metal'], tex=1, rust=C['rust'])
+    for x in (-24, 14):
+        cv.part(P((x, -7.4), (x + 5.4, -7.4), (x + 5.4, 22), (x, 22)), C['green'], 2.4, tex=.9)
+    cv.part(EL(-32, 7.5, 3, 13), C['dark'], 1.6, ow=1.4)
+
+
+def seeker(cv):
+    """Homing rocket with an eye, nose at +20."""
+    for s in (1, -1):
+        cv.part(P((-9, s * 3), (-20, s * 11), (-19, s * 3)), C['dark'], 1.6)
+        cv.part(P((6, s * 3), (1, s * 9), (0, s * 3)), C['dark'], 1.2, ow=1.4)
+    cv.part(P((-19, -4), (6, -5), (6, 5), (-19, 4)), C['green'], 3, tex=1, rust=C['rust'])
+    cv.part(EL(10, 0, 9.4, 8.6), C['metal'], 4, tex=.7)
+    cv.flat(EL(13, .6, 5.6, 5.4), INK)
+    cv.flat(EL(13.4, .6, 4.2, 4), C['yellow'])
+    cv.flat(EL(14.6, .6, 1.2, 3.2), INK)
+    cv.part(SM((6, 4), (12, 8.4), (18.6, 5), (12, 6)), C['metal'], 1.2, ow=.9)
+
+
+def harpoon(cv):
+    """The bolt itself: 48 long, point at +24."""
+    cv.part(LN(3, (-24, 0), (14, 0)), C['wood'], 1.2, tex=.9, ow=1.7)
+    cv.part(P((10, -7.6), (25, 0), (10, 7.6), (14, 0)), C['metal'], 1.8, tex=.7)
+    cv.part(EL(-23, 0, 3, 3), C['metal'], .8, ow=1.2)
+
+
+def harpoongun(cv, load=True):
+    if load:
+        with cv.push(move(38, 4.6)):
+            harpoon(cv)
+    cv.part(P((-36, -10), (-14, -3), (-12, 5), (-36, 0)), C['wood'], 3)
+    cv.part(P((-18, -3), (26, -2), (26, 10), (-18, 9)), C['metal'], 3, tex=1, rust=C['rust'])
+    cv.part(P((22, -5), (30, -5), (30, 13), (22, 13)), C['brass'], 2, tex=.8)
+    cv.part(EL(3, -9, 9, 9), C['cloth'], 3, tex=.9)
+    for a in (-5, -1.6, 1.8, 5.2):
+        cv.flat(LN(1, (3 + a, -16), (3 + a + 1.6, -2)), INK, .85, clip=True)
+    cv.part(EL(3, -9, 2.8, 2.8), C['dark'], 1, ow=1)
+
+
+def ball(cv):
+    """Cast-iron ball."""
+    cv.part(EL(0, 0, 9.6, 9.6), '#5d5852', 5, tex=.8, bump=1.2)
+    cv.flat(EL(-3.4, 4, 2.4, 1.6, 35), C['bone'], .85)
+
+
+def cannon(cv, spark_=True):
+    """A ship's gun cut down to carry."""
+    with cv.push(move(34, 2.4)):
+        ball(cv)
+    cv.part(EL(-23, 2, 5, 5), C['dark'], 2)
+    cv.part(P((-20, -11), (28, -9), (28, 13), (-20, 15)), '#6b655d', 7, tex=1, rust=C['rust'])
+    for x in (-14, 6):
+        cv.part(P((x, -11.4), (x + 5, -11), (x + 5, 15), (x, 15.4)), C['brass'], 2, tex=.8, ow=1)
+    cv.part(P((26, -12), (34, -13), (34, 17), (26, 16)), '#6b655d', 2.6)
+    cv.flat(LN(1.6, (-16, 14), (-18, 20), (-14, 23)), INK)
+    if spark_:
+        cv.flat(star(-13, 25, 7.4, 3, 7, 3), INK); cv.flat(star(-13, 25, 5.6, 2.2, 7, 3), C['orange']); cv.flat(star(-13, 25, 3, 1.4, 6, 4), C['white'])
+
+
+def sticky(cv):
+    """Limpet charge dripping with tar."""
+    cv.part(SM((-9, -4), (-12, -11), (-7, -9), (-4, -14), (0, -9.5), (5, -15), (7, -9), (12, -10), (9.4, -3)), '#2c2622', 1.6, tex=.4, ow=1.4)
+    cv.part(EL(0, 0, 10, 9.4), '#8a9a4e', 4.6, tex=.8, bias=.14)
+    cv.flat(EL(-4, 4, 2.4, 1.6, 35), C['bone'], .8)
+    for a in (20, 90, 160):
+        x, y = 10.6 * math.cos(math.radians(a)), 10 * math.sin(math.radians(a))
+        cv.part(LN(3.4, (x * .86, y * .86), (x * 1.34, y * 1.34)), C['metal'], 1, ow=1.2)
+    cv.part(EL(2.4, -2.4, 2.6, 2.6), C['red'], 1, ow=1, bias=.2)
+
+
+def gascan(cv):
+    """Gas canister."""
+    cv.part(P((-3, 9), (3, 9), (3, 14.6), (-3, 14.6)), C['brass'], 1.2, ow=1.4)
+    cv.part(LN(2.6, (-6.6, 15.6), (6.6, 15.6)), C['dark'], .8, ow=1.2)
+    cv.part(SM((-7.4, -11), (-7.6, 5), (-5, 10), (5, 10), (7.6, 5), (7.4, -11), (0, -12.4)), '#77803f', 3.6, tex=1, rust=C['rust'])
+    cv.part(P((-7.4, -5.4), (7.4, -5.4), (7.4, 4), (-7.4, 4)), C['yellow'], 1.4, tex=.8, ow=.5)
+    cv.flat(EL(0, .4, 3.4, 3), INK)
+    for s in (-1.3, 1.3):
+        cv.flat(EL(s, .8, .9, 1), C['yellow'])
+    cv.flat(P((-1.8, -1.6), (1.8, -1.6), (1.5, -4.2), (-1.5, -4.2)), INK)
+
+
+def vacuum(cv):
+    """Implosion bomb: iron ribs around a cold core."""
+    cv.part(EL(0, 0, 10.4, 10.4), C['cyan'], 4, tex=.3, bias=.15)
+    cv.flat(EL(-1, 1, 4.6, 4.6), C['white'], .95)
+    for x, w in ((-7.6, 2.6), (0, 2.6), (7.6, 2.6)):
+        cv.part(SM((x - w / 2, -9.6 + abs(x) * .4), (x * 1.2 - w / 2, 0), (x - w / 2, 9.6 - abs(x) * .4), (x + w / 2, 9.6 - abs(x) * .4), (x * 1.2 + w / 2, 0), (x + w / 2, -9.6 + abs(x) * .4)), C['metal'], 1.2, tex=.8, ow=.8)
+    for y in (11, -11):
+        cv.part(P((-5, y - 2), (5, y - 2), (5, y + 2), (-5, y + 2)), C['metal'], 1.2, ow=1.3)
+
+
+def mine(cv):
+    """Pressure mine lying on y = 0."""
+    for x, a in ((-4.4, -14), (0, 0), (4.4, 14)):
+        cv.part(LN(1.8, (x, 8), (x + a * .24, 16)), C['metal'], .7, ow=1)
+    cv.part(P((-15, 0), (15, 0), (13.6, 7), (-13.6, 7)), C['green'], 3, tex=1, rust=C['rust'])
+    cv.part(P((-7, 6), (7, 6), (6, 10.4), (-6, 10.4)), C['dark'], 1.6, ow=1.4)
+    cv.part(EL(9.4, 3.6, 1.9, 1.9), C['red'], .7, ow=.9, bias=.3)
+
+
+def rat(cv, f=0):
+    """A rat with a charge on its back; runs right, feet on y = 0; frames 0..2."""
+    fur = '#75685c'
+    legs = (((-10, 0), (8, 1)), ((-15, 3), (13, 4)), ((-5, 2), (4, 0)))[f]
+    y = (0, 2.4, 1.2)[f]
+    cv.flat(LN(3.6, (-15, 8 + y), (-26, 6 + y), (-34, 12 + y - f * 2), (-41, 10 + y)), INK)
+    cv.flat(LN(1.7, (-15, 8 + y), (-26, 6 + y), (-34, 12 + y - f * 2), (-41, 10 + y)), '#c99a86')
+    for lx, ly in legs:
+        cv.part(P((lx - 3, 7 + y), (lx + 3, 7 + y), (lx + 5.6, ly), (lx, ly)), fur, 1.4, ow=1.3)
+    cv.part(SM((-17, 7 + y), (-12, 15 + y), (0, 17 + y), (12, 15.6 + y), (22, 11 + y), (29, 6.6 + y), (22, 3.4 + y), (6, 3 + y), (-10, 2.6 + y)), fur, 5, tex=1.1)
+    cv.part(EL(12.4, 16.4 + y, 3.8, 4.2), '#c99a86', 1.2, ow=1.2)
+    cv.flat(EL(20.4, 10.4 + y, 1.9, 1.7), '#ff4a34')
+    cv.flat(EL(29, 6.8 + y, 1.7, 1.5), INK)
+    cv.flat(P((23, 4.4 + y), (25.4, 4.6 + y), (24.4, 1.4 + y)), C['bone'])
+    for q in (14, 19.4):
+        cv.part(LN(4.6, (-13, q + y), (6, q + 1 + y)), C['red'], 1.8, tex=.8, ow=1.3)
+    cv.part(LN(2.4, (-4, 11 + y), (-4, 22.6 + y)), C['black'], .7, ow=.3)
+    cv.flat(LN(1.4, (-13, 19 + y), (-18, 24 + y)), INK)
+    cv.flat(star(-19, 26 + y, 6.4, 2.6, 7, f), INK); cv.flat(star(-19, 26 + y, 4.8, 2, 7, f), C['orange']); cv.flat(star(-19, 26 + y, 2.4, 1.2, 6, f), C['white'])
+
+
+def club(cv):
+    """Trench club with nails; grip at the origin."""
+    cv.part(LN(5, (-16, 0), (32, 0)), C['wood'], 2, tex=1)
+    cv.part(P((-13, -3), (6, -3), (6, 3), (-13, 3)), C['leather'], 1.2, ow=.7)
+    r = random.Random(4)
+    for x in (33, 40, 47):
+        for s in (1, -1):
+            cv.part(P((x - 1.6, s * 6), (x + 1.6, s * 6), (x + r.uniform(-2, 3), s * r.uniform(13, 15.6))), C['metal'], .8, ow=1)
+    cv.part(P((50, -2), (60, .6), (50, 2.6)), C['metal'], .8, ow=1)
+    cv.part(SM((27, -5), (40, -8.4), (52, -6.4), (54, 0), (52, 6.4), (40, 8.4), (27, 5)), C['wood'], 4.4, tex=1.1)
+    for x in (31, 44):
+        cv.part(P((x, -8), (x + 3.6, -8.4), (x + 3.6, 8.4), (x, 8)), C['dark'], 1.2, ow=.6)
+
+
+def napalm(cv):
+    """Fire tank dropped from a plane, nose at +18."""
+    for s in (1, -1):
+        cv.part(P((-13, s * 3), (-22, s * 10), (-19, s * 3)), C['dark'], 1.4)
+    cv.part(SM((-17, -5), (-13, -7.6), (9, -7.6), (18, 0), (9, 7.6), (-13, 7.6), (-17, 5)), C['orange'], 4, tex=1, rust=C['rust'])
+    for x in (-8, 2):
+        cv.part(LN(3, (x, -7.2), (x, 7.2)), C['black'], .8, ow=.3)
+
+
+def flaregun(cv):
+    """Signal pistol."""
+    cv.part(P((-10, -15), (-1, -15), (3, -2), (-7, 0)), C['wood'], 2.2)
+    cv.part(P((-8, -3), (24, -3), (24, 7.6), (-8, 7.6)), C['brass'], 3, tex=1)
+    cv.part(P((22, -5), (28, -5), (28, 9.6), (22, 9.6)), C['dark'], 1.6)
+    cv.part(EL(29, 2.4, 2, 5), C['red'], 1, ow=.9, bias=.2)
+
+
+def binoculars(cv):
+    """Held to the eyes, looking right."""
+    for y in (-3.4, 4.4):
+        cv.part(P((-13, y - 3.4), (0, y - 3.4), (0, y + 3.4), (-13, y + 3.4)), C['dark'], 2)
+        cv.part(P((-1, y - 4.6), (13, y - 5.6), (13, y + 5.6), (-1, y + 4.6)), C['leather'], 2.6, tex=.9)
+        cv.part(EL(13.4, y, 2, 5), C['cyan'], .8, ow=1, bias=.25)
+
+
+def pendant(cv):
+    """Crane control box on a cable."""
+    cv.flat(LN(3.4, (0, 16), (-3, 28), (4, 40), (1, 54)), INK)
+    cv.part(P((-7.6, -14), (7.6, -14), (7.6, 17), (-7.6, 17)), C['yellow'], 3, tex=.8, bias=-.05)
+    for i in range(3):
+        cv.flat(P((-7.4, -13 + i * 3.6), (7.4, -8 + i * 3.6), (7.4, -9.6 + i * 3.6), (-7.4, -14.6 + i * 3.6)), INK, .9, clip=True)
+    for y, c in ((10, C['green']), (1.6, C['red'])):
+        cv.part(EL(0, y, 3.4, 3.4), c, 1.2, ow=1.1)
+
+
+def dish(cv):
+    """Satellite uplink: handset with a little dish."""
+    cv.part(P((-7, -13), (7, -13), (7.6, 12), (-7, 12)), C['dark'], 3, tex=1)
+    cv.part(P((-4.4, 1), (4.6, 1), (4.6, 8.4), (-4.4, 8.4)), '#7fd45a', 1, tex=.3, ow=1, bias=.2)
+    for x in (-3, 0.2, 3.4):
+        for y in (-3, -7.4):
+            cv.flat(EL(x, y, 1.1, 1.1), C['bone'])
+    cv.flat(LN(2.6, (1, 12), (4, 20)), INK)
+    with cv.push(move(6, 25) @ rot(-40)):
+        cv.part(SM((-13, 6), (0, -5), (13, 6), (0, 1)), C['bone'], 2.4, tex=.7)
+        cv.flat(LN(1.6, (0, 0), (0, 12)), INK)
+        cv.part(EL(0, 13, 2.4, 2.4), C['red'], .8, ow=1)
+
+
+# ---------------- pictures that exist only as icons ----------------
+
+def plane(cv, load=None):
+    """A bomber seen from the side, flying right."""
+    cv.part(P((-34, 3), (-42, 19), (-32, 19), (-22, 5)), C['green'], 2.4)
+    cv.part(SM((-38, 1), (-30, 6), (0, 9), (26, 8), (36, 2), (28, -4), (0, -6), (-28, -2)), C['green'], 5, tex=1)
+    cv.part(SM((10, 7), (15, 14), (24, 13), (28, 7)), C['cyan'], 2, ow=1.2, tex=.3)
+    cv.part(P((-12, 0), (12, 0), (4, -6), (-16, -6)), C['dark'], 2)
+    cv.flat(LN(2, (38, -11), (38, 14)), INK)
+    cv.part(EL(37, 2, 3, 3), C['red'], 1, ow=1)
+    for x in (-15, 2):
+        with cv.push(move(x, -20) @ rot(-80) @ scale(.62)):
+            (load or shell)(cv)
+
+
+def satellite(cv):
+    for s in (1, -1):
+        cv.part(P((s * 12, 2), (s * 36, 9), (s * 36, 23), (s * 12, 16)), '#4d6f8a', 2.4, tex=.6)
+        for q in (18, 24, 30):
+            cv.flat(LN(1.1, (s * q, 3 + (q - 12) * .29), (s * q, 16 + (q - 12) * .29)), INK, .9)
+    cv.part(P((-11, -2), (11, -2), (11, 20), (-11, 20)), C['brass'], 3.4, tex=1)
+    cv.part(SM((-12, -10), (0, -2), (12, -10), (0, -7)), C['metal'], 2, ow=1.4)
+    cv.flat(P((-3.4, -11), (3.4, -11), (8, -36), (-8, -36)), INK)
+    cv.flat(P((-1.6, -11), (1.6, -11), (5, -34), (-5, -34)), C['red'])
+    cv.flat(P((-.6, -11), (.6, -11), (2, -34), (-2, -34)), C['white'])
+
+
+def howitzer(cv):
+    cv.part(P((-34, -18), (-6, -4), (-2, -9), (-32, -23)), C['dark'], 2)
+    cv.part(P((-16, 0), (38, 22), (40, 15), (-12, -8)), C['green'], 3, tex=1)
+    cv.part(P((36, 23.6), (42, 26), (45, 16.6), (39, 14)), C['dark'], 1.8)
+    cv.part(P((4, -6), (13, -8), (17, 19), (9, 22)), C['green'], 2.4, tex=1, rust=C['rust'])
+    cv.part(EL(0, -9, 14, 14), C['wood'], 4, tex=1)
+    cv.flat(EL(0, -9, 9.4, 9.4), INK)
+    for i in range(6):
+        a = i * math.pi / 3
+        cv.part(LN(2.4, (0, -9), (10 * math.cos(a), -9 + 10 * math.sin(a))), C['wood'], .8, ow=.4)
+    cv.part(EL(0, -9, 3.4, 3.4), C['metal'], 1.2, ow=.8)
+
+
+def slabicon(cv):
+    cv.flat(LN(2.4, (-22, 0), (0, 30), (22, 0)), INK)
+    cv.part(EL(0, 32, 4, 4), C['metal'], 1.2, ow=1.4)
+    cv.part(P((-32, -17), (32, -17), (32, 2), (-32, 2)), '#a39a8a', 5, tex=1.2)
+    for x in (-26, -9, 8, 24):
+        cv.flat(LN(1.8, (x, 2), (x, 6)), INK)
+    cv.flat(LN(1.4, (-14, 2), (-10, -5), (-15, -9), (-9, -17)), INK, .95)
+
+
+ICONS = dict(rocket=rocket, mortar=mortar, salvo=salvo, seeker=seeker, drill=drill, megabomb=megabomb,
+             rifle=rifle, machinegun=machinegun, shotgun=shotgun, antitank=antitank, flamer=flamer, blaster=blaster, tesla=tesla,
+             harpoon=harpoongun, cannon=cannon, grenade=grenade, cluster=cluster, molotov=molotov, sticky=sticky, gascan=gascan, vacuum=vacuum,
+             dynamite=dynamite, mine=mine, rat=rat, club=club, plane=plane, napalm=lambda cv: plane(cv, napalm), howitzer=howitzer,
+             slab=slabicon, satellite=satellite, shovel=shovel)

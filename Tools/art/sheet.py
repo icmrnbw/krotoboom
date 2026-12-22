@@ -29,8 +29,8 @@ def one(a):
             with cv.push(move(4, 50 if w < 1.2 or p in ('ember', 'drop', 'rock', 'splinter', 'shard', 'spark') else 14) @ scale(w)):
                 getattr(fx, p)(cv, *k)
         else:
-            with cv.push(move(4, 50) @ scale(1.6)):
-                getattr(gear, p)(cv)
+            with cv.push(move(6, 50) @ scale(.95)):
+                gear.ICONS.get(p, getattr(gear, p, None))(cv)
     o = cv.out(3).astype(np.float32) / 255
     b = np.broadcast_to(H(bg), o.shape[:2] + (3,))
     return ((b * (1 - o[..., 3:]) + o[..., :3] * o[..., 3:]) * 255).astype(np.uint8)
@@ -55,4 +55,4 @@ if __name__ == '__main__':
     elif m == 'fx':
         grid([('fx', 0, a, p, k, '#c9563a') for p, a, k in [('boom', (i,), .55) for i in range(4)] + [('rays', (), .32), ('lines', (), .6)] + [('puff', (i, i % 2 == 0), 1.1) for i in range(1, 5)] + [('flame', (i,), 1.3) for i in range(4)] + [('rock', (i,), 3) for i in range(3)] + [('splinter', (i,), 2.4) for i in range(2)] + [('shard', (1,), 3), ('spark', (), 2.6), ('ember', (), 4), ('drop', (), 3), ('crown', (0,), .6), ('crown', (1,), .6)]], 8, out)
     else:
-        grid([('gear', 0, 0, p, 0, '#c9563a') for p in ('rocket', 'shell', 'grenade', 'cluster', 'bomblet', 'molotov', 'dynamite', 'megabomb', 'drill', 'launcher', 'machinegun', 'rifle', 'blaster', 'radio', 'shovel')], 5, out)
+        grid([('gear', 0, 0, p, 0, '#c9563a') for p in sorted(gear.ICONS)] + [('gear', 0, 0, p, 0, '#c9563a') for p in ('shell', 'bomblet', 'mshell', 'minirocket', 'ball')], 9, out)

@@ -10,7 +10,7 @@ import numpy as np
 
 INK = '#0d0b0c'
 BONE = '#ecd9ae'
-OUTLINE = 2.1   # average ink outline, sample units
+OUTLINE = 1.9   # average ink outline, sample units
 
 
 def H(h):
