@@ -138,7 +138,7 @@ namespace Krotoboom.Game
             _physics?.Dispose(); _physics = null;
             foreach (Transform c in transform) Destroy(c.gameObject);
             _blockViews.Clear();
-            _moleViews.Clear(); _anims.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
+            _moleViews.Clear(); _anims.Clear(); _glints.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
             foreach (var l in _hud.MoleLabels.Values) Destroy(l.gameObject);
             _hud.MoleLabels.Clear();
 
@@ -166,6 +166,11 @@ namespace Krotoboom.Game
             _weather = new GameObject("Weather").AddComponent<WeatherView>();
             _weather.transform.SetParent(transform, false);
             _weather.Init(_cam, _sky.GetComponent<SpriteRenderer>(), _sun, _hillViews, _cloudViews);
+            _light = new GameObject("Lighting").AddComponent<Lighting>();
+            _light.transform.SetParent(transform, false);
+            _light.Init(_cam);
+            _dayClock = (float)_rng.NextDouble() * 0.35f;
+            DayTargets(_dayClock, out _night, out _dusk);
             _weather.SetWeather(_world.Weather);
 
             foreach (var m in _world.Moles)
@@ -327,7 +332,7 @@ namespace Krotoboom.Game
         /// <summary>Furniture on the floors, lamps under them and team flags on the roofs.</summary>
         void Decorate()
         {
-            _flags.Clear();
+            _flags.Clear(); _lampGlows.Clear();
             var rnd = new System.Random(_world.Mask.Width + _world.Blocks.Count);
             Sprite[] floorProps = { Art.Table, Art.Chair, Art.Shelf, Art.Plant, Art.Crate };
             var roofTop = new Block[2];
@@ -355,6 +360,7 @@ namespace Krotoboom.Game
                     var glow = v.AddDecor(Art.Soft, new Vector2(lx, v.Bottom - 20f), 3);
                     glow.transform.localScale = new Vector3(70f, 60f, 1);
                     glow.color = new Color(1f, 0.85f, 0.45f, 0.22f);
+                    _lampGlows.Add(glow);
                 }
             }
             for (int team = 0; team < 2; team++)
@@ -373,6 +379,63 @@ namespace Krotoboom.Game
             float t = Time.time;
             foreach (var (tr, ph) in _flags)
                 if (tr != null) tr.localScale = new Vector3(0.85f + 0.15f * Mathf.Sin(t * 5f + ph), 1f + 0.06f * Mathf.Sin(t * 7f + ph), 1);
+        }
+
+        // ---------------- time of day and lights ----------------
+
+        Lighting _light;
+        readonly List<SpriteRenderer> _glints = new List<SpriteRenderer>();
+        float _dayClock, _night, _dusk;
+        readonly List<SpriteRenderer> _lampGlows = new List<SpriteRenderer>();
+
+        static float Bump(float c, float at, float width)
+        {
+            float d = Mathf.Abs(c - at); d = Mathf.Min(d, 1f - d);
+            return Mathf.Exp(-d * d / (width * width));
+        }
+
+        /// <summary>A day lasts 14 turns: day, sunset, night, dawn.</summary>
+        static void DayTargets(float c, out float night, out float dusk)
+        {
+            night = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 0.65f, c)) * (1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.86f, 0.94f, c)));
+            dusk = Mathf.Clamp01(Bump(c, 0.52f, 0.06f) + Bump(c, 0.96f, 0.045f) * 0.8f) * (1f - night * 0.7f);
+        }
+
+        static string TimeOfDayName(float c)
+        {
+            DayTargets(c, out float n, out float d);
+            if (n > 0.5f) return "Ночь";
+            if (d > 0.4f) return c > 0.75f || c < 0.1f ? "Рассвет" : "Закат";
+            return c < 0.3f ? "Утро" : "День";
+        }
+
+        void UpdateDaylight(float dt)
+        {
+            if (_light == null) return;
+            DayTargets(_dayClock, out float nT, out float dT);
+            float f = 1f - Mathf.Exp(-dt * 0.7f);
+            _night = Mathf.Lerp(_night, nT, f); _dusk = Mathf.Lerp(_dusk, dT, f);
+            _light.Night = _night; _light.Dusk = _dusk;
+            _weather.Night = _night; _weather.Dusk = _dusk;
+            if (_night + _dusk < 0.02f) return;
+
+            Color warm = new Color(1f, 0.78f, 0.42f), fire = new Color(1f, 0.55f, 0.2f);
+            foreach (var g in _lampGlows)
+            {
+                if (g == null || !g.gameObject.activeInHierarchy) continue;
+                g.color = new Color(1f, 0.85f, 0.45f, 0.22f + 0.35f * _night);
+                _light.Add(g.transform.position, 150f, warm, 1.2f);
+            }
+            foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, fire, 1f + 0.15f * Mathf.Sin(Time.time * 13f + b.Id));
+            foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 75f, fire, 0.9f);
+            foreach (var p in _world.Projectiles)
+                _light.Add(new Vector2(p.X, p.Y), p.Type is WeaponType.Rocket or WeaponType.AirMissile or WeaponType.Drill or WeaponType.MegaBomb ? 70f : 35f, fire, 0.8f);
+            foreach (var m in _world.Moles)
+            {
+                if (!m.Alive || m.Drowned) continue;
+                // The miner's helmet lamp lights the way.
+                _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 22f), m == _active ? 95f : 55f, new Color(1f, 0.95f, 0.7f), m == _active ? 0.9f : 0.6f);
+            }
         }
 
         /// <summary>Props whose ground was blown away topple into particles.</summary>
@@ -433,31 +496,35 @@ namespace Krotoboom.Game
                         for (int dx = -(int)r; dx <= r; dx++) { int xx = (x + dx + W) % W; top2[xx] = Mathf.Max(top2[xx], hgt[x] + r * 0.8f + Mathf.Sqrt(r * r - dx * dx)); }
                     }
                 }
-            var px = new Color32[W * H];
-            for (int x = 0; x < W; x++)
+            // Rendered at twice the resolution so ridges stay crisp when the camera is close.
+            const int S = 2; int TW = W * S, TH = H * S;
+            var px = new Color32[TW * TH];
+            for (int X = 0; X < TW; X++)
             {
-                float slope = (hgt[(x + 8) % W] - hgt[(x + W - 8) % W]) / 16f;
-                float hk = (hgt[x] - Foot - baseH + amp) / (2f * amp);   // 0 lowest .. 1 highest peak
-                for (int y = 0; y < H; y++)
+                float x = X / (float)S; int xi = (int)x; float fx = x - xi; int xn = (xi + 1) % W;
+                float hx = Mathf.Lerp(hgt[xi], hgt[xn], fx), sTop = Mathf.Lerp(top2[xi], top2[xn], fx);
+                float slope = (hgt[(xi + 8) % W] - hgt[(xi + W - 8) % W]) / 16f;
+                float hk = (hx - Foot - baseH + amp) / (2f * amp);   // 0 lowest .. 1 highest peak
+                for (int Y = 0; Y < TH; Y++)
                 {
-                    float sTop = top2[x];
+                    float y = Y / (float)S;
                     if (y > sTop + 0.5f) continue;
-                    float a = Mathf.Clamp01(sTop - y + 0.5f);
+                    float a = Mathf.Clamp01((sTop - y) * S + 0.5f);
                     float t = Mathf.Clamp01((y - Foot) / (baseH + amp));       // 0 at the foot, 1 at the ridge
                     Color c = Color.Lerp(haze, top, Mathf.SmoothStep(0, 1, t));
                     // Slopes facing the sun (left) are lighter.
                     float lit = 1f + Mathf.Clamp(-slope * 0.12f, -0.07f, 0.08f);
                     c = new Color(c.r * lit, c.g * lit, c.b * lit);
-                    if (y > hgt[x] + 0.5f) c = Color.Lerp(top, new Color(0.18f, 0.36f, 0.28f), 0.3f);  // tree crowns
+                    if (y > hx + 0.5f) c = Color.Lerp(top, new Color(0.18f, 0.36f, 0.28f), 0.3f);  // tree crowns
                     if (snow && hk > 0.55f && y > sTop - (6f + 14f * (hk - 0.55f)) - 3f * Mathf.Sin(x * 0.05f)) c = Color.Lerp(c, new Color(0.96f, 0.97f, 1f), 0.9f);
-                    if (y > sTop - 1.5f) c = Color.Lerp(c, Color.white, 0.15f);  // sunlit rim
+                    if (y > sTop - 1.2f) c = Color.Lerp(c, Color.white, 0.18f);  // sunlit rim
                     c.a = a;
-                    px[y * W + x] = c;
+                    px[Y * TW + X] = c;
                 }
             }
-            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
-            tex.SetPixels32(px); tex.Apply();
-            var sr = NewSprite(name, Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0f), ppu, 0, SpriteMeshType.FullRect), order);
+            var tex = new Texture2D(TW, TH, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px); tex.Apply(false, true);
+            var sr = NewSprite(name, Sprite.Create(tex, new Rect(0, 0, TW, TH), new Vector2(0.5f, 0f), ppu * S, 0, SpriteMeshType.FullRect), order);
             sr.drawMode = SpriteDrawMode.Tiled;
             sr.size = new Vector2(mask.Width * 3f, H / ppu);
             _layers.Add(new Layer { T = sr.transform, K = parallax, Y = yOff - Foot / ppu });
@@ -485,7 +552,9 @@ namespace Krotoboom.Game
             Sound.I?.PlayMusic("battle");
             _hud.CurtainTitle.text = $"Ход: {Art.TeamNames[_team]}";
             _hud.CurtainTitle.color = Art.TeamColors[_team];
-            string sky = _world.Weather != before ? $"Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $"Погода: {World.WeatherName(_world.Weather).ToLower()}";
+            _dayClock = (_dayClock + 1f / 14f) % 1f;
+            string sky0 = TimeOfDayName(_dayClock);
+            string sky = sky0 + ". " + (_world.Weather != before ? $"Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $"Погода: {World.WeatherName(_world.Weather).ToLower()}");
             _hud.CurtainHint.text = $"Боец: {_active.Name}. Нажмите, чтобы начать ход\n{sky}. Дальше: {World.WeatherName(_world.Forecast).ToLower()}";
             _hud.RestartGo.SetActive(false);
             if (BotTurn)
@@ -535,6 +604,7 @@ namespace Krotoboom.Game
             _hud.CurtainTitle.text = title;
             _hud.CurtainTitle.color = color;
             _hud.CurtainTitle.fontSize = 120;
+            _hud.CurtainPortrait.gameObject.SetActive(false);
             _hud.CurtainTitle.rectTransform.anchoredPosition = new Vector2(0, 230);
             _hud.CurtainHint.text = hint;
             _hud.CurtainHint.rectTransform.anchoredPosition = new Vector2(0, 110);
@@ -546,6 +616,8 @@ namespace Krotoboom.Game
         {
             _hud.Curtain.GetComponent<UnityEngine.UI.Image>().color = new Color(0.08f, 0.06f, 0.12f, 0.92f);
             _hud.CurtainTitle.fontSize = 90;
+            _hud.CurtainPortrait.gameObject.SetActive(true);
+            if (_active != null) _hud.CurtainPortrait.sprite = Art.Mole(_active.Team, Art.PoseHappy);
             _hud.CurtainTitle.rectTransform.anchoredPosition = new Vector2(0, 80);
             _hud.CurtainHint.rectTransform.anchoredPosition = new Vector2(0, -60);
         }
@@ -717,6 +789,7 @@ namespace Krotoboom.Game
                 _vfx.Explosion(new Vector2(e.X, e.Y), e.Radius, dirt);
                 string boom = e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big";
                 Sound.At(boom, new Vector2(e.X, e.Y), 1f, 0.1f, 0.06f);
+                _light?.Flash(new Vector2(e.X, e.Y), e.Radius * 3.2f + 80f, new Color(1f, 0.75f, 0.4f), 0.7f, 1.4f);
                 if (e.Radius >= 90) { Sound.Vibrate(); SlowMo(e.Radius >= 200 ? 0.6f : 0.3f); _hud.Flash(e.Radius >= 200 ? 0.6f : 0.3f); }
             }
             _world.Explosions.Clear();
@@ -768,6 +841,7 @@ namespace Krotoboom.Game
             {
                 _weather.Lightning(l.X, l.Y);
                 Sound.At("thunder", new Vector2(l.X, l.Y), 1f, 0.1f, 0.5f);
+                _light?.Flash(new Vector2(l.X, l.Y), 900f, new Color(0.85f, 0.9f, 1f), 0.35f, 1.5f);
                 _vfx.Shake = Mathf.Max(_vfx.Shake, 0.8f);
                 _lastBlast = new Vector3(l.X, l.Y, 0); _lastBlastTime = Time.time;
             }
@@ -778,6 +852,9 @@ namespace Krotoboom.Game
                 if (b.Orbital) { _vfx.Beam(a, e, 22f, new Color(1f, 0.95f, 0.85f), new Color(1f, 0.35f, 0.25f, 0.7f)); Sound.Ui("orbital"); Sound.Vibrate(); }
                 else { _vfx.Beam(a, e, 7f, new Color(0.85f, 1f, 0.97f), new Color(0.2f, 1f, 0.8f, 0.75f)); Sound.At("blaster", a, 0.9f); }
                 _lastBlast = new Vector3(b.X1, b.Y1, 0); _lastBlastTime = Time.time;
+                Color bc = b.Orbital ? new Color(1f, 0.45f, 0.35f) : new Color(0.35f, 1f, 0.85f);
+                float len = (e - a).magnitude;
+                for (float d = 0; d <= len; d += 70f) _light?.Flash(Vector2.Lerp(a, e, d / Mathf.Max(1f, len)), b.Orbital ? 140f : 80f, bc, 0.5f, 1.1f);
             }
             _world.Beams.Clear();
             foreach (var d in _world.Digs)
@@ -1009,8 +1086,24 @@ namespace Krotoboom.Game
             float wave = Mathf.Sin(t * 1.3f) * 3f;
             _waterFront.position = new Vector3(_world.Mask.Width / 2f + Mathf.Sin(t * 0.7f) * 40f, TwoTowersMap.WaterLevel + 4 + wave, 0);
             _waterBack.position = new Vector3(_world.Mask.Width / 2f - Mathf.Sin(t * 0.5f) * 40f, TwoTowersMap.WaterLevel + 16 - wave, 0);
+            // Glints dancing on the water.
+            if (_glints.Count == 0)
+                for (int i = 0; i < 28; i++) { var g = NewSprite("Glint", Kenney.Twinkle, 51); g.enabled = false; _glints.Add(g); }
+            float half = _cam.orthographicSize * _cam.aspect;
+            for (int i = 0; i < _glints.Count; i++)
+            {
+                var g = _glints[i];
+                float cycle = 2.2f + (i % 5) * 0.37f, ph = (t + i * 0.61f) % cycle / cycle;
+                float gx = _cam.transform.position.x - half + ((i * 0.618f) % 1f) * half * 2f + Mathf.Sin(t * 0.3f + i) * 30f;
+                g.enabled = TwoTowersMap.WaterLevel > _cam.transform.position.y - _cam.orthographicSize - 20;
+                g.transform.position = new Vector3(gx, TwoTowersMap.WaterLevel - 4 - (i % 4) * 7 + wave * 0.5f, 0);
+                float k = Mathf.Sin(ph * Mathf.PI);
+                g.transform.localScale = new Vector3(18f * k, 10f * k, 1);
+                g.color = new Color(1f, 1f, 1f, 0.75f * k * (1f - _night * 0.6f));
+            }
             _vfx.Wind = _world.Wind;
             _weather.Wind = _world.Wind;
+            UpdateDaylight(dt);
         }
 
         // ---------------- camera ----------------
@@ -1339,6 +1432,7 @@ namespace Krotoboom.Game
         public void DebugPause(bool on) => SetPaused(on);
         public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; _hud.WeaponMenuGo.SetActive(menu); }
         public void DebugOrbital(float x) { _weapon = WeaponType.Orbital; CallAirstrike(x); }
+        public void DebugDayTime(float c) { _dayClock = c; DayTargets(c, out _night, out _dusk); }
         public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.SetWeather(k, instant: true); }
         public void DebugStrike(float x) { _world.Strike(x); }
 
@@ -1368,6 +1462,8 @@ namespace Krotoboom.Game
             }
 
             _hud.WeaponLabel.text = Hud.WeaponName(_weapon);
+            _hud.WeaponLabel.fontSize = _hud.WeaponLabel.text.Length > 13 ? 25 : 32;
+            _hud.WeaponIcon.sprite = Art.WeaponIcon(_weapon);
             _hud.FuseGo.SetActive(_weapon == WeaponType.Grenade && !_hud.WeaponMenuGo.activeSelf);
             if (_phase != Phase.Play || _shotFired || BotTurn) _hud.WeaponMenuGo.SetActive(false);
             _hud.FuseLabel.text = $"Таймер {_fuse} с";

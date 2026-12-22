@@ -155,6 +155,23 @@ namespace Krotoboom.Tests
             yield return Wait(3f);
             Shot(gm, "23_orbital_after");
 
+            // Time of day: night with lamps and helmet lights, then sunset.
+            gm.DebugNewMatch(vsBot: false);
+            yield return Wait(0.3f);
+            gm.DebugDismissCurtain();
+            yield return Wait(0.3f);
+            gm.DebugWeather(WeatherKind.Clear);
+            gm.DebugDayTime(0.74f);
+            var n = gm.ActiveMole;
+            gm.DebugFire(WeaponType.Molotov, n.Team == 0 ? 0.3f : Mathf.PI - 0.3f, 0.3f);
+            yield return Wait(2.0f);
+            gm.DebugZoom(260, new Vector3(n.X, n.Y + 40, 0));
+            yield return Wait(0.3f);
+            Shot(gm, "26_night");
+            gm.DebugDayTime(0.52f);
+            yield return Wait(0.5f);
+            Shot(gm, "27_sunset");
+
             gm.DebugPause(true);
             yield return null; yield return null;
             Shot(gm, "24_pause");
@@ -176,7 +193,7 @@ namespace Krotoboom.Tests
         {
             if (string.IsNullOrEmpty(_dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             Directory.CreateDirectory(_dir);
-            int w = 1600, h = 720;
+            int w = Screen.width, h = Screen.height; // same size as the screen, or post-processing buffers misalign
             var rt = new RenderTexture(w, h, 24);
             var cam = gm.Cam;
             var canvas = gm.HudCanvas;

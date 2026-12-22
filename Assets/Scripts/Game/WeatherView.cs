@@ -29,6 +29,10 @@ namespace Krotoboom.Game
         float _rain, _snow, _fogK, _dark;
         WeatherKind _kind;
         public float Wind;
+        /// <summary>Time of day from the game: 0 = day, 1 = night; Dusk = sunset/sunrise glow.</summary>
+        public float Night, Dusk;
+        readonly List<SpriteRenderer> _stars = new List<SpriteRenderer>();
+        readonly List<Vector2> _starPos = new List<Vector2>();
 
         public void Init(Camera cam, SpriteRenderer sky, SpriteRenderer sun, IEnumerable<SpriteRenderer> hills, IEnumerable<SpriteRenderer> clouds)
         {
@@ -37,6 +41,12 @@ namespace Krotoboom.Game
             for (int i = 0; i < Flakes; i++) { _flakes[i] = Sr("Flake", Art.Circle, 54); _flakes[i].enabled = false; }
             for (int i = 0; i < FogBanks; i++) { _fog[i] = Sr("Fog", Art.Soft, 56); _fog[i].enabled = false; }
             for (int i = 0; i < BoltSegs; i++) { _bolt[i] = Sr("Bolt", Art.White, 57); _bolt[i].enabled = false; }
+            for (int i = 0; i < 70; i++)
+            {
+                var st = Sr("Star", Art.Circle, -98); st.enabled = false;
+                st.transform.localScale = Vector3.one * Random.Range(1.5f, 3.5f);
+                _stars.Add(st); _starPos.Add(new Vector2(Random.value, Random.value));
+            }
             _overlay = Sr("WeatherTint", Art.White, 55);
             _flash = Sr("Flash", Art.White, 58);
             _flash.color = new Color(1, 1, 1, 0);
@@ -130,10 +140,33 @@ namespace Krotoboom.Game
             // Sky, hills and clouds go grey.
             Color skyTint = Color.Lerp(Color.white, new Color(0.55f, 0.6f, 0.68f), Mathf.Clamp01(_dark * 2.2f));
             skyTint = Color.Lerp(skyTint, new Color(0.88f, 0.9f, 0.93f), _fogK * 0.6f);
-            if (_sky != null) _sky.color = skyTint;
-            foreach (var h in _hills) h.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f);
-            if (_sun != null) _sun.color = new Color(1, 1, 1, Mathf.Clamp01(1f - _dark * 2.5f - _fogK * 0.8f));
-            foreach (var c in _clouds) c.color = Color.Lerp(Color.white, new Color(0.5f, 0.53f, 0.6f, 1f), Mathf.Clamp01(_dark * 2.2f));
+            // Time of day: warm sunset, deep blue night.
+            Color dayTint = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.58f), Dusk);
+            dayTint = Color.Lerp(dayTint, new Color(0.16f, 0.2f, 0.4f), Night);
+            Color hillTint = Color.Lerp(Color.white, new Color(0.9f, 0.66f, 0.62f), Dusk);
+            hillTint = Color.Lerp(hillTint, new Color(0.22f, 0.26f, 0.42f), Night);
+            if (_sky != null) _sky.color = skyTint * dayTint;
+            foreach (var h in _hills) h.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f) * hillTint;
+            if (_sun != null)
+            {
+                // The sun turns orange at sunset and becomes a pale moon at night.
+                Color sc = Color.Lerp(Color.white, new Color(1f, 0.55f, 0.3f), Dusk);
+                sc = Color.Lerp(sc, new Color(0.85f, 0.9f, 1f), Night);
+                sc.a = Mathf.Clamp01(1f - _dark * 2.5f - _fogK * 0.8f);
+                _sun.color = sc;
+            }
+            foreach (var c in _clouds) c.color = Color.Lerp(Color.white, new Color(0.5f, 0.53f, 0.6f, 1f), Mathf.Clamp01(_dark * 2.2f)) * Color.Lerp(dayTint, Color.white, 0.3f);
+            float starA = Night * Mathf.Clamp01(1f - _dark * 2.5f - _fogK);
+            for (int i = 0; i < _stars.Count; i++)
+            {
+                var st = _stars[i];
+                st.enabled = starA > 0.02f;
+                if (!st.enabled) continue;
+                var sp = _starPos[i];
+                st.transform.position = new Vector3(r.xMin + sp.x * r.width, r.yMin + (0.35f + 0.65f * sp.y) * r.height, 0);
+                st.color = new Color(1f, 1f, 0.92f, starA * (0.6f + 0.4f * Mathf.Sin(Time.time * (1.5f + i % 5) + i)));
+            }
+            _cam.backgroundColor *= dayTint;
 
             // Rain.
             int drops = Mathf.RoundToInt(Drops * _rain);

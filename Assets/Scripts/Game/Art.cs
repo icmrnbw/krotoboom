@@ -448,6 +448,38 @@ namespace Krotoboom.Game
             p.Ellipse(19, 14, 3.5f, 3.5f, Dk(c, 0.8f), 0);
         }, new Vector2(0f, 1f));
 
+        // ---------- weapon icons ----------
+        public static Sprite Plane => Prop("plane", 44, 24, p =>
+        {
+            Color body = new Color(0.55f, 0.65f, 0.75f), dark = new Color(0.35f, 0.42f, 0.5f);
+            p.Ellipse(22, 12, 17, 5, new Color(0.14f, 0.08f, 0.06f), 0); p.Ellipse(22, 12, 16, 4, body, 0.4f);
+            p.Box(16, 3, 24, 21, dark); p.Box(3, 10, 7, 20, dark);
+            p.Ellipse(33, 13, 3, 2, new Color(0.6f, 0.85f, 1f), 0.2f);
+        }, new Vector2(0.5f, 0.5f));
+        public static Sprite Satellite => Prop("sat", 40, 30, p =>
+        {
+            Color panel = new Color(0.25f, 0.4f, 0.85f);
+            p.Box(1, 10, 13, 20, panel); p.Box(27, 10, 39, 20, panel);
+            p.Box(14, 8, 26, 22, new Color(0.85f, 0.85f, 0.88f));
+            p.Line(20, 8, 20, 2, 1f, new Color(0.14f, 0.08f, 0.06f));
+            p.Ellipse(20, 2.5f, 4, 2.2f, new Color(1f, 0.4f, 0.3f), 0.2f);
+        }, new Vector2(0.5f, 0.5f));
+        public static Sprite Shovel => Prop("shovel", 20, 44, p =>
+        {
+            p.Box(9, 16, 11, 40, WoodC); p.Box(5, 38, 15, 42, WoodD);
+            p.Ellipse(10, 9, 7, 9, new Color(0.14f, 0.08f, 0.06f), 0); p.Ellipse(10, 9, 6, 8, new Color(0.75f, 0.78f, 0.82f), 0.4f);
+        }, new Vector2(0.5f, 0.5f));
+
+        public static Sprite WeaponIcon(Krotoboom.Core.WeaponType w) => w switch
+        {
+            Krotoboom.Core.WeaponType.Grenade => Grenade, Krotoboom.Core.WeaponType.Dynamite => Dynamite,
+            Krotoboom.Core.WeaponType.Airstrike => Plane, Krotoboom.Core.WeaponType.MegaBomb => MegaBomb,
+            Krotoboom.Core.WeaponType.Blaster => Blaster, Krotoboom.Core.WeaponType.Cluster => Cluster,
+            Krotoboom.Core.WeaponType.Molotov => Bottle, Krotoboom.Core.WeaponType.Drill => Drill,
+            Krotoboom.Core.WeaponType.Orbital => Satellite, Krotoboom.Core.WeaponType.Dig => Shovel,
+            _ => Rocket,
+        };
+
         public static Sprite Tomb => _tomb ??= MakeOutlined(32, 40, (x, y) =>
         {
             Color stone = new Color(0.62f, 0.64f, 0.7f);

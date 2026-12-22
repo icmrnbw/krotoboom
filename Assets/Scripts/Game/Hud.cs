@@ -17,6 +17,7 @@ namespace Krotoboom.Game
         public RectTransform BtnResume, BtnPauseSettings, BtnToMenu;
         Text _musicT, _sfxT, _vibroT, _shakeT, _hintsT, _musicVolT, _sfxVolT;
         public Text MenuSubtitle;
+        public Image WeaponIcon, CurtainPortrait;
         public static readonly WeaponType[] MenuWeapons =
         {
             WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.Orbital, WeaponType.MegaBomb,
@@ -66,6 +67,8 @@ namespace Krotoboom.Game
                 TeamBars[t] = MakeImage(bg, Art.White, Art.TeamColors[t], new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(360, 26));
                 TeamBars[t].rectTransform.pivot = new Vector2(0, 0.5f);
                 TeamBarLabels[t] = MakeText(bg.rectTransform, Art.TeamNames[t], 26, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(360, 40), Color.white);
+                var face = MakeImage(bg.rectTransform, Art.Mole(t, Art.PoseHappy), Color.white, new Vector2(0, 0.5f), new Vector2(-28, 2), new Vector2(54, 58));
+                face.preserveAspect = true;
             }
 
             // Skip turn (top-right)
@@ -78,7 +81,9 @@ namespace Krotoboom.Game
 
             // Right thumb: jump in the corner (double tap = backflip), weapon beside it.
             BtnJump = Button(Root, "Прыжок", new Vector2(1, 0), new Vector2(-135, 135), new Vector2(200, 200), new Color(0.15f, 0.15f, 0.2f, 0.6f), 34, out _);
-            BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-425, 105), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 36, out WeaponLabel);
+            BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-425, 105), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 32, out WeaponLabel);
+            WeaponIcon = Icon(BtnWeapon, Art.Rocket, new Vector2(0, 28), new Vector2(110, 60));
+            WeaponLabel.rectTransform.anchoredPosition = new Vector2(0, -30);
             BtnFuse = Button(Root, "Таймер 3 с", new Vector2(1, 0), new Vector2(-425, 245), new Vector2(300, 90), new Color(0.3f, 0.55f, 0.25f, 0.9f), 30, out FuseLabel);
             FuseGo = BtnFuse.gameObject;
 
@@ -94,7 +99,11 @@ namespace Krotoboom.Game
                     : w == WeaponType.Blaster || w == WeaponType.Orbital ? new Color(0.12f, 0.35f, 0.4f, 0.95f)
                     : new Color(0.2f, 0.2f, 0.27f, 0.92f);
                 int col = i / 6, row = i % 6;
-                BtnWeapons[i] = Button(menu, WeaponName(w), Vector2.zero, new Vector2(-425 - col * 320, 250 + row * 105), new Vector2(300, 95), c, 28, out _);
+                BtnWeapons[i] = Button(menu, WeaponName(w), Vector2.zero, new Vector2(-425 - col * 320, 250 + row * 105), new Vector2(300, 95), c, 26, out var wl);
+                Icon(BtnWeapons[i], Art.WeaponIcon(w), new Vector2(-105, 2), new Vector2(64, 60));
+                wl.rectTransform.anchoredPosition = new Vector2(34, 3); wl.rectTransform.sizeDelta = new Vector2(210, 95);
+                wl.horizontalOverflow = HorizontalWrapMode.Wrap; wl.lineSpacing = 0.85f;
+                if (WeaponName(w).Length > 12) wl.fontSize = 24;
             }
             WeaponMenuGo = menu.gameObject;
             WeaponMenuGo.SetActive(false);
@@ -106,6 +115,8 @@ namespace Krotoboom.Game
             cur.rectTransform.anchorMin = Vector2.zero; cur.rectTransform.anchorMax = Vector2.one; cur.rectTransform.sizeDelta = Vector2.zero;
             Curtain = cur.gameObject;
             CurtainTitle = MakeText(cur.rectTransform, "", 90, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1600, 140), Color.white);
+            CurtainPortrait = MakeImage(cur.rectTransform, Art.Mole(0, 0), Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 280), new Vector2(170, 180));
+            CurtainPortrait.preserveAspect = true;
             CurtainHint = MakeText(cur.rectTransform, "Нажмите, чтобы начать ход", 40, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1400, 70), new Color(1, 1, 1, 0.8f));
             // Mode choice: at start and after a match.
             var modes = new GameObject("Modes", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -277,6 +288,14 @@ namespace Krotoboom.Game
             var sh = img.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.4f * c.a); sh.effectDistance = new Vector2(0, -6);
             text = MakeText(img.rectTransform, label, font, new Vector2(0.5f, 0.5f), new Vector2(0, 3), size, Color.white);
             return img.rectTransform;
+        }
+
+        Image Icon(RectTransform parent, Sprite s, Vector2 pos, Vector2 size)
+        {
+            var img = MakeImage(parent, s, Color.white, new Vector2(0.5f, 0.5f), pos, size);
+            img.preserveAspect = true;
+            var sh = img.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.35f); sh.effectDistance = new Vector2(2, -3);
+            return img;
         }
 
         RectTransform IconButton(RectTransform parent, Sprite icon, bool flip, Vector2 anchor, Vector2 pos, Vector2 size)

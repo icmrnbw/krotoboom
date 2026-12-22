@@ -109,16 +109,81 @@ namespace Krotoboom.Game
             Color32 c = Base(t, x, y);
             bool burnt = (v & Mat.Burnt) != 0;
             // Grass on top of dirt: a light rim, darker below, a ragged lower edge and a shadow line.
-            if (t == Mat.Dirt && !burnt)
+            if (t == Mat.Dirt)
             {
                 float edge = 9f + Noise(x / 3, 77) * 5f;
-                if (depth < 4) c = GrassLight;
-                else if (depth < edge) c = Lerp(Grass, GrassDark, (depth - 4) / (edge - 4));
-                else if (depth < edge + 3) c = Shade(c, -0.3f);
+                Color32 g = c;
+                if (depth < 4) g = GrassLight;
+                else if (depth < edge) g = Lerp(Grass, GrassDark, (depth - 4) / (edge - 4));
+                else if (depth < edge + 3) g = Shade(c, -0.3f);
+                // Crater edges keep a singed grass rim instead of turning black.
+                if (burnt && depth < edge) { c = Lerp(g, new Color32(92, 74, 38, 255), 0.5f); burnt = false; }
+                else c = g;
+                if (depth >= 12) c = Soil(c, x, y, depth);
             }
             // Soil and stone get darker deep down, like a cut through the hill.
             if (depth > 12) c = Shade(c, -0.28f * Mathf.Min(1f, (depth - 12) / (float)(DeepShade - 12)));
             if (burnt) c = Lerp(c, new Color32(40, 30, 26, 255), 0.65f);
+            return c;
+        }
+
+        static float Hash(int a, int b, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(a * 374761393 + b * 668265263 + seed * 2246822519);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return ((h ^ (h >> 16)) & 0xFFFFFF) / 16777216f;
+            }
+        }
+
+        static readonly Color32 RootC = new Color32(92, 60, 36, 255), BoneC = new Color32(238, 230, 205, 255);
+
+        /// <summary>Layers of soil with roots near the top and the odd old bone deep down.</summary>
+        static Color32 Soil(Color32 c, int x, int y, int depth)
+        {
+            float band = (y + 7f * Mathf.Sin(x * 0.021f) + 4f * Mathf.Sin(x * 0.067f + 1f)) / 34f;
+            int bi = Mathf.FloorToInt(band); float fr = band - bi;
+            c = Shade(c, (Hash(bi, 3, 5) - 0.5f) * 0.16f);
+            if (fr < 0.05f) c = Shade(c, -0.14f);
+            if (depth < 48)
+            {
+                // Roots: short wavy strands hanging down from the grass.
+                int cx = Mathf.FloorToInt(x / 36f), cy = Mathf.FloorToInt(y / 28f);
+                float h = Hash(cx, cy, 11);
+                if (h < 0.35f)
+                {
+                    float ox = cx * 36 + 18, oy = cy * 28 + 14;
+                    float a = -Mathf.PI / 2 + (Hash(cx, cy, 12) - 0.5f) * 1.6f;
+                    float dx = Mathf.Cos(a), dy = Mathf.Sin(a);
+                    float px = x - ox, py = y - oy;
+                    float along = px * dx + py * dy, across = -px * dy + py * dx;
+                    if (Mathf.Abs(along) < 13f && Mathf.Abs(across - Mathf.Sin(along * 0.45f + h * 20f) * 2f) < 0.9f) return RootC;
+                }
+            }
+            else if (depth >= 70)
+            {
+                // A bone: a bar with knobbly ends, outlined.
+                int cx = Mathf.FloorToInt(x / 90f), cy = Mathf.FloorToInt(y / 64f);
+                if (Hash(cx, cy, 21) < 0.16f)
+                {
+                    float ox = cx * 90 + 25 + Hash(cx, cy, 22) * 40, oy = cy * 64 + 16 + Hash(cx, cy, 23) * 32;
+                    float a = Hash(cx, cy, 24) * Mathf.PI;
+                    float dx = Mathf.Cos(a), dy = Mathf.Sin(a);
+                    float px = x - ox, py = y - oy;
+                    float along = px * dx + py * dy, across = -px * dy + py * dx;
+                    float d = Mathf.Abs(across) - 2.2f;
+                    if (Mathf.Abs(along) > 8f) d = 99;
+                    for (int e = -1; e <= 1; e += 2)
+                        for (int k = -1; k <= 1; k += 2)
+                        {
+                            float qx = along - e * 8.5f, qy = across - k * 2.2f;
+                            d = Mathf.Min(d, Mathf.Sqrt(qx * qx + qy * qy) - 3f);
+                        }
+                    if (d < 0) return BoneC;
+                    if (d < 1.2f) return Shade(c, -0.45f);
+                }
+            }
             return c;
         }
 
@@ -133,7 +198,8 @@ namespace Krotoboom.Game
                 if (!m.InBounds(x, y - k)) return default;
                 byte v = m.Get(x, y - k);
                 if (Mat.Type(v) == Mat.Air) continue;
-                if (Mat.Type(v) != Mat.Dirt || (v & Mat.Burnt) != 0) return default;
+                if (Mat.Type(v) != Mat.Dirt) return default;
+                if ((v & Mat.Burnt) != 0) return k > h - 3 ? default : new Color32(110, 96, 46, 255);
                 return k > h - 2 ? GrassLight : GrassDark;
             }
             return default;
