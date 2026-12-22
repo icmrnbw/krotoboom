@@ -93,7 +93,7 @@ namespace Krotoboom.Game
             {
                 Vector2 v = Random.insideUnitCircle.normalized * Random.Range(150f, 420f) * k + Vector2.up * 120f;
                 float s = Random.Range(3f, 7f);
-                Emit(Art.Square, 35, at, v, Random.Range(0.9f, 1.6f), s, s * 0.8f, dirt, new Color(dirt.r * 0.7f, dirt.g * 0.7f, dirt.b * 0.7f, 0.2f), gravity: 700f, spin: Random.Range(-600f, 600f));
+                Emit(Art.Rock, 35, at, v, Random.Range(0.9f, 1.6f), s * 1.4f, s * 1.1f, dirt, new Color(dirt.r * 0.7f, dirt.g * 0.7f, dirt.b * 0.7f, 0.2f), gravity: 700f, spin: Random.Range(-600f, 600f));
             }
             // Sparks and glowing embers that fall and fade.
             for (int i = 0; i < 22; i++)
@@ -101,6 +101,7 @@ namespace Krotoboom.Game
                 Vector2 v = Random.insideUnitCircle.normalized * Random.Range(200f, 560f) * k;
                 Emit(Art.Circle, 44, at, v, Random.Range(0.4f, 1.1f), Random.Range(2.5f, 4.5f), 1f, new Color(1f, 0.95f, 0.6f), new Color(1f, 0.35f, 0.05f, 0), gravity: 380f, drag: 1.2f);
             }
+            if (radius >= 80) SmokeColumn(at, radius);
             Shake = Mathf.Max(Shake, 0.35f + 0.25f * k);
         }
 
@@ -139,6 +140,36 @@ namespace Krotoboom.Game
                 float s = Random.Range(2f, 6f);
                 Emit(Art.Square, 36, at + Random.insideUnitCircle * 10f, Random.insideUnitCircle * 220f + Vector2.up * 80f, Random.Range(0.6f, 1.2f), s, s * 0.5f,
                     new Color(0.85f, 0.97f, 1f, 0.95f), new Color(0.7f, 0.9f, 1f, 0f), gravity: 800f, spin: Random.Range(-900f, 900f));
+            }
+        }
+
+        /// <summary>Pieces of a broken block in its own material: rocks, splinters, shards.</summary>
+        public void Chunks(Vector2 at, int count, Color c, int kind, float spread = 14f)
+        {
+            var spr = kind == 1 ? Art.Splinter : Art.Rock;
+            for (int i = 0; i < count; i++)
+            {
+                float s = kind == 1 ? Random.Range(9f, 18f) : Random.Range(5f, 12f);
+                var tint = c * Random.Range(0.85f, 1.1f); tint.a = 1;
+                Emit(spr, 36, at + Random.insideUnitCircle * spread, Random.insideUnitCircle * 230f + Vector2.up * 140f, Random.Range(1.0f, 1.8f), s, s * 0.85f,
+                    tint, new Color(tint.r, tint.g, tint.b, 0f), gravity: 720f, spin: Random.Range(-720f, 720f));
+            }
+            // A puff of dust in the material's colour.
+            Color d = Color.Lerp(c, Color.white, 0.45f);
+            for (int i = 0; i < 4; i++)
+                Emit(Kenney.SmokeSprite, 31, at + Random.insideUnitCircle * spread, Random.insideUnitCircle * 40f + Vector2.up * 20f, Random.Range(1f, 1.8f), 30f, 70f,
+                    new Color(d.r, d.g, d.b, 0.6f), new Color(d.r, d.g, d.b, 0f), drag: 1.2f, spin: Random.Range(-40f, 40f), windK: 3f);
+        }
+
+        /// <summary>A slow column of dark smoke that lingers over a big blast.</summary>
+        public void SmokeColumn(Vector2 at, float radius)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                float s0 = radius * Random.Range(0.7f, 1.1f);
+                Emit(Kenney.SmokeSprite, 28, at + new Vector2(Random.Range(-radius, radius) * 0.4f, Random.Range(0f, radius * 0.5f)),
+                    new Vector2(Random.Range(-12f, 12f), Random.Range(25f, 55f)), Random.Range(4f, 6.5f), s0, s0 * 3.2f,
+                    new Color(0.16f, 0.14f, 0.14f, 0.7f), new Color(0.5f, 0.5f, 0.52f, 0f), drag: 0.4f, spin: Random.Range(-15f, 15f), windK: 5f);
             }
         }
 

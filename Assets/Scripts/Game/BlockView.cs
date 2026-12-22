@@ -56,6 +56,20 @@ namespace Krotoboom.Game
             Update();
         }
 
+        public float Left => _bx0; public float Right => _bx1; public float Top => _by1; public float Bottom => _by0;
+        public Transform Root => _sr.transform;
+
+        /// <summary>A cosmetic sprite riding on the block (furniture, lamps, flags): it moves and vanishes with it.</summary>
+        public SpriteRenderer AddDecor(Sprite s, Vector2 local, int order, bool flip = false)
+        {
+            var go = new GameObject("Decor");
+            go.transform.SetParent(_sr.transform, false);
+            go.transform.localPosition = new Vector3(local.x, local.y, 0);
+            var r = go.AddComponent<SpriteRenderer>();
+            r.sprite = s; r.sortingOrder = order; r.flipX = flip;
+            return r;
+        }
+
         public void Update()
         {
             if (_b.Broken)

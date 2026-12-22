@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Krotoboom.Game
@@ -6,7 +7,7 @@ namespace Krotoboom.Game
     public static class Art
     {
         static Sprite _circle, _soft, _star, _square, _tomb, _rocket, _grenade, _white;
-        static readonly Sprite[,] _moles = new Sprite[2, 3];
+        static readonly Sprite[,] _moles = new Sprite[2, 9];
 
         public static readonly Color[] TeamColors = { new Color(0.93f, 0.27f, 0.22f), new Color(0.2f, 0.5f, 0.95f) };
         public static readonly string[] TeamNames = { "Красные", "Синие" };
@@ -83,6 +84,29 @@ namespace Krotoboom.Game
             }
         }
 
+        static Sprite _rock, _splinter;
+        /// <summary>An irregular lump with a lit top edge: rock, brick or concrete debris (tinted).</summary>
+        public static Sprite Rock => _rock ??= Make(24, 24, (x, y) =>
+        {
+            float dx = x - 11.5f, dy = y - 11.5f;
+            float a = Mathf.Atan2(dy, dx), r = Mathf.Sqrt(dx * dx + dy * dy);
+            float edge = 9f + 2.2f * Mathf.Sin(a * 3f + 1f) + 1.4f * Mathf.Sin(a * 5f + 2f);
+            if (r > edge + 0.5f) return Color.clear;
+            float k = Mathf.Clamp01(edge + 0.5f - r);
+            float lit = r > edge - 2.5f ? (dy > 0 ? 1.15f : 0.55f) : 0.85f + 0.15f * dy / 12f;
+            if (r > edge - 1f) lit = 0.35f;
+            return new Color(Mathf.Min(1, lit), Mathf.Min(1, lit), Mathf.Min(1, lit), k);
+        }, 24);
+        /// <summary>A long splinter for wood and straw debris (tinted).</summary>
+        public static Sprite Splinter => _splinter ??= Make(32, 32, (x, y) =>
+        {
+            float u = x / 31f, half = 4f * Mathf.Sin(u * Mathf.PI) + 0.5f;
+            float dy = y - 15.5f;
+            if (Mathf.Abs(dy) > half) return Color.clear;
+            float lit = dy > half - 1.2f ? 1.15f : dy < -half + 1.2f ? 0.45f : 0.85f + ((x * 7) % 5) * 0.03f;
+            return new Color(Mathf.Min(1, lit), Mathf.Min(1, lit), Mathf.Min(1, lit), 1);
+        }, 32);
+
         public static Sprite Square => _square ??= Make(8, 8, (x, y) => Color.white, 8);
         public static Sprite Star => _star ??= Make(64, 64, (x, y) =>
         {
@@ -96,67 +120,107 @@ namespace Krotoboom.Game
         /// Mole sprite, drawn at 4x resolution with smooth edges, round shading and a soft outline.
         /// pose 0 = idle, 1 = walk step, 2 = flying/scared. Faces right; 24x26 world units.
         /// </summary>
+        /// <summary>Mole poses (sprite frames).</summary>
+        public const int PoseIdle = 0, PoseWalk1 = 1, PoseScared = 2, PoseWalk2 = 3, PoseJump = 4, PoseBlink = 5, PoseAim = 6, PoseHurt = 7, PoseHappy = 8, PoseCount = 9;
+
         public static Sprite Mole(int team, int pose)
         {
             if (_moles[team, pose] != null) return _moles[team, pose];
             Color fur = new Color(0.52f, 0.36f, 0.26f), furDark = new Color(0.36f, 0.24f, 0.17f), belly = new Color(0.86f, 0.7f, 0.54f);
             Color helmet = TeamColors[team], ink = new Color(0.14f, 0.08f, 0.06f);
             Color pink = new Color(1f, 0.56f, 0.64f), claw = new Color(0.96f, 0.9f, 0.8f);
-            var p = new Paint(48, 52, 4);
-            float bob = pose == 1 ? 1.5f : 0f;
-            float stepA = pose == 1 ? 2.5f : 0f;
+            var p = new Paint(56, 60, 4) { UnitWorld = 0.72f };
+            const float X = 4f; // shift right: room for a raised arm / tail
+            // Body language per pose.
+            float bob = 0, stepL = 0, stepR = 0, liftL = 0, liftR = 0, armY = 0, armX = 0, lean = 0;
+            switch (pose)
+            {
+                case PoseWalk1: bob = 1.5f; stepL = -3f; stepR = 3f; liftR = 2f; armX = 1.5f; break;
+                case PoseWalk2: bob = 1.5f; stepL = 3f; stepR = -3f; liftL = 2f; armX = -1.5f; break;
+                case PoseJump: bob = 2f; stepL = 1.5f; stepR = -1.5f; liftL = 4f; liftR = 3f; armY = 11f; armX = -2f; break;
+                case PoseScared: bob = 2.5f; liftL = 2f; liftR = 2f; armY = 13f; armX = -3f; break;
+                case PoseAim: armY = 6f; armX = 3f; lean = 1f; break;
+                case PoseHurt: bob = -1.5f; armY = 4f; lean = -1.5f; break;
+                case PoseHappy: bob = 2f; armY = 14f; armX = 1f; break;
+            }
+            float hx = X + lean; // head shift
 
             // Silhouette outline first: every outer shape, a bit larger, in ink.
             const float o = 1.4f;
-            p.Ellipse(9, 13 + bob, 4 + o, 3 + o, ink, 0);                       // tail
-            p.Ellipse(16 - stepA, 4, 7 + o, 4 + o, ink, 0); p.Ellipse(32 + stepA, 4, 7 + o, 4 + o, ink, 0); // feet
-            p.Ellipse(24, 17 + bob * 0.5f, 15 + o, 14 + o, ink, 0);              // body
-            p.Ellipse(26, 33 + bob, 14 + o, 12 + o, ink, 0);                     // head
-            p.Ellipse(38, 29.5f + bob, 8 + o, 5.8f + o, ink, 0);                 // snout
-            p.Ellipse(44, 31 + bob, 4 + o, 3.4f + o, ink, 0);                    // nose
-            p.Ellipse(25, 40 + bob, 16 + o, 11 + o, ink, 0, top: 38 + bob - o);  // helmet dome
-            p.Ellipse(25, 50.5f + bob, 3.4f + o, 2.6f + o, ink, 0);              // lamp
-            p.Ellipse(35, 17 + bob * 0.5f, 5 + o, 4 + o, ink, 0);                // arm
+            p.Ellipse(X + 9, 13 + bob, 4 + o, 3 + o, ink, 0);                                    // tail
+            p.Ellipse(X + 16 + stepL, 4 + liftL, 7 + o, 4 + o, ink, 0); p.Ellipse(X + 32 + stepR, 4 + liftR, 7 + o, 4 + o, ink, 0); // feet
+            p.Ellipse(X + 24, 17 + bob * 0.5f, 15 + o, 14 + o, ink, 0);                           // body
+            p.Ellipse(hx + 26, 33 + bob, 14 + o, 12 + o, ink, 0);                                 // head
+            p.Ellipse(hx + 38, 29.5f + bob, 8 + o, 5.8f + o, ink, 0);                             // snout
+            p.Ellipse(hx + 44, 31 + bob, 4 + o, 3.4f + o, ink, 0);                                // nose
+            p.Ellipse(hx + 25, 40 + bob, 16 + o, 11 + o, ink, 0, top: 38 + bob - o);              // helmet dome
+            p.Ellipse(hx + 25, 50.5f + bob, 3.4f + o, 2.6f + o, ink, 0);                          // lamp
+            p.Ellipse(X + 35 + armX, 17 + bob * 0.5f + armY, 5 + o, 4 + o, ink, 0);               // arm
 
             // Fill, back to front, with round shading (light from the upper left).
-            p.Ellipse(9, 13 + bob, 4, 3, furDark, 0.35f);
-            p.Ellipse(16 - stepA, 4, 7, 4, furDark, 0.4f);
-            p.Ellipse(24, 17 + bob * 0.5f, 15, 14, fur, 0.45f);
-            p.Ellipse(26, 14 + bob * 0.5f, 9.5f, 9.5f, belly, 0.25f);
-            p.Ellipse(32 + stepA, 4, 7, 4, furDark, 0.4f);
-            for (int i = 0; i < 3; i++) p.Ellipse(37 + stepA + i * 1.8f, 2.6f, 1.1f, 1.6f, claw, 0.2f);
-            p.Ellipse(26, 33 + bob, 14, 12, fur, 0.45f);
-            p.Ellipse(33.5f, 28 + bob, 3.2f, 2f, new Color(pink.r, pink.g, pink.b, 0.55f), 0);  // cheek
-            p.Ellipse(38, 29.5f + bob, 8, 5.8f, belly, 0.3f);
-            p.Ellipse(44, 31 + bob, 4, 3.4f, pink, 0.45f);
-            p.Ellipse(43.2f, 32.2f + bob, 1.3f, 0.9f, new Color(1, 1, 1, 0.85f), 0);           // shiny nose
-            // whiskers
-            p.Line(41, 28 + bob, 47, 26.5f + bob, 0.35f, ink); p.Line(41, 27 + bob, 47, 24 + bob, 0.35f, ink);
-            if (pose == 2)
+            p.Ellipse(X + 9, 13 + bob, 4, 3, furDark, 0.35f);
+            p.Ellipse(X + 16 + stepL, 4 + liftL, 7, 4, furDark, 0.4f);
+            p.Ellipse(X + 24, 17 + bob * 0.5f, 15, 14, fur, 0.45f);
+            p.Ellipse(X + 26, 14 + bob * 0.5f, 9.5f, 9.5f, belly, 0.25f);
+            p.Ellipse(X + 32 + stepR, 4 + liftR, 7, 4, furDark, 0.4f);
+            for (int i = 0; i < 3; i++) p.Ellipse(X + 37 + stepR + i * 1.8f, 2.6f + liftR, 1.1f, 1.6f, claw, 0.2f);
+            p.Ellipse(hx + 26, 33 + bob, 14, 12, fur, 0.45f);
+            p.Ellipse(hx + 33.5f, 28 + bob, 3.2f, 2f, new Color(pink.r, pink.g, pink.b, pose == PoseHurt ? 0.9f : 0.55f), 0);  // cheek
+            p.Ellipse(hx + 38, 29.5f + bob, 8, 5.8f, belly, 0.3f);
+            p.Ellipse(hx + 44, 31 + bob, 4, 3.4f, pink, 0.45f);
+            p.Ellipse(hx + 43.2f, 32.2f + bob, 1.3f, 0.9f, new Color(1, 1, 1, 0.85f), 0);           // shiny nose
+            p.Line(hx + 41, 28 + bob, hx + 47, 26.5f + bob, 0.35f, ink); p.Line(hx + 41, 27 + bob, hx + 47, 24 + bob, 0.35f, ink); // whiskers
+
+            // Face: eyes, brows and mouth tell the mood.
+            float ex = hx + 31, ey = 36 + bob;
+            switch (pose)
             {
-                p.Ellipse(31, 36.5f + bob, 5, 5.5f, Color.white, 0.1f);
-                p.Ellipse(32, 36.5f + bob, 1.6f, 1.8f, ink, 0);
-                p.Ellipse(38, 24.5f + bob, 2.6f, 3f, ink, 0);                    // "oh!" mouth
-                p.Ellipse(38, 23.6f + bob, 1.5f, 1.3f, pink, 0);
-            }
-            else
-            {
-                p.Ellipse(31, 36 + bob, 4.2f, 4.8f, Color.white, 0.1f);
-                p.Ellipse(32.2f, 35.6f + bob, 2.4f, 3f, ink, 0);
-                p.Ellipse(33f, 36.8f + bob, 0.9f, 0.9f, Color.white, 0);
-                p.Arc(37.5f, 26.5f + bob, 2.6f, 200f, 320f, 0.45f, ink);         // smile
+                case PoseScared:
+                    p.Ellipse(ex, ey + 0.5f, 5, 5.5f, Color.white, 0.1f);
+                    p.Ellipse(ex + 1, ey + 0.5f, 1.6f, 1.8f, ink, 0);
+                    p.Line(ex - 4, ey + 7.5f, ex + 3, ey + 6f, 0.6f, ink);                          // raised brow
+                    p.Ellipse(hx + 38, 24.5f + bob, 2.6f, 3f, ink, 0);                              // "oh!" mouth
+                    p.Ellipse(hx + 38, 23.6f + bob, 1.5f, 1.3f, pink, 0);
+                    break;
+                case PoseBlink:
+                    p.Arc(ex + 0.5f, ey + 1, 3.2f, 200f, 340f, 0.6f, ink);                          // closed eye
+                    p.Arc(hx + 37.5f, 26.5f + bob, 2.6f, 200f, 320f, 0.45f, ink);
+                    break;
+                case PoseAim:
+                    p.Ellipse(ex, ey, 4.2f, 3.6f, Color.white, 0.1f);                               // squint
+                    p.Ellipse(ex + 1.4f, ey, 2.2f, 2.4f, ink, 0);
+                    p.Ellipse(ex + 2f, ey + 0.8f, 0.8f, 0.8f, Color.white, 0);
+                    p.Line(ex - 4, ey + 4.5f, ex + 4, ey + 3f, 0.7f, ink);                          // focused brow
+                    p.Line(hx + 35.5f, 26 + bob, hx + 39.5f, 26.5f + bob, 0.45f, ink);              // tight mouth
+                    break;
+                case PoseHurt:
+                    p.Line(ex - 3, ey - 3, ex + 3, ey + 3, 0.6f, ink); p.Line(ex - 3, ey + 3, ex + 3, ey - 3, 0.6f, ink); // X eye
+                    p.Ellipse(hx + 38, 25 + bob, 2.8f, 1.6f, ink, 0);                               // grimace
+                    p.Rect(hx + 36, 25 + bob, hx + 40, 25.8f + bob, Color.white);
+                    break;
+                case PoseHappy:
+                    p.Arc(ex + 0.5f, ey - 1, 3.2f, 20f, 160f, 0.6f, ink);                           // ^ eye
+                    p.Ellipse(hx + 38, 25.5f + bob, 3.2f, 2.4f, ink, 0);                            // open grin
+                    p.Ellipse(hx + 38, 24.4f + bob, 1.8f, 1f, pink, 0);
+                    break;
+                default:
+                    p.Ellipse(ex, ey, 4.2f, 4.8f, Color.white, 0.1f);
+                    p.Ellipse(ex + 1.2f, ey - 0.4f, 2.4f, 3f, ink, 0);
+                    p.Ellipse(ex + 2f, ey + 0.8f, 0.9f, 0.9f, Color.white, 0);
+                    p.Arc(hx + 37.5f, 26.5f + bob, 2.6f, 200f, 320f, 0.45f, ink);                  // smile
+                    break;
             }
             // Miner's helmet in team colour with a shine and a lamp.
-            p.Ellipse(25, 40 + bob, 16, 11, helmet, 0.5f, top: 38 + bob);
-            p.Ellipse(19, 45 + bob, 4.5f, 2f, new Color(1, 1, 1, 0.45f), 0);
-            p.Rect(9, 37 + bob, 41.5f, 39.6f + bob, Dk(helmet, 0.7f));
-            p.Ellipse(25, 50.5f + bob, 3.4f, 2.6f, new Color(1f, 0.92f, 0.45f), 0.3f);
-            p.Ellipse(24.2f, 51.3f + bob, 1.2f, 0.9f, Color.white, 0);
+            p.Ellipse(hx + 25, 40 + bob, 16, 11, helmet, 0.5f, top: 38 + bob);
+            p.Ellipse(hx + 19, 45 + bob, 4.5f, 2f, new Color(1, 1, 1, 0.45f), 0);
+            p.Rect(hx + 9, 37 + bob, hx + 41.5f, 39.6f + bob, Dk(helmet, 0.7f));
+            p.Ellipse(hx + 25, 50.5f + bob, 3.4f, 2.6f, new Color(1f, 0.92f, 0.45f), 0.3f);
+            p.Ellipse(hx + 24.2f, 51.3f + bob, 1.2f, 0.9f, Color.white, 0);
             // Arm with claws in front.
-            p.Ellipse(35, 17 + bob * 0.5f, 5, 4, fur, 0.4f);
-            for (int i = 0; i < 3; i++) p.Ellipse(39.5f, 15.5f + bob * 0.5f + i * 1.6f, 1.6f, 0.9f, claw, 0.2f);
+            p.Ellipse(X + 35 + armX, 17 + bob * 0.5f + armY, 5, 4, fur, 0.4f);
+            for (int i = 0; i < 3; i++) p.Ellipse(X + 39.5f + armX, 15.5f + bob * 0.5f + armY + i * 1.6f, 1.6f, 0.9f, claw, 0.2f);
 
-            var sp = p.ToSprite(new Vector2(0.5f, 0f));
+            var sp = p.ToSprite(new Vector2((X + 24f) / 56f, 0f));
             _moles[team, pose] = sp;
             return sp;
         }
@@ -267,6 +331,27 @@ namespace Krotoboom.Game
                     }
             }
 
+            /// <summary>Solid box with a dark ink outline (props).</summary>
+            public void Box(float ax, float ay, float bx, float by, Color c, float ink = 1f)
+            {
+                var k = new Color(0.14f, 0.08f, 0.06f);
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    float o = pass == 0 ? ink : 0; var col = pass == 0 ? k : c;
+                    if (pass == 0 && ink <= 0) continue;
+                    for (int y = Mathf.Max(0, (int)((ay - o) * _s) - 1); y <= Mathf.Min(_h - 1, (int)((by + o) * _s) + 1); y++)
+                        for (int x = Mathf.Max(0, (int)((ax - o) * _s) - 1); x <= Mathf.Min(_w - 1, (int)((bx + o) * _s) + 1); x++)
+                        {
+                            float ux = (x + 0.5f) / _s, uy = (y + 0.5f) / _s;
+                            float d = Mathf.Min(Mathf.Min(ux - ax + o, bx + o - ux), Mathf.Min(uy - ay + o, by + o - uy)) * _s;
+                            if (d <= -0.5f) continue;
+                            var cc = col;
+                            if (pass == 1) { float v = (uy - ay) / Mathf.Max(0.01f, by - ay); cc = new Color(col.r * (0.85f + 0.2f * v), col.g * (0.85f + 0.2f * v), col.b * (0.85f + 0.2f * v), col.a); }
+                            Blend(y * _w + x, cc, Mathf.Clamp01(d + 0.5f));
+                        }
+                }
+            }
+
             public void Line(float ax, float ay, float bx, float by, float width, Color c)
             {
                 float minx = Mathf.Min(ax, bx) - width - 1, maxx = Mathf.Max(ax, bx) + width + 1;
@@ -301,6 +386,67 @@ namespace Krotoboom.Game
                 return Sprite.Create(t, new Rect(0, 0, _w, _h), pivot, _w / (_units * UnitWorld), 0, SpriteMeshType.FullRect);
             }
         }
+
+        // ---------- tower decor (cosmetic, rides on the floor slabs) ----------
+        static readonly Dictionary<string, Sprite> _props = new Dictionary<string, Sprite>();
+        static Sprite Prop(string key, int w, int h, System.Action<Paint> draw, Vector2 pivot)
+        {
+            if (_props.TryGetValue(key, out var s)) return s;
+            var p = new Paint(w, h, 3) { UnitWorld = 0.8f };
+            draw(p);
+            s = p.ToSprite(pivot);
+            _props[key] = s;
+            return s;
+        }
+        static readonly Color WoodC = new Color(0.62f, 0.4f, 0.22f), WoodD = new Color(0.45f, 0.28f, 0.15f);
+        public static Sprite Table => Prop("table", 44, 24, p =>
+        {
+            p.Box(3, 1, 6, 17, WoodD); p.Box(38, 1, 41, 17, WoodD);
+            p.Box(1, 17, 43, 21, WoodC);
+            p.Ellipse(30, 24, 3, 2.2f, new Color(0.95f, 0.95f, 1f), 0.3f); // a mug
+        }, new Vector2(0.5f, 0f));
+        public static Sprite Chair => Prop("chair", 20, 32, p =>
+        {
+            p.Box(3, 1, 5, 13, WoodD); p.Box(14, 1, 16, 13, WoodD);
+            p.Box(2, 12, 17, 15, WoodC); p.Box(14, 15, 17, 30, WoodC); p.Box(14, 22, 17, 24, WoodD, 0);
+        }, new Vector2(0.5f, 0f));
+        public static Sprite Shelf => Prop("shelf", 30, 46, p =>
+        {
+            p.Box(1, 1, 29, 44, WoodD);
+            Color[] books = { new Color(0.85f, 0.25f, 0.2f), new Color(0.25f, 0.5f, 0.85f), new Color(0.95f, 0.8f, 0.25f), new Color(0.3f, 0.65f, 0.35f) };
+            for (int row = 0; row < 3; row++)
+            {
+                float y0 = 4 + row * 13.5f;
+                p.Box(3, y0 - 1.5f, 27, y0, WoodC, 0);
+                for (int b = 0; b < 5; b++) p.Box(4 + b * 4.6f, y0, 7.6f + b * 4.6f, y0 + 9 - (b * 7 + row * 3) % 3, books[(b + row) % 4], 0.5f);
+            }
+        }, new Vector2(0.5f, 0f));
+        public static Sprite Plant => Prop("plant", 22, 34, p =>
+        {
+            Color leaf = new Color(0.3f, 0.7f, 0.32f);
+            p.Ellipse(11, 22, 7, 9, new Color(0.14f, 0.08f, 0.06f), 0);
+            p.Ellipse(7, 22, 5, 8, leaf, 0.4f); p.Ellipse(15, 23, 5, 8, leaf, 0.4f); p.Ellipse(11, 28, 5, 5, leaf, 0.4f);
+            p.Box(5, 1, 17, 12, new Color(0.8f, 0.42f, 0.25f));
+        }, new Vector2(0.5f, 0f));
+        public static Sprite Crate => Prop("crate", 26, 24, p =>
+        {
+            p.Box(1, 1, 25, 23, WoodC); p.Line(3, 3, 23, 21, 1.2f, WoodD); p.Line(3, 21, 23, 3, 1.2f, WoodD);
+        }, new Vector2(0.5f, 0f));
+        public static Sprite Lamp => Prop("lamp", 18, 30, p =>
+        {
+            p.Line(9, 29, 9, 14, 0.6f, new Color(0.2f, 0.2f, 0.22f));
+            p.Ellipse(9, 10, 8, 6, new Color(0.14f, 0.08f, 0.06f), 0, top: 10);
+            p.Ellipse(9, 10, 7, 5, new Color(0.9f, 0.75f, 0.3f), 0.4f, top: 10);
+            p.Ellipse(9, 9, 3, 3, new Color(1f, 0.97f, 0.75f), 0);
+        }, new Vector2(0.5f, 1f));
+        public static Sprite Pole => Prop("pole", 6, 70, p => { p.Box(2, 0, 4, 68, new Color(0.7f, 0.7f, 0.75f)); p.Ellipse(3, 68, 2.5f, 2.5f, new Color(0.95f, 0.8f, 0.3f), 0.3f); }, new Vector2(0.5f, 0f));
+        public static Sprite Flag(int team) => Prop("flag" + team, 40, 28, p =>
+        {
+            var c = TeamColors[team];
+            p.Box(1, 2, 38, 26, c);
+            p.Ellipse(19, 14, 6.5f, 6.5f, new Color(1, 1, 1, 0.9f), 0);           // emblem: a white disc
+            p.Ellipse(19, 14, 3.5f, 3.5f, Dk(c, 0.8f), 0);
+        }, new Vector2(0f, 1f));
 
         public static Sprite Tomb => _tomb ??= MakeOutlined(32, 40, (x, y) =>
         {

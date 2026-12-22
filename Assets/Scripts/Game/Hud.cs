@@ -117,6 +117,8 @@ namespace Krotoboom.Game
             RestartGo = modes.gameObject;
             RestartGo.SetActive(false);
 
+            _flash = MakeImage(Root, Art.White, new Color(1f, 0.97f, 0.88f, 0f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _flash.rectTransform.anchorMin = Vector2.zero; _flash.rectTransform.anchorMax = Vector2.one; _flash.rectTransform.sizeDelta = Vector2.zero;
             BuildPause();
             BuildSettings();
             Loading = MakeText(Root, "Загрузка…", 60, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 100), Color.white);
@@ -175,6 +177,13 @@ namespace Krotoboom.Game
             SettingsGo.SetActive(false);
         }
 
+        Image _flash;
+        /// <summary>A white flash over the whole screen that fades out (mighty explosions).</summary>
+        public void Flash(float strength)
+        {
+            var c = _flash.color; c.a = Mathf.Max(c.a, strength); _flash.color = c;
+        }
+
         /// <summary>Shows the current settings on the panel's buttons.</summary>
         public void RefreshSettings()
         {
@@ -209,6 +218,7 @@ namespace Krotoboom.Game
 
         public void UpdatePopups(Camera cam, float dt)
         {
+            if (_flash.color.a > 0) { var fc = _flash.color; fc.a = Mathf.Max(0, fc.a - Time.unscaledDeltaTime * 2.2f); _flash.color = fc; }
             for (int i = _popups.Count - 1; i >= 0; i--)
             {
                 var p = _popups[i];

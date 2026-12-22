@@ -81,7 +81,8 @@ namespace Krotoboom.Game
         float _pinchDist;
         bool _followUser; // user moved the camera manually
         Vector3 _camTarget;
-        float _zoom = 300f;
+        float _zoom = 185f;
+        bool _autoWide; // pull the camera back while a shot flies or debris falls
         int _walkDir;
         bool _jumpQueued, _flipQueued;
         float _lastJumpTap = -1;
@@ -137,7 +138,7 @@ namespace Krotoboom.Game
             _physics?.Dispose(); _physics = null;
             foreach (Transform c in transform) Destroy(c.gameObject);
             _blockViews.Clear();
-            _moleViews.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
+            _moleViews.Clear(); _anims.Clear(); _projViews.Clear(); _islandViews.Clear(); _aimDots.Clear();
             foreach (var l in _hud.MoleLabels.Values) Destroy(l.gameObject);
             _hud.MoleLabels.Clear();
 
@@ -156,6 +157,7 @@ namespace Krotoboom.Game
             _world.Physics = _physics;
             foreach (var b in _world.Blocks) _blockViews[b] = new BlockView(b, transform);
             AddProps(mask);
+            Decorate();
             _terrain = new GameObject("Terrain").AddComponent<TerrainRenderer>();
             _terrain.transform.SetParent(transform, false);
             _terrain.Init(mask);
@@ -318,6 +320,59 @@ namespace Krotoboom.Game
                 sr.flipX = Random.value < 0.5f;
                 _props.Add(new Prop { Sr = sr, X = x, Y = y });
             }
+        }
+
+        readonly List<(Transform t, float phase)> _flags = new List<(Transform, float)>();
+
+        /// <summary>Furniture on the floors, lamps under them and team flags on the roofs.</summary>
+        void Decorate()
+        {
+            _flags.Clear();
+            var rnd = new System.Random(_world.Mask.Width + _world.Blocks.Count);
+            Sprite[] floorProps = { Art.Table, Art.Chair, Art.Shelf, Art.Plant, Art.Crate };
+            var roofTop = new Block[2];
+            foreach (var b in _world.Blocks)
+            {
+                if (b.Broken || !_blockViews.TryGetValue(b, out var v)) continue;
+                int team = b.X < _world.Mask.Width / 2f ? 0 : 1;
+                if (b.Mat == Mat.Straw && (roofTop[team] == null || b.Y > roofTop[team].Y)) roofTop[team] = b;
+                if (b.Layer != BlockLayer.Beam || b.IsStairs) continue;
+                float w = v.Right - v.Left, h = v.Top - v.Bottom;
+                if (w < h * 3f || w < 80f) continue; // floor slabs only
+                // Furniture standing on the slab.
+                int n = 1 + rnd.Next(2);
+                for (int i = 0; i < n; i++)
+                {
+                    float x = Mathf.Lerp(v.Left + 30f, v.Right - 30f, (float)rnd.NextDouble());
+                    var r = v.AddDecor(floorProps[rnd.Next(floorProps.Length)], new Vector2(x, v.Top - 1f), 1, rnd.Next(2) == 0);
+                    r.color = new Color(0.92f, 0.92f, 0.95f);
+                }
+                // A lamp hanging from its underside, unless it is the ground floor.
+                if (b.Y > TwoTowersMap.WaterLevel + 300 && rnd.Next(3) > 0)
+                {
+                    float lx = Mathf.Lerp(v.Left + 40f, v.Right - 40f, (float)rnd.NextDouble());
+                    v.AddDecor(Art.Lamp, new Vector2(lx, v.Bottom), 1);
+                    var glow = v.AddDecor(Art.Soft, new Vector2(lx, v.Bottom - 20f), 3);
+                    glow.transform.localScale = new Vector3(70f, 60f, 1);
+                    glow.color = new Color(1f, 0.85f, 0.45f, 0.22f);
+                }
+            }
+            for (int team = 0; team < 2; team++)
+            {
+                var top = roofTop[team];
+                if (top == null || !_blockViews.TryGetValue(top, out var v)) continue;
+                float cx = (v.Left + v.Right) * 0.5f;
+                v.AddDecor(Art.Pole, new Vector2(cx, v.Top - 6f), 1);
+                var flag = v.AddDecor(Art.Flag(team), new Vector2(cx + 1.6f, v.Top + 49f), 1);
+                _flags.Add((flag.transform, team * 1.7f));
+            }
+        }
+
+        void WaveFlags()
+        {
+            float t = Time.time;
+            foreach (var (tr, ph) in _flags)
+                if (tr != null) tr.localScale = new Vector3(0.85f + 0.15f * Mathf.Sin(t * 5f + ph), 1f + 0.06f * Mathf.Sin(t * 7f + ph), 1);
         }
 
         /// <summary>Props whose ground was blown away topple into particles.</summary>
@@ -567,6 +622,7 @@ namespace Krotoboom.Game
         void Update()
         {
             if (_phase == Phase.Loading || _world == null) return;
+            UpdateTimeScale();
             float dt = Time.deltaTime;
             HandleInput();
             if (_phase == Phase.Curtain && BotTurn)
@@ -661,7 +717,7 @@ namespace Krotoboom.Game
                 _vfx.Explosion(new Vector2(e.X, e.Y), e.Radius, dirt);
                 string boom = e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big";
                 Sound.At(boom, new Vector2(e.X, e.Y), 1f, 0.1f, 0.06f);
-                if (e.Radius >= 90) Sound.Vibrate();
+                if (e.Radius >= 90) { Sound.Vibrate(); SlowMo(e.Radius >= 200 ? 0.6f : 0.3f); _hud.Flash(e.Radius >= 200 ? 0.6f : 0.3f); }
             }
             _world.Explosions.Clear();
 
@@ -670,6 +726,9 @@ namespace Krotoboom.Game
                 var m = _world.Moles[d.MoleId];
                 _hud.Popup($"-{d.Amount}", new Vector3(m.X, m.Y + 30), Color.Lerp(Art.TeamColors[m.Team], Color.white, 0.35f));
                 if (d.Amount >= 3) Sound.At("hurt", new Vector2(m.X, m.Y), 0.7f, 0.15f, 0.25f);
+                Anim(m).HurtUntil = Time.time + 0.7f;
+                if (d.Amount >= 40) SlowMo(0.35f);
+                if (m.Team != _team && _active != null && _active.Alive) Anim(_active).HappyUntil = Time.time + 1.6f; // got one!
             }
             _world.Damages.Clear();
 
@@ -699,7 +758,8 @@ namespace Krotoboom.Game
                 if (b.Mat == Mat.Glass) _vfx.Shards(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 25), 8, 30));
                 else
                 {
-                    _vfx.Debris(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 120), 6, 26), c);
+                    int kind = b.Mat is Mat.Wood or Mat.Stairs or Mat.Straw ? 1 : 0;
+                    _vfx.Chunks(new Vector2(b.X, b.Y), Mathf.Clamp((int)(b.Size / 90), 6, 22), c, kind, Mathf.Clamp(Mathf.Sqrt(b.Size) * 0.4f, 8f, 40f));
                     _vfx.Dust(new Vector2(b.X, b.Y - 10), Mathf.Clamp(Mathf.Sqrt(b.Size) * 2f, 30f, 200f), Color.Lerp(c, Color.white, 0.4f), shake: false);
                 }
             }
@@ -755,6 +815,15 @@ namespace Krotoboom.Game
             return sr;
         }
 
+        /// <summary>Per-mole animation state (view only).</summary>
+        sealed class MoleAnim { public float LastWalk = -9, HurtUntil, HappyUntil, NextBlink = 2, LandAt = -9, Spin; public bool WasGrounded = true; public SpriteRenderer Shadow; }
+        readonly Dictionary<Mole, MoleAnim> _anims = new Dictionary<Mole, MoleAnim>();
+        MoleAnim Anim(Mole m)
+        {
+            if (!_anims.TryGetValue(m, out var a)) { a = new MoleAnim { NextBlink = Time.time + Random.Range(1f, 4f) }; _anims[m] = a; }
+            return a;
+        }
+
         float _fireAcc;
         BlockPhysics _physics;
         readonly Dictionary<Block, BlockView> _blockViews = new Dictionary<Block, BlockView>();
@@ -766,26 +835,62 @@ namespace Krotoboom.Game
             {
                 var m = kv.Key; var sr = kv.Value;
                 if (m.Drowned) { sr.enabled = false; _hud.MoleLabel(m.Id, Color.white).gameObject.SetActive(false); continue; }
+                var a = Anim(m);
+                float rot = 0, squash = 1f;
                 if (!m.Alive) { sr.sprite = Art.Tomb; sr.flipX = false; }
                 else
                 {
-                    int pose = m.Knocked || (!m.Grounded && m.VY < -150) ? 2 : (m.WalkingThisTick && ((int)(t * 8) % 2 == 0) ? 1 : 0);
-                    if (_aiming && m == _active) pose = 0;
-                    // Moles get scared when the active player aims near them.
-                    if (_aiming && m != _active && m.Team != _team && Mathf.Abs(m.X - _active.X) < 900) pose = 2;
+                    // Pick a frame: flying, walking, aiming, moods, blinking.
+                    int pose = Art.PoseIdle;
+                    if (m.Knocked || (!m.Grounded && m.VY < -150)) pose = Art.PoseScared;
+                    else if (!m.Grounded) pose = Art.PoseJump;
+                    else if (m.WalkingThisTick || t - a.LastWalk < 0.12f)
+                    {
+                        if (m.WalkingThisTick) a.LastWalk = t;
+                        int f = (int)(t * 10) % 4;
+                        pose = f == 0 ? Art.PoseWalk1 : f == 2 ? Art.PoseWalk2 : Art.PoseIdle;
+                        rot = (f == 0 ? 3f : f == 2 ? -3f : 0f);
+                    }
+                    else if (t < a.HurtUntil) pose = Art.PoseHurt;
+                    else if (t < a.HappyUntil) pose = Art.PoseHappy;
+                    else if (_aiming && m == _active) pose = Art.PoseAim;
+                    else if (_aiming && m.Team != _team && Mathf.Abs(m.X - _active.X) < 900) pose = Art.PoseScared; // scared of the aim
+                    else if (t > a.NextBlink) { pose = Art.PoseBlink; if (t > a.NextBlink + 0.13f) a.NextBlink = t + Random.Range(2f, 5f); }
+                    if (t < a.HurtUntil && pose != Art.PoseScared) pose = Art.PoseHurt;
                     sr.sprite = Art.Mole(m.Team, pose);
                     bool faceRight = m.Facing > 0;
                     if (_aiming && m == _active) faceRight = Mathf.Cos(_aimAngle) >= 0;
                     sr.flipX = !faceRight;
+                    if (m.Knocked && !m.Grounded) { a.Spin += -m.VX * dt * 1.6f; rot = a.Spin; } else a.Spin = 0;
+                    if (!faceRight) rot = -rot;
+                    // Squash on landing, gentle breathing while idle.
+                    if (m.Grounded && !a.WasGrounded) a.LandAt = t;
+                    float land = t - a.LandAt;
+                    squash = land < 0.25f ? 1f - 0.22f * Mathf.Sin(land / 0.25f * Mathf.PI) : 1f + 0.025f * Mathf.Sin(t * 3.2f + m.Id);
+                    if (!m.Grounded) squash = 1f + Mathf.Clamp(m.VY / 2500f, -0.08f, 0.1f);
+                    // Hurt: shake and flash.
+                    sr.color = t < a.HurtUntil && (int)(t * 16) % 2 == 0 ? new Color(1f, 0.6f, 0.6f) : Color.white;
                 }
-                float squash = m.Alive && m.Grounded && m == _active && _phase == Phase.Play ? 1f + 0.04f * Mathf.Sin(t * 6f) : 1f;
-                sr.transform.position = new Vector3(m.X, m.Y - 1, 0);
-                sr.transform.localScale = new Vector3(1f / squash, squash, 1);
+                a.WasGrounded = m.Grounded;
+                float shakeX = t < a.HurtUntil - 0.25f ? Mathf.Sin(t * 70f) * 1.5f : 0;
+                sr.transform.position = new Vector3(m.X + shakeX, m.Y - 1, 0);
+                sr.transform.rotation = Quaternion.Euler(0, 0, rot);
+                sr.transform.localScale = new Vector3(1f / Mathf.Sqrt(squash), squash, 1);
+                // Blob shadow on whatever is below.
+                if (a.Shadow == null) { a.Shadow = NewSprite("MoleShadow", Art.Soft, 19); }
+                float gy = m.Y; int guard = 0;
+                if (!m.Grounded) while (guard++ < 60 && gy > TwoTowersMap.WaterLevel && !_world.SolidAt(m.X, gy - 1)) gy -= 3f;
+                float hgt = m.Y - gy;
+                a.Shadow.enabled = m.Alive && hgt < 170f && gy > TwoTowersMap.WaterLevel;
+                a.Shadow.transform.position = new Vector3(m.X, gy + 1, 0);
+                float sw = 32f * (1f - hgt / 220f);
+                a.Shadow.transform.localScale = new Vector3(sw, sw * 0.28f, 1);
+                a.Shadow.color = new Color(0.05f, 0.03f, 0.08f, 0.45f * (1f - hgt / 200f));
 
                 var label = _hud.MoleLabel(m.Id, Art.TeamColors[m.Team]);
                 label.gameObject.SetActive(m.Alive && _phase != Phase.Curtain);
                 label.text = $"{m.Name}\n{m.Hp}";
-                _hud.PlaceAtWorld(label.rectTransform, _cam, new Vector3(m.X, m.Y + 44));
+                _hud.PlaceAtWorld(label.rectTransform, _cam, new Vector3(m.X, m.Y + 62));
             }
 
             // Active mole marker
@@ -871,6 +976,7 @@ namespace Krotoboom.Game
 
             // Building blocks follow their bodies.
             foreach (var kv in _blockViews) kv.Value.Update();
+            WaveFlags();
 
             // Aim preview
             if (_aiming && _active != null)
@@ -922,6 +1028,7 @@ namespace Krotoboom.Game
                     if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector3(b.X, b.Y, 0); }
                 var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned);
                 bool afterShot = _shotFired || _phase == Phase.Settle;
+                _autoWide = _world.Projectiles.Count > 0 || biggest != null || flying != null;
                 if (_world.Projectiles.Count > 0) { var p = _world.Projectiles[0]; target = new Vector3(p.X, p.Y, 0); }
                 else if (biggest != null) target = biggest.Value;
                 else if (flying != null) target = new Vector3(flying.X, flying.Y, 0);
@@ -931,7 +1038,8 @@ namespace Krotoboom.Game
                 var pos = Vector3.Lerp(_cam.transform.position, new Vector3(target.x, target.y, -10), 1f - Mathf.Exp(-dt * 4f));
                 _cam.transform.position = pos;
             }
-            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, _zoom, 1f - Mathf.Exp(-dt * 8f));
+            float zoom = _autoWide && !_followUser ? Mathf.Max(_zoom, 360f) : _zoom;
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, zoom, 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 6f)));
             ClampCamera();
 
             // Shake (visual only)
@@ -1286,6 +1394,16 @@ namespace Krotoboom.Game
         int _lastTickSecond = -1;
 
         /// <summary>Fire crackle, fuse hiss and the last-seconds clock tick.</summary>
+        float _slowUntil;
+        /// <summary>A short slow-motion beat on a mighty hit (real seconds).</summary>
+        void SlowMo(float seconds) { _slowUntil = Mathf.Max(_slowUntil, Time.unscaledTime + seconds); }
+
+        void UpdateTimeScale()
+        {
+            if (_hud.PauseGo.activeSelf || _hud.SettingsGo.activeSelf && Time.timeScale == 0f) return;
+            Time.timeScale = Time.unscaledTime < _slowUntil ? 0.3f : 1f;
+        }
+
         void UpdateAmbience()
         {
             if (Sound.I == null) return;
