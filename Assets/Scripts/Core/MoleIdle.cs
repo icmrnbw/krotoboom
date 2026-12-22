@@ -10,9 +10,12 @@ namespace Krotoboom.Core
         readonly V2[] _st = new V2[8];
 
         bool At(float t) => _idleWas < t && _idleT >= t;
+        /// <summary>For previews: the occupation from this second on.</summary>
+        public void TestIdle(float t) { _idleT = _idleWas = t; }
 
         void Idle(float[] b, float dt)
         {
+            if (_legs != Legs.Stand && _idleT > 0) _idleT = -.8f; // on the move there is no time for that
             _idleWas = _idleT; _idleT += dt;
             // Quiet breathing and looking around between the acts.
             float br = Sin(_t * 2.1f + _who);
@@ -47,7 +50,7 @@ namespace Krotoboom.Core
             b[Ch.LookX] = Sin(_t * 1.3f) * .9f; b[Ch.LookY] = Cos(_t * 1.1f) * .7f; b[Ch.Look2X] = Sin(_t * .9f + 2.6f) * .9f; b[Ch.Look2Y] = Cos(_t * 1.7f + 1.2f) * .8f;
             b[Ch.ItemR] = Sin(_t * 3.1f) * 3 + tw * 3;
             _st[0] = new V2(b[Ch.HX], b[Ch.HY]);
-            _st[1] = new V2(B.ItemX + 13, B.ItemY - 7); _st[2] = new V2(17, 33 + Sin(_t * 1.8f)); _st[3] = new V2(-7 + 2.4f * Sin(_t * 46), 84 + 2.4f * Cos(_t * 46));
+            _st[1] = new V2(B.ItemX + 13, B.ItemY - 7); _st[2] = new V2(21, 29 + Sin(_t * 1.8f)); _st[3] = new V2(-7 + 2.4f * Sin(_t * 46), 84 + 2.4f * Cos(_t * 46));
             var p = Path(t, SmokePaw, _st); b[Ch.HX] = p.X; b[Ch.HY] = p.Y;
             b[Ch.Out] = Key(t, SmokeOut);
             float inhale = Bump(1.75f, 2.0f, 2.6f, 2.8f, t), held = Bump(2.8f, 3.2f, 3.9f, 4.1f, t), blow = Bump(4.05f, 4.3f, 5.3f, 5.6f, t), scratch = Bump(7.6f, 7.85f, 8.8f, 9.1f, t);
@@ -87,34 +90,36 @@ namespace Krotoboom.Core
         void Ball(float[] b, float t)
         {
             const float period = 1.35f;
-            float px = 21, py = 27; // paw in the torso frame
+            float px = 45, py = 27; // the far paw: it reaches out in front of the nose
             bool tossing = t < period * 3;
             float ph = tossing ? t % period / period : 1;
-            float spinBall;
-            float bx, by;
+            float spinBall, bx, by;
+            _farBack = false; _handF = "open"; b[Ch.GR] = 50; b[Ch.GB] = -1;
+            PawN(b, 7, -30); _handN = "fist";
             if (tossing)
             {
                 float dip = Bump(0, .12f, .14f, .22f, ph) * -6 + Bump(.8f, .86f, .88f, 1f, ph) * -5, fly = Clamp01((ph - .2f) / .62f);
-                float up = fly > 0 && fly < 1 ? 4 * fly * (1 - fly) : 0;
-                b[Ch.HX] = px; b[Ch.HY] = py + dip + 6 * Bump(.16f, .22f, .26f, .4f, ph);
-                bx = px + 7; by = py + 9 + dip * (fly > 0 && fly < 1 ? 0 : 1) + up * 54; spinBall = 20 + fly * 720 * (up > 0 ? 1 : 0);
-                b[Ch.LookY] = b[Ch.Look2Y] = Lerp(-.3f, 1f, up); b[Ch.LookX] = b[Ch.Look2X] = .8f; b[Ch.HeadR] = 2 + 14 * up; _handN = "open"; b[Ch.HR] = 40; b[Ch.Lid] = .8f;
+                bool up01 = fly > 0 && fly < 1;
+                float up = up01 ? 4 * fly * (1 - fly) : 0;
+                b[Ch.GX] = px; b[Ch.GY] = py + dip + 7 * Bump(.16f, .22f, .26f, .4f, ph);
+                bx = px + 6; by = py + 10 + (up01 ? 0 : dip) + up * 62; spinBall = 20 + (up01 ? fly * 720 : 0);
+                b[Ch.LookY] = b[Ch.Look2Y] = Lerp(-.3f, 1f, up); b[Ch.LookX] = b[Ch.Look2X] = .8f; b[Ch.HeadR] = 2 + 13 * up; b[Ch.Lid] = .8f; b[Ch.Lean] = 2 * up;
                 float fw = _idleWas < 0 ? 0 : _idleWas % period / period;
                 if (Crossed(fw, ph, .2f)) Cue(RigCue.Flick, new V2(bx, by));
                 if (Crossed(fw, ph, .82f)) Cue(RigCue.Catch, new V2(bx, by));
             }
             else
             {
-                // Under the arm.
+                // Holds it down by the hip and warms up.
                 float k = Step(period * 3, period * 3 + .4f, t) * (1 - Step(8.6f, 9f, t));
-                b[Ch.HX] = Lerp(px, 5, k); b[Ch.HY] = Lerp(py, 24, k); bx = Lerp(px + 7, 10, k); by = Lerp(py + 9, 30, k); spinBall = Lerp(20, 64, k); _handN = "open"; b[Ch.HR] = 40;
+                b[Ch.GX] = Lerp(px, 37, k); b[Ch.GY] = Lerp(py, 20, k); bx = b[Ch.GX] + 6; by = b[Ch.GY] + 10; spinBall = Lerp(20, 54, k);
                 float left = Bump(4.9f, 5.0f, 5.25f, 5.5f, t), right = Bump(5.7f, 5.8f, 6.05f, 6.3f, t), snort = Bump(7.0f, 7.25f, 7.35f, 7.6f, t), swell = Bump(6.5f, 6.95f, 7.0f, 7.2f, t);
                 b[Ch.HeadR] = 17 * left - 19 * right - 7 * snort + 5 * swell; b[Ch.Lid] = left + right > .4f ? 0 : .5f; b[Ch.Jaw] = 7 * snort; b[Ch.Breath] += .06f * swell; b[Ch.Lean] = 4 * left - 4 * right - 6 * snort; b[Ch.LookX] = .8f;
                 b[Ch.HeadY] += 1.5f * swell; b[Ch.HeadX] = 2 * snort;
                 if (At(4.98f) || At(5.78f)) Cue(RigCue.Crack, _neck);
                 if (At(7.05f) || At(7.2f)) Cue(RigCue.Snort, Hd(new V2(50, 58)));
             }
-            _p = "idle_rugby"; _pAt = 0; b[Ch.PX] = bx; b[Ch.PY] = by; b[Ch.PR] = spinBall; b[Ch.PS] = 1;
+            _q = "idle_rugby"; _qAt = 0; b[Ch.QX] = bx; b[Ch.QY] = by; b[Ch.QR] = spinBall; b[Ch.QS] = 1; b[Ch.QF] = 1;
             Again(9.2f);
         }
 
@@ -127,12 +132,11 @@ namespace Krotoboom.Core
             float lit = t > 1.98f && t < 5.62f ? 1 : 0, burn = Clamp01((t - 2.3f) / 3.3f), ouch = Bump(5.6f, 5.66f, 6.7f, 7.0f, t), blow = Bump(7.2f, 7.4f, 8.2f, 8.4f, t), stare = Bump(2.1f, 2.5f, 5.5f, 5.62f, t);
             float sh = Sin(_t * 52);
             _st[0] = new V2(b[Ch.HX], b[Ch.HY]); _st[1] = new V2(-10, 78); _st[2] = new V2(26, 24); _st[3] = new V2(33, 34);
-            _st[4] = new V2(27 + Jitter(14, 1) * .8f, 50 + Jitter(12, 2) * .8f); _st[5] = new V2(24 + 9 * sh, 50 + 5 * Cos(_t * 47)); _st[6] = new V2(38, 47);
+            _st[4] = new V2(27 + Jitter(14, 1) * .8f, 47 + Jitter(12, 2) * .8f); _st[5] = new V2(24 + 9 * sh, 50 + 5 * Cos(_t * 47)); _st[6] = new V2(38, 47);
             var p = Path(t, MatchPaw, _st); b[Ch.HX] = p.X; b[Ch.HY] = p.Y; b[Ch.HR] = 22;
-            float len = Lerp(1f, .34f, burn);
             if (t > 1.3f && t < 5.62f)
             {
-                _p = "idle_match"; _pAt = 1; b[Ch.PX] = 9; b[Ch.PY] = 1; b[Ch.PS] = 1; b[Ch.PR] = Lerp(-10, 58, Step(1.95f, 2.4f, t)); b[Ch.PS] = Lerp(1f, .55f, burn);
+                _p = "idle_match"; _pAt = 1; b[Ch.PX] = 9; b[Ch.PY] = 1; b[Ch.PS] = 1; b[Ch.PR] = Lerp(-10, 34, Step(1.95f, 2.4f, t)); b[Ch.PS] = Lerp(1f, .55f, burn);
                 if (lit > 0)
                 {
                     var end = new V2(9 + 19 * b[Ch.PS], 1).Rot(b[Ch.PR]);
@@ -146,7 +150,7 @@ namespace Krotoboom.Core
             if (At(1.98f)) Cue(RigCue.Match, _handNAt);
             if (At(5.64f)) Cue(RigCue.Ouch, _handNAt);
             if (At(7.5f) || At(7.8f) || At(8.1f)) Cue(RigCue.Puff, Hd(B.Mouth + new V2(8, 0)), .5f);
-            b[Ch.Breath] += .03f * blow * Sin(t * 20); _ = len;
+            b[Ch.Breath] += .03f * blow * Sin(t * 20);
             Again(9.4f);
         }
 
@@ -165,18 +169,18 @@ namespace Krotoboom.Core
             b[Ch.HX] = Lerp(b[Ch.HX], px, show); b[Ch.HY] = Lerp(b[Ch.HY], py, show); b[Ch.HR] = Lerp(6, 36, show);
             if (show > .05f)
             {
-                _p = "idle_coin"; _pAt = 0; b[Ch.PS] = Math.Min(1, show * 1.4f); b[Ch.PX] = px + 9; b[Ch.PY] = py + 8;
+                _q = "idle_coin"; _qAt = 0; b[Ch.QS] = Math.Min(1, show * 1.4f); b[Ch.QX] = px + 9; b[Ch.QY] = py + 8; b[Ch.QF] = 1;
                 if (ph >= 0)
                 {
                     float fly = Clamp01((ph - .16f) / .64f), up = 4 * fly * (1 - fly);
                     b[Ch.HY] += Bump(.08f, .15f, .18f, .3f, ph) * 6 - Bump(.78f, .84f, .86f, 1f, ph) * 3;
-                    b[Ch.PY] = py + 8 + up * 58; b[Ch.PX] = px + 9 + up;
+                    b[Ch.QY] = py + 8 + up * 58; b[Ch.QX] = px + 9 + up * 5;
                     _handN = "open"; b[Ch.LookY] = Lerp(b[Ch.LookY], 1, up); b[Ch.Look2Y] = Lerp(-.5f, 1f, up); b[Ch.Look2X] = .4f; b[Ch.HeadR] = 12 * up;
-                    _coin = up > .02f ? (t * 7.5f) : 0;
-                    if (At(c0 + .16f * per) || At(c0 + 1.16f * per)) Cue(RigCue.Flick, new V2(b[Ch.PX], b[Ch.PY]), 1.4f);
-                    if (At(c0 + .8f * per) || At(c0 + 1.8f * per)) Cue(RigCue.Catch, new V2(b[Ch.PX], b[Ch.PY]), .5f);
+                    b[Ch.QF] = up > .02f ? Cos(fly * 31.4f) : 1; if (Math.Abs(b[Ch.QF]) < .12f) b[Ch.QF] = .12f;
+                    if (At(c0 + .16f * per) || At(c0 + 1.16f * per)) Cue(RigCue.Flick, new V2(b[Ch.QX], b[Ch.QY]), 1.4f);
+                    if (At(c0 + .8f * per) || At(c0 + 1.8f * per)) Cue(RigCue.Catch, new V2(b[Ch.QX], b[Ch.QY]), .5f);
                 }
-                else { _coin = 0; b[Ch.Look2Y] = -.8f; b[Ch.LookY] = -.8f; b[Ch.HeadR] = -5 * show; }
+                else { b[Ch.Look2Y] = -.8f; b[Ch.LookY] = -.8f; b[Ch.HeadR] = -5 * show; }
             }
             // Nobody is looking? Lifts the patch: the eye under it is perfectly fine.
             float peek = Bump(6.7f, 7.0f, 8.7f, 8.95f, t);
@@ -189,7 +193,6 @@ namespace Krotoboom.Core
             }
             Again(9.6f);
         }
-        float _coin;
 
         // ---------------- Хвост: hones the cleaver and admires it ----------------
 
@@ -201,10 +204,10 @@ namespace Krotoboom.Core
             _q = "idle_steel"; _qAt = 2; b[Ch.QS] = 1; b[Ch.QF] = 1; b[Ch.QR] = Lerp(20, 58, hone); b[Ch.QX] = 6; b[Ch.QY] = 0;
             PawF(b, Lerp(6, 6, hone), Lerp(-28, -22, hone)); _farBack = false; b[Ch.GR] = 20;
             _p = "idle_cleaver"; _pAt = 1; b[Ch.PS] = 1; b[Ch.PX] = 7; b[Ch.PY] = 0;
-            var rest = new V2(B.ShN.X + 10, B.ShN.Y - 31);
+            var rest = new V2(B.ShN.X + 17, B.ShN.Y - 25);
             var work = new V2(12 + 13 * stroke, 40 - 11 * stroke); var up = new V2(20, 50 + Sin(_t * 1.6f));
             var p = V2.Lerp(V2.Lerp(rest, work, hone), up, admire); b[Ch.HX] = p.X; b[Ch.HY] = p.Y; b[Ch.HR] = 0;
-            b[Ch.PR] = Lerp(Lerp(-62, 14 - 24 * stroke, hone), 66, admire);
+            b[Ch.PR] = Lerp(Lerp(-24 + 3 * Sin(_t * 1.7f), 14 - 24 * stroke, hone), 66, admire);
             b[Ch.LookY] = b[Ch.Look2Y] = Lerp(b[Ch.LookY], -.7f, Math.Max(hone, admire * .3f)); b[Ch.LookX] = Lerp(b[Ch.LookX], .9f, Math.Max(hone, admire));
             b[Ch.HeadR] += -5 * hone + 5 * admire + 2.4f * Sin(_t * 1.7f); b[Ch.Jaw] = 8 * admire; b[Ch.Lean] = 2.5f * Sin(_t * 1.7f) + 3 * admire - 2 * hone; b[Ch.Breath] += .02f * admire;
             _tailWag = Math.Max(_tailWag, admire);

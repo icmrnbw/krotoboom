@@ -953,3 +953,54 @@ def parts(who):
         q['ribbon'] = (lambda cv: ribbon(cv, RED[1], True), (-8, -12, 54, 12), (0, 0))
         q['tail'] = (tail, (-8, -12, 54, 12), (0, 0))
     return q
+
+
+def grave(cv):
+    """A mound and a crossed plank marker; the mole's own hat goes on top of it in the game."""
+    cv.part(P((-3.4, 6), (3.4, 6), (3, 60), (-3.4, 61)), '#8a5f3a', 3, tex=1.1)
+    cv.part(P((-19, 37), (19, 40), (19, 47.4), (-19, 45)), '#8a5f3a', 3, tex=1.1)
+    for x in (-14, 14):
+        cv.flat(EL(x, 42, 1.3, 1.3), INK)
+    cv.flat(LN(1, (-9, 41.6), (-4, 43.6)), INK, .7); cv.flat(LN(1, (6, 41.8), (12, 43)), INK, .7)
+    cv.part(SM((-33, 0), (-26, 9), (-9, 16), (6, 15), (23, 9.6), (33, 0)), '#6b5a49', 7, tex=1.3)
+    for x, y, a, b, c in ((-20, 4, 3, 2, '#a39d92'), (-11, 9, 2, 1.4, '#d8cbb0'), (-2, 4, 2.4, 1.6, '#4b4038'), (7, 9, 1.8, 1.3, '#a39d92'), (14, 4, 2.8, 1.9, '#d8cbb0'), (22, 3, 1.9, 1.3, '#4b4038')):
+        cv.part(EL(x, y, a, b), c, 1, ow=.8, clip=True)
+
+
+def face(who, density):
+    """The head with everything on it as one picture with alpha: (rgba, pivot in the middle)."""
+    import build
+    from comp import Comp
+    s = WHO[who]
+    g = s.rig
+    q = parts(who)
+
+    def sp(n):
+        fn, box, piv = q[n]
+        im, p, ppu = build.drawn(fn, box, .75, density, seed=3 + list(WHO).index(who))
+        return im, (p[0] + piv[0] * density, p[1] + piv[1] * density), ppu
+    lid = 'half' if who in ('kopusha', 'bur', 'hvost') else 'open'
+    todo = [('torso', 0, 18, 1), ('jaw', *g['jaw'], 1)]
+    if 'eye2' in g:
+        l2 = (-.2, .5) if who == 'nyuh' else (.4, 0)
+        todo += [('eye2_' + lid, *g['eye2'], 1), ('pupil', g['eye2'][0] + l2[0] * g['eye2R'][0] * .6, g['eye2'][1] + l2[1] * g['eye2R'][1], .85)]
+    if 'item' in q:
+        todo.append(('item', g['item'][0], g['item'][1], 1, g['item'][2]))
+    todo += [('head', *g['neck'], 1), ('eye_' + lid, *g['eye'], 1), ('pupil', g['eye'][0] + .5 * g['eyeR'][0] * .6, g['eye'][1] - (.3 if lid == 'half' else .1) * g['eyeR'][1], 1)]
+    if 'patch' in q:
+        todo.append(('patch', *g['patch'], 1))
+    todo += [('brow', *g.get('brow', (12, 82)), 1), ('hat', *g['hat'], 1)]
+    if who == 'lopuh':
+        todo.append(('hang', *g['hang'], 1))
+    todo.append(('collar', 0, 18, 1))
+    x0, y0, x1, y1 = -46, 38, 62, 112
+    im = []
+    for bg in (0, 255):
+        c = Comp(x0, y0, x1, y1, density, (bg, bg, bg))
+        for t in todo:
+            c.sprite(sp(t[0]), t[1], t[2], t[4] if len(t) > 4 else 0, t[3], t[3])
+        im.append(c.im)
+    a = np.clip(1 - (im[1] - im[0]).mean(2) / 255, 0, 1)
+    rgb = np.where(a[..., None] > 1 / 255, im[0] / np.maximum(a, 1e-3)[..., None], (13, 11, 12))
+    out = np.clip(np.dstack([rgb, a * 255]), 0, 255).astype(np.uint8)
+    return out, (out.shape[1] / 2, out.shape[0] / 2)

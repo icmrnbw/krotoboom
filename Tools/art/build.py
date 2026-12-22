@@ -12,9 +12,9 @@ import cv2
 import numpy as np
 from PIL import Image
 import bg
+import cast
 import fx
 import gear
-import mole
 import props
 import tiles
 import ui
@@ -46,21 +46,23 @@ def crop(a, piv, m=2):
     return a[y0:y1, x0:x1], (piv[0] - x0, piv[1] - (a.shape[0] - y1))
 
 
-def mole_box(kind): return (-52, -4, 66, 116)
-
-
 # ---------------- the list of sprites: (atlas, name, function name, arguments) ----------------
 
 def jobs():
     j = []
+    for who in cast.WHO:
+        for p in cast.parts(who):
+            j.append(('cast', f'{who}_{p}', 'part', (who, p)))
+        j.append(('ui', f'face_{who}', 'face', (who,)))
+    for n in gear.HELD:
+        j.append(('cast', 'arm_' + n, 'held', (n,)))
+    j.append(('cast', 'arm_rat0', 'heldrat', (0,)))
+    for n in sorted({h[4][0] for h in gear.HELD.values() if h[4]}):
+        j.append(('cast', 'load_' + n, 'load', (n,)))
+    for n in gear.PROPS:
+        j.append(('cast', 'idle_' + n, 'idle', (n,)))
+    j.append(('cast', 'grave', 'grave', ()))
     for t in (0, 1):
-        for k in mole.KINDS:
-            for p in mole.POSE_ORDER:
-                j.append((f'moles{t}', f'{TEAM[t]}_{k}_{p}', 'body', (t, k, p)))
-            j.append(('ui', f'face_{TEAM[t]}_{k}', 'face', (t, k)))
-        j.append((f'moles{t}', f'{TEAM[t]}_grave', 'grave', (t,)))
-        for r in mole.RIGS:
-            j.append((f'rigs{t}', f'{TEAM[t]}_rig_{r}', 'rig', (t, r)))
         for f in range(3):
             j.append(('world', f'{TEAM[t]}_flag{f}', 'flag', (t, f)))
     for n in props.ALL:
@@ -81,22 +83,28 @@ def jobs():
     j += [('ui', 'plate', 'plate', ('#17100f', .87, ui.CREAM)), ('ui', 'plate_red', 'plate', ('#a3271f', .97, ui.CREAM)), ('ui', 'plate_dim', 'plate', ('#17100f', .8, '#7a6a55')),
           ('ui', 'plate_bone', 'plate', ('#e9d8ae', 1.0, '#0d0b0c')), ('ui', 'plate_blue', 'plate', ('#235c9c', .97, ui.CREAM)), ('ui', 'tag', 'tag', ()), ('ui', 'bar', 'bar', ())]
     j += [('ui', 'ic_' + n, 'icon', (n,)) for n in ui.ICONS] + [('ui', 'wp_' + n, 'weapon', (n,)) for n in gear.ICONS]
-    j += [('title', 'logo', 'logo', ()), ('title', 'hero_red', 'hero', (0, 'lean', 'launcher', 14)), ('title', 'hero_blue', 'hero', (1, 'heavy', 'mg', 10)), ('title', 'hero_red2', 'hero', (0, 'small', 'club', 0)), ('title', 'hero_blue2', 'hero', (1, 'small', 'rifle', 4))]
+    j += [('title', 'logo', 'logo', ())]
     return j
 
 
 def render(job):
     atlas, name, what, a = job
     border = None
-    if what == 'body':
-        r = drawn(lambda cv: mole.body(cv, *a), mole_box(a[1]), .75, 4 * MU, seed=3 + mole.KINDS.index(a[1]))
-        r = (r[0], r[1], 4)
-    elif what == 'rig':
-        r = drawn(lambda cv: mole.rig(cv, *a), (-62, -56, 130, 100), .75, 4 * MU, seed=5)
-        r = (r[0], r[1], 4)
+    if what == 'part':
+        # one Unity unit = one mole unit; the pivot is the joint
+        fn, box, piv = cast.parts(a[0])[a[1]]
+        im, p, _ = drawn(fn, box, .75, 5, seed=3 + list(cast.WHO).index(a[0]))
+        r = (im, (p[0] + piv[0] * 5, p[1] + piv[1] * 5), 5)
+    elif what == 'held':
+        r = drawn(gear.HELD[a[0]][0], (-60, -60, 90, 80), .75, 4)
+    elif what == 'heldrat':
+        r = drawn(lambda cv: gear.rat(cv, a[0]), (-50, -6, 40, 44), .75, 4)
+    elif what == 'load':
+        r = drawn(getattr(gear, a[0]), (-50, -40, 50, 50), .75, 4)
+    elif what == 'idle':
+        r = drawn(gear.PROPS[a[0]], (-50, -60, 60, 60), .75, 5)
     elif what == 'grave':
-        r = drawn(lambda cv: mole.grave(cv, *a), (-40, -4, 40, 96), .75, 4 * MU)
-        r = (r[0], r[1], 4)
+        r = drawn(cast.grave, (-50, -8, 50, 80), .75, 5)
     elif what == 'prop':
         r = drawn(props.ALL[a[0]], (-90, -70, 90, 140), 1, 4 * WORLD, ppu=4)
     elif what == 'flag':
@@ -153,12 +161,8 @@ def render(job):
     elif what == 'weapon':
         r = drawn(gear.ICONS[a[0]], (-60, -50, 84, 60), .75, 2.3, ppu=230)
     elif what == 'face':
-        t, k = a
-        sm, big = (lambda cv: ui.fighter(cv, t, k, 'idle', dict(heavy='mg', lean='launcher', small='rifle')[k], 20)), 2.6
-        r = drawn(sm, (-50, 26, 66, 112), .75, big, seed=3 + mole.KINDS.index(k), ppu=100 * big)
-    elif what == 'hero':
-        t, k, w, aim = a
-        r = drawn(lambda cv: ui.fighter(cv, t, k, 'aim' if w != 'club' else 'happy', w, aim), (-56, -4, 96, 150), .75, 5.4, seed=3 + mole.KINDS.index(k), ppu=540)
+        im, p = cast.face(a[0], 2.6)
+        r = (im, p, 260)
     elif what == 'logo':
         w = ui.logo()
         r = (w, (w.shape[1] / 2, w.shape[0] / 2), 360)
@@ -192,7 +196,23 @@ def pack(items, W):
     return A, out
 
 
-WIDTH = dict(moles0=2048, moles1=2048, rigs0=2048, rigs1=2048, world=2048, fx=2048, words=2048, ui=2048, title=2048)
+WIDTH = dict(cast=4096, world=2048, fx=2048, words=2048, ui=2048, title=2048)
+
+
+def skeletons():
+    """cast.txt: the joints of every mole and the grips of every weapon, for MoleRig.cs."""
+    f = lambda v: ' '.join(f'{x:g}' for x in (v if isinstance(v, (tuple, list)) else (v,)))
+    L = []
+    for who, s in cast.WHO.items():
+        have = cast.parts(who)
+        L += [f'{who} team {s.team}', f'{who} size {s.size:g}'] + [f'{who} {k} {f(v)}' for k, v in s.rig.items() if k not in ('hang', 'pack', 'patch', 'item') or k in have]
+        if who == 'hvost':
+            L.append(f'{who} tail 1')
+    for n, h in gear.HELD.items():
+        L.append(f'gear {n} {f(h[1])} {f(h[2])} {f(h[3])}' + (f' load_{h[4][0]} {f(h[4][1:])}' if h[4] else ''))
+    L.append('gear rat0 -10 3 12 3 0 20')
+    os.makedirs(OUT, exist_ok=True)
+    open(os.path.join(OUT, 'cast.txt'), 'w').write('\n'.join(L) + '\n')
 
 
 def tile(n):
@@ -261,6 +281,8 @@ def main():
     old = {a['name']: a for a in json.load(open(man))['atlases']} if only and os.path.exists(man) else {}
     with ProcessPoolExecutor(os.cpu_count()) as ex:
         done = list(ex.map(render, J, chunksize=2))
+        if not only or 'cast' in only:
+            skeletons()
         if not only or 'tiles' in only:
             list(ex.map(tile, tiles.ALL))
         if not only or 'bg' in only:

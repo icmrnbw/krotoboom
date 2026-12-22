@@ -93,7 +93,7 @@ namespace Krotoboom.Core
     public enum Slot
     {
         Ribbon2, Ribbon, ArmF, HandFBack, Pack, Tail, LegF, BootF, LegN, BootN, Torso, Jaw, Eye2, Pupil2, Item, Ember, Head, Eye, Pupil, Patch, Brow, Hat, Collar, Hang,
-        Glint, PropQ, HandF, Load, Weapon, PropP, ArmN, HandN, Count
+        PropQ, HandF, Load, Weapon, PropP, ArmN, HandN, Glint, Count
     }
 
     public struct RigPart { public bool On; public string Sprite; public float X, Y, R, SX, SY; }
@@ -342,6 +342,7 @@ namespace Krotoboom.Core
             var hn = T(new V2(c[Ch.HX], c[Ch.HY])); var hf = T(new V2(c[Ch.GX], c[Ch.GY]));
             float ln = show ? Clamp01(c[Ch.LockN]) : 0, lf = show ? Clamp01(c[Ch.LockF]) : 0;
             if (g != null) { hn = V2.Lerp(hn, w + g.Near.Rot(WeaponAngle), ln); hf = V2.Lerp(hf, w + g.Far.Rot(WeaponAngle), lf); }
+            if (_in.Grounded && !_in.Digging) { hn.Y = Math.Max(hn.Y, 6); hf.Y = Math.Max(hf.Y, 6); }   // never into the ground
             _handNR = Lerp(0, WeaponAngle + 20, ln); _handFR = Lerp(0, WeaponAngle + 32, lf);
             _handNAt = Limb(Slot.ArmN, "armN", shN, hn, B.ArmA, B.ArmB, Lerp(c[Ch.HB], -1, ln), out float an);
             _handFAt = Limb(Slot.ArmF, "armF", shF, hf, B.ArmA, B.ArmB, Lerp(c[Ch.GB], -1, lf), out float af);
@@ -526,7 +527,7 @@ namespace Krotoboom.Core
             {
                 float o = Smooth(_c[Ch.Out]);
                 var m = Hd(new V2(B.ItemX, B.ItemY)); float mr = _headR + B.ItemR + _c[Ch.ItemR] - Clamp(_c[Ch.Jaw], 0, 30) * .35f;
-                var h = _handNAt + new V2(-7, 2).Rot(_handNR + 30); float hr = _handNR + 34;
+                float hr = 14 + _c[Ch.ItemR]; var h = _handNAt + new V2(-9, 1).Rot(hr);
                 var at = V2.Lerp(m, h, o); float r = Lerp(mr, hr, o);
                 Part(Slot.Item, "item", at, r);
                 Tip = at + (_who == Nyuh ? new V2(37.6f, 7f) : new V2(32f, 0)).Rot(r);
@@ -539,8 +540,8 @@ namespace Krotoboom.Core
             if (_c[Ch.GlintS] > .02f)
             {
                 V2 at;
-                if (_glintOnProp) at = _handNAt + new V2(Lerp(10, 33, _c[Ch.Glint]), 5).Rot(_handNR + _c[Ch.PR] * 0) * 1f;
-                else at = Hd(V2.Lerp(new V2(19, 59), new V2(40.5f, 60), _c[Ch.Glint]));
+                if (_glintOnProp) at = _handNAt + new V2(Lerp(20, 41, _c[Ch.Glint]), -6).Rot(_c[Ch.PR]);
+                else at = Hd(V2.Lerp(new V2(19, 59), new V2(38.5f, 59.5f), _c[Ch.Glint]));
                 Part(Slot.Glint, "idle_glint", at, _t * 25f, _c[Ch.GlintS], _c[Ch.GlintS]);
             }
             else Off(Slot.Glint);

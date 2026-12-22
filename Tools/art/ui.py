@@ -2,7 +2,6 @@
 from PIL import Image
 import fx
 import gear
-import mole
 from eng import *
 
 PPU = 1.5       # texture pixels per interface pixel
@@ -119,14 +118,6 @@ def w_fog(cv):
 
 ICONS = dict(left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
              clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog)
-
-
-def fighter(cv, team, kind, pose, what, aim=8):
-    """A whole mole with a weapon, feet at the origin, in mole units."""
-    mole.body(cv, team, kind, pose)
-    q = mole.POSES[pose]
-    with cv.push(scale(mole.SIZE[kind]) @ move(-50, 0) @ move(0, q.get('bob', 0)) @ rot(q.get('lean', 0), 50, 16) @ move(*mole.shoulder(kind)) @ rot(aim)):
-        mole.rig(cv, team, what)
 
 
 def logo():

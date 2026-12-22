@@ -280,12 +280,18 @@ namespace Krotoboom.Core
         }
 
         // Where each kind of weapon sits when aimed along the x axis.
-        V2 GunAt() => _weapon switch
+        V2 GunAt()
         {
-            WeaponType.Blaster => new V2(23, -10), WeaponType.Tesla => new V2(24, -11), WeaponType.Shotgun => new V2(27, -13), WeaponType.Flamethrower => new V2(28, -13), WeaponType.AntiTank => new V2(27, -12),
-            WeaponType.Soda => new V2(24, -10), WeaponType.FoamGun => new V2(26, -13), WeaponType.MachineGun => new V2(27, -13),
-            _ => _grip == Grip.Tube ? new V2(22, -13) : _grip == Grip.Heavy ? new V2(28, -14) : new V2(26, -13),
-        };
+            // Low enough to leave the face open; the big ones carry their heads lower.
+            float d = _who == Bur ? -6 : _who == Hvost ? -3 : 0;
+            var p = _weapon switch
+            {
+                WeaponType.Blaster => new V2(24, -17), WeaponType.Tesla => new V2(25, -18), WeaponType.Shotgun => new V2(28, -18), WeaponType.Flamethrower => new V2(28, -18), WeaponType.AntiTank => new V2(27, -20),
+                WeaponType.Soda => new V2(25, -17), WeaponType.FoamGun => new V2(27, -22), WeaponType.MachineGun => new V2(28, -19),
+                _ => _grip == Grip.Tube ? new V2(23, -20) : _grip == Grip.Heavy ? new V2(29, -23) : new V2(27, -19),
+            };
+            return new V2(p.X, p.Y + d);
+        }
 
         void HoldPose(float[] b)
         {
@@ -296,9 +302,9 @@ namespace Krotoboom.Core
             var at = GunAt();
             switch (_grip)
             {
-                case Grip.Gun: Put(b, at.X - 3, at.Y - 5 + br * .6f, -19 + br * 1.2f); break;
-                case Grip.Tube: Put(b, 15, -5 + br * .5f, 24 + br * 1.2f); break;
-                case Grip.Heavy: Put(b, at.X - 4, at.Y - 6 + br * .6f, -12 + br); b[Ch.Lean] = 2; break;
+                case Grip.Gun: Put(b, at.X - 3, at.Y - 1 + br * .6f, -17 + br * 1.2f); break;
+                case Grip.Tube: Put(b, at.X - 3, at.Y - 1 + br * .6f, 9 + br * 1.2f); break;
+                case Grip.Heavy: Put(b, at.X - 3, at.Y - 1 + br * .6f, -6 + br); b[Ch.Lean] = 2; break;
                 case Grip.Toss:
                 {
                     // Weighs it in the paw: small throws straight up.
@@ -314,10 +320,10 @@ namespace Krotoboom.Core
                 case Grip.Club: Put(b, 11, -13 + br * .5f, 0, 118 + br * 2); b[Ch.LockF] = 0; _farBack = true; break;
                 case Grip.Both: Put(b, 24, -28 + br * .5f, 3 * br); break;
                 case Grip.Rat: Put(b, 24, -30 + br * .5f, 5 + 5 * Sin(t * 7)); b[Ch.LookY] = -.6f; break;
-                case Grip.Radio: Put(b, 25, -6 + br * .6f, -10 + br * 2); b[Ch.LockF] = 0; _farBack = true; PawF(b, -2, -26); break;
+                case Grip.Radio: Put(b, 32, -13 + br * .6f, -12 + br * 2); b[Ch.LockF] = 0; _farBack = true; PawF(b, -2, -26); break;
                 case Grip.Binoc: Put(b, 39, 17 + br * .3f, 3 * Sin(t * .7f)); b[Ch.HeadR] = 2 * Sin(t * .7f); break;
-                case Grip.Pendant: Put(b, 24, -14 + br * .5f, -6); b[Ch.LookY] = -.35f; break;
-                case Grip.Dish: Put(b, 26, -7 + br * .6f, -4 + 4 * Sin(t * 1.3f)); b[Ch.LockF] = 0; _farBack = true; b[Ch.LookY] = .2f; break;
+                case Grip.Pendant: Put(b, 34, -21 + br * .5f, -4); b[Ch.LookY] = -.35f; break;
+                case Grip.Dish: Put(b, 32, -22 + br * .6f, -4 + 4 * Sin(t * 1.3f)); b[Ch.LockF] = 0; _farBack = true; b[Ch.LookY] = .2f; break;
                 case Grip.Flare: Put(b, 21, -14 + br * .6f, 34 + br * 2); b[Ch.LockF] = 0; _farBack = true; break;
                 case Grip.Tele: Put(b, 24, -20 + br * .5f, 2 * br); b[Ch.LookY] = -.5f; break;
                 case Grip.Shovel: Put(b, 14, -17 + br * .5f, 0, 122 + br * 1.5f); break;
@@ -436,15 +442,15 @@ namespace Krotoboom.Core
                     // Puts it down and gives it a pat.
                     float down = Bump(0, .13f, .3f, .6f, t);
                     b[Ch.WS] = t < .1f ? 1 : 0; b[Ch.LockN] = b[Ch.LockF] = t < .1f ? 1 : 0; Put(b, 24, Lerp(-28, -46, Clamp01(t / .1f)), 0);
-                    PawN(b, 23, -28 - 12 * down); PawF(b, 14, -26 - 12 * down); _handN = _handF = "open"; b[Ch.HR] = -10;
+                    PawN(b, 24, -28 - 7 * down); PawF(b, 20, -26 - 7 * down); _handN = _handF = "open"; b[Ch.HR] = -10;
                     b[Ch.HipY] = -8 * down; b[Ch.Lean] = -25 * down; b[Ch.HeadR] = -6 * down; b[Ch.LookY] = b[Ch.Look2Y] = -.9f; b[Ch.LookX] = b[Ch.Look2X] = .5f; b[Ch.Lid] = 1.1f; b[Ch.Jaw] = 6 * down;
                     break;
                 }
                 case Grip.Radio:
                 {
                     float k = Bump(0, .16f, 1.5f, 1.9f, t);
-                    b[Ch.WS] = 1; b[Ch.LockN] = 1; Put(b, Lerp(25, 34, k), Lerp(-6, 8, k), Lerp(-10, 14, k));
-                    var p = new V2(20, Lerp(-22, 24, k)); PawF(b, p.X + 2 * Sin(t * 9) * k, p.Y); _handF = "point"; b[Ch.GR] = 0; b[Ch.LockF] = 0;
+                    b[Ch.WS] = 1; b[Ch.LockN] = 1; Put(b, Lerp(32, 36, k), Lerp(-13, -3, k), Lerp(-12, 6, k));
+                    PawF(b, Lerp(12, 29, k) + 2 * Sin(t * 9) * k, Lerp(-22, 26, k)); _handF = "point"; _farBack = true; b[Ch.GR] = 0; b[Ch.LockF] = 0;
                     b[Ch.Jaw] = k * (9 + 9 * Sin(t * 19) * Sin(t * 7.3f)); b[Ch.HeadR] = 6 * k + 2 * Sin(t * 11) * k; b[Ch.LookY] = .9f * k; b[Ch.LookX] = .5f; b[Ch.Look2Y] = .9f * k; b[Ch.Look2X] = .5f; b[Ch.Lid] = 1.05f; b[Ch.BrowR] = -8 * k;
                     break;
                 }
@@ -460,14 +466,14 @@ namespace Krotoboom.Core
                 case Grip.Pendant:
                 {
                     float press = Bump(.05f, .12f, .3f, .4f, t);
-                    b[Ch.WS] = 1; b[Ch.LockN] = 1; b[Ch.LockF] = 1; Put(b, 24, -14 - press * 3, -6);
+                    b[Ch.WS] = 1; b[Ch.LockN] = 1; b[Ch.LockF] = 1; Put(b, 34, -21 - press * 3, -4);
                     b[Ch.Lean] = -5 * press; b[Ch.LookY] = b[Ch.Look2Y] = t < .3f ? -.6f : 1f; b[Ch.LookX] = b[Ch.Look2X] = .4f; b[Ch.HeadR] = t < .3f ? -4 : 15 * Bump(.3f, .5f, 1f, 1.2f, t); b[Ch.Jaw] = 5 + 8 * Step(.4f, .6f, t); b[Ch.Lid] = 1.1f;
                     break;
                 }
                 case Grip.Dish:
                 {
                     float k = Bump(0, .2f, 1.4f, 1.8f, t);
-                    b[Ch.WS] = 1; b[Ch.LockN] = 1; b[Ch.LockF] = 0; Put(b, Lerp(26, 22, k), Lerp(-7, 22, k) + Jitter(40, 2) * k, 10 * k + Jitter(34, 5) * 5 * k);
+                    b[Ch.WS] = 1; b[Ch.LockN] = 1; b[Ch.LockF] = 0; Put(b, Lerp(32, 31, k), Lerp(-22, 15, k) + Jitter(40, 2) * k, 10 * k + Jitter(34, 5) * 5 * k);
                     // Shields the eyes from the beam.
                     PawF(b, 16, Lerp(-24, 22, Step(.25f, .45f, t) * k)); _handF = "open"; b[Ch.GR] = 40; b[Ch.Lid] = t > .3f && t < 1.3f ? .3f : 1f; b[Ch.HeadR] = 8 * k; b[Ch.Lean] = 6 * k; b[Ch.LookY] = b[Ch.Look2Y] = 1; b[Ch.Jaw] = 8 * k;
                     break;
@@ -526,13 +532,13 @@ namespace Krotoboom.Core
             {
                 // The cool ones: a fist, a nod and a grin.
                 float k = Bump(0, .16f, 1.2f, 1.7f, t); _eye = null; b[Ch.Lid] = .5f; b[Ch.Jaw] = 11 * k;
-                PawN(b, 23, -4 + 12 * k + 4 * Sin(t * 12) * k); b[Ch.HR] = 0; b[Ch.HeadR] = 7 + 5 * Sin(t * 12) * k; b[Ch.Lean] = 5 * k; b[Ch.GlintS] = _who == Kopusha ? Bump(.4f, .6f, .75f, .95f, t) * .9f : 0; b[Ch.Glint] = Step(.4f, .95f, t); _tailWag = 1;
+                PawN(b, 25, -18 + 7 * k + 5 * Sin(t * 12) * k); b[Ch.HR] = 0; b[Ch.HeadR] = 7 + 5 * Sin(t * 12) * k; b[Ch.Lean] = 5 * k; b[Ch.GlintS] = _who == Kopusha ? Bump(.4f, .6f, .75f, .95f, t) * .9f : 0; b[Ch.Glint] = Step(.4f, .95f, t); _tailWag = 1;
                 b[Ch.HipY] = Math.Abs(Sin(t * 12)) * 1.4f * k;
                 if (Crossed(_boltT, t, .5f) && _who == Kopusha) Cue(RigCue.Glint, _neck + new V2(35, 10));
                 _boltT = t;
                 return;
             }
-            PawN(b, -8 + 5 * Sin(t * 9.4f), 26 + 5 * hop, .7f); PawF(b, 12 - 5 * Sin(t * 9.4f), 26 + 5 * hop, -.7f); _handN = _handF = _who == Bur ? "fist" : "open"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0;
+            PawN(b, -19 + 4 * Sin(t * 9.4f), 27 + 5 * hop, .7f); PawF(b, 29 - 3 * Sin(t * 9.4f), 23 + 6 * hop, -.7f); _handN = _handF = _who == Bur ? "fist" : "open"; _farBack = true; b[Ch.HR] = b[Ch.GR] = 0;
             b[Ch.HipY] = 7 * hop; b[Ch.NY] = 7 * hop; b[Ch.FY] = 7 * hop; b[Ch.NR] = -16 * hop; b[Ch.FR] = -16 * hop;
         }
 
@@ -571,7 +577,7 @@ namespace Krotoboom.Core
         void ClimbPose(float[] b)
         {
             float s = Sin(_phase * 6.2832f);
-            PawN(b, 24, 10 + 12 * s, -.8f); PawF(b, 14, 12 - 12 * s, -.8f); _handN = _handF = "open"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0; b[Ch.LookY] = .9f; b[Ch.LookX] = .5f; b[Ch.Look2Y] = .9f; b[Ch.Jaw] = 4; b[Ch.WS] = 0;
+            PawN(b, 33, -4 + 15 * s, -.8f); PawF(b, 29, 2 - 15 * s, -.8f); _handN = _handF = "open"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0; b[Ch.LookY] = .9f; b[Ch.LookX] = .5f; b[Ch.Look2Y] = .9f; b[Ch.Jaw] = 4; b[Ch.WS] = 0;
         }
 
         void DigPose(float[] b)
@@ -586,7 +592,7 @@ namespace Krotoboom.Core
             float w = _t * 7.2f, s = Sin(w), c = Math.Abs(Cos(w));
             _eye = "joy"; b[Ch.Jaw] = 12 + 9 * Math.Abs(Sin(w * .5f)); b[Ch.Lean] = 9 * Sin(w * .5f); b[Ch.HeadR] = 9 * s; b[Ch.HipY] = -4 + 7 * c; b[Ch.HipX] = 4 * Sin(w * .5f);
             b[Ch.NY] = 8 * Math.Max(0, Sin(w * .5f)); b[Ch.FY] = 8 * Math.Max(0, -Sin(w * .5f)); b[Ch.NX] = 4 * Sin(w * .5f); b[Ch.FX] = 4 * Sin(w * .5f);
-            PawN(b, -4 + 14 * Sin(w * .5f), 22 + 7 * s, .6f); PawF(b, 8 + 14 * Sin(w * .5f), 24 - 7 * s, -.6f); _handN = _handF = "open"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0; _tailWag = 1;
+            PawN(b, -19 + 5 * Sin(w * .5f), 23 + 9 * s, .6f); PawF(b, 29 + 5 * Sin(w * .5f), 20 - 9 * s, -.6f); _handN = _handF = "open"; _farBack = true; b[Ch.HR] = b[Ch.GR] = 0; _tailWag = 1;
             if (_who == Kopusha || _who == Bur || _who == Hvost) _handN = _handF = "fist";
         }
 
