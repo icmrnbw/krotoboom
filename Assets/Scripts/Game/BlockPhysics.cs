@@ -25,17 +25,26 @@ namespace Krotoboom.Game
         sealed class Handle
         {
             public GameObject Go;
-            public Rigidbody2D Body;          // the body that moves this block (the parent's when bolted on)
+            public Rigidbody2D Body;          // the body that moves this block (its own, or that of the root it is bolted to)
             public Collider2D Collider;
             public Block Block;
-            public Handle Parent;             // set while bolted to another block
-            public Vector2 LocalPos;          // pose relative to the parent body
+            public Handle Parent;             // what it is bolted to; that one may be bolted to another
+            public Vector2 LocalPos;          // pose relative to the body
             public float LocalAngle;
             public readonly List<Handle> Children = new List<Handle>();
             public bool Still;                // held back a little because it hardly moves
             public TargetJoint2D Nail;        // holds it where it was built, weakly
             public Vector2 Home;
+            public float Swim;                // damping it has now because of water or a parachute
+            public int Calm; public bool Restless; // ticks it has lain still in the water; may not fall asleep yet
+            public float Load, LoadX, LoadWas, LoadXWas; // moles standing on it: sum of weights, and weight times place
         }
+
+        /// <summary>Hinges, so that they can be cut before a block goes.</summary>
+        sealed class Pin { public Handle A, B; public HingeJoint2D Joint; public Vector2 At; }
+        readonly List<Pin> _pins = new List<Pin>();
+        readonly float _g;                    // pull of the place, px/s²
+        float _water = -1e6f;                 // surface of the water, px
 
         sealed class Contact : MonoBehaviour
         {
@@ -62,15 +71,15 @@ namespace Krotoboom.Game
         const float SeamStiffness = 50f, SeamDamping = 1f, SeamForce = 13f, SeamTorque = 1.3f;
         const float FoamDamping = 0.8f, FoamSpin = 1.5f, WaterDamping = 5f;
 
-        public BlockPhysics(TerrainMask mask, Transform parent = null)
+        public BlockPhysics(TerrainMask mask, Transform parent = null, float gravity = World.Gravity)
         {
-            _mask = mask;
+            _mask = mask; _g = gravity;
             _root = new GameObject("BlockPhysics");
             if (parent != null) _root.transform.SetParent(parent, false);
             _groundRoot = new GameObject("Ground");
             _groundRoot.transform.SetParent(_root.transform, false);
             Physics2D.simulationMode = SimulationMode2D.Script;
-            Physics2D.gravity = new Vector2(0, -World.Gravity * Scale);
+            Physics2D.gravity = new Vector2(0, -gravity * Scale);
             Physics2D.velocityIterations = 24;
             Physics2D.positionIterations = 8;
             Physics2D.defaultContactOffset = 0.005f;
@@ -101,7 +110,7 @@ namespace Krotoboom.Game
             var pts = new Vector2[b.Verts.Length];
             for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(b.Verts[i].x * Scale, b.Verts[i].y * Scale);
             col.SetPath(0, pts);
-            col.density = Materials.Density(b.Mat);
+            col.density = b.Density;
             col.sharedMaterial = MatFor(b.Mat);
             rb.useAutoMass = true;
             if (b.IsFoam) { rb.linearDamping = FoamDamping; rb.angularDamping = FoamSpin; rb.sleepMode = RigidbodySleepMode2D.StartAwake; }
@@ -128,16 +137,166 @@ namespace Krotoboom.Game
         /// <summary>
         /// Bolts block a on to block b. A joint between two bodies sags under load (the solver is
         /// iterative), so the bolted block becomes a second collider of b's body instead: rigid,
-        /// it moves with b until either of them is destroyed.
+        /// it moves with b until either of them is destroyed. Whole trees can be built like this (a mast on a
+        /// hull): when a piece goes, everything that was bolted on to it comes off in one piece.
         /// </summary>
         public void Joint(Block a, Block b, float jointX, float jointY)
         {
-            if (!(a.View is Handle ha) || !(b.View is Handle hb) || ha.Parent != null || hb.Parent != null) return;
+            if (!(a.View is Handle ha) || !(b.View is Handle hb) || ha.Parent != null || Root(hb) == ha) return;
             Object.DestroyImmediate(ha.Body);
             ha.Go.transform.SetParent(hb.Go.transform, true);
-            ha.Body = hb.Body; ha.Parent = hb; hb.Children.Add(ha);
-            ha.LocalPos = ha.Go.transform.localPosition;
-            ha.LocalAngle = ha.Go.transform.localEulerAngles.z * Mathf.Deg2Rad;
+            ha.Parent = hb; hb.Children.Add(ha);
+            Attach(ha, hb.Body);
+        }
+
+        static Handle Root(Handle h) { while (h.Parent != null) h = h.Parent; return h; }
+
+        /// <summary>Tells a block and all that hangs on it which body moves them.</summary>
+        static void Attach(Handle h, Rigidbody2D body)
+        {
+            h.Body = body;
+            h.Collider.density = h.Block.Density; // forgotten each time a collider changes bodies
+            var t = body.transform;
+            h.LocalPos = t.InverseTransformPoint(h.Go.transform.position);
+            h.LocalAngle = Mathf.DeltaAngle(t.eulerAngles.z, h.Go.transform.eulerAngles.z) * Mathf.Deg2Rad;
+            foreach (var c in h.Children) Attach(c, body);
+        }
+
+        // ---------------- hinges ----------------
+
+        /// <summary>Lets block a turn round a point of block b, or of the world when b is null.</summary>
+        public void Hinge(Block a, Block b, float x, float y, float strength)
+        {
+            if (!(a.View is Handle ha) || ha.Body == null) return;
+            var hb = b?.View as Handle;
+            if (b != null && (hb == null || hb.Body == null || hb.Body == ha.Body)) return;
+            var p = new Vector2(x * Scale, y * Scale);
+            var j = ha.Body.gameObject.AddComponent<HingeJoint2D>();
+            j.autoConfigureConnectedAnchor = false;
+            j.connectedBody = hb?.Body;
+            j.anchor = ha.Body.transform.InverseTransformPoint(p);
+            j.connectedAnchor = hb != null ? (Vector2)hb.Body.transform.InverseTransformPoint(p) : p;
+            j.enableCollision = false;
+            // A beam of 100 x 20 px of wood weighs 0.12 kg.
+            if (strength > 0) j.breakForce = strength * 0.12f * _g * Scale;
+            _pins.Add(new Pin { A = ha, B = hb, Joint = j, At = p });
+        }
+
+        /// <summary>Takes out the hinges of a block that is about to go; Unity would pin the other half to the world.</summary>
+        void CutPins(Handle h)
+        {
+            for (int i = _pins.Count - 1; i >= 0; i--)
+            {
+                var p = _pins[i];
+                if (p.A != h && p.B != h) continue;
+                Unpin(p); _pins.RemoveAt(i);
+            }
+        }
+
+        static void Unpin(Pin p)
+        {
+            if (p.Joint != null) Object.DestroyImmediate(p.Joint);
+            if (p.A.Body != null) p.A.Body.WakeUp();
+            if (p.B != null && p.B.Body != null) p.B.Body.WakeUp();
+        }
+
+        /// <summary>A piece with a hinge got a body of its own: the hinge has to move over to it.</summary>
+        void MovePins(Handle h)
+        {
+            for (int i = _pins.Count - 1; i >= 0; i--)
+            {
+                var p = _pins[i];
+                if (!(Within(p.A, h) || p.B != null && Within(p.B, h))) continue;
+                _pins.RemoveAt(i);
+                if (p.Joint == null) continue;
+                float strength = float.IsInfinity(p.Joint.breakForce) ? 0 : p.Joint.breakForce / (0.12f * _g * Scale);
+                Vector2 at = p.Joint.transform.TransformPoint(p.Joint.anchor);
+                Object.DestroyImmediate(p.Joint);
+                Hinge(p.A.Block, p.B?.Block, at.x / Scale, at.y / Scale, strength);
+            }
+        }
+        static bool Within(Handle h, Handle root) { for (; h != null; h = h.Parent) if (h == root) return true; return false; }
+
+        // ---------------- water ----------------
+
+        // What the water holds up: the weight of a block of density 1 as big as the part of it below the surface.
+        const float WaterDensity = 1f, SwimDamping = 2.6f, ChuteDamping = 4f;
+
+        public void Water(float level)
+        {
+            bool rises = level > _water;
+            _water = level;
+            foreach (var b in _lookup.Values)
+                if (b.View is Handle h && h.Parent == null && h.Body != null && b.Y - 400f < level && (rises && b.Y - b.Radius < level + 2f || b.Wet > 0)) h.Body.WakeUp();
+        }
+
+        readonly Dictionary<Rigidbody2D, float> _wet = new Dictionary<Rigidbody2D, float>();
+        static readonly Vector2[] Clip = new Vector2[10];
+
+        /// <summary>Pushes up everything that is awake and in the water, and slows it down.</summary>
+        void Buoyancy()
+        {
+            _wet.Clear();
+            foreach (var b in _lookup.Values)
+            {
+                if (b.Y - b.Radius > _water || b.IsFoam || !(b.View is Handle h) || h.Body == null || !h.Body.IsAwake()) continue;
+                float area = Under(b, h, out Vector2 c);
+                if (area <= 0) continue;
+                h.Body.AddForceAtPosition(new Vector2(0, area * WaterDensity * _g * Scale), c);
+                _wet.TryGetValue(h.Body, out float sum); _wet[h.Body] = sum + area * b.Density;
+            }
+        }
+
+        /// <summary>How much of a block is below the surface (in square metres) and the middle of that part.</summary>
+        float Under(Block b, Handle h, out Vector2 c)
+        {
+            float level = _water * Scale, a = h.Body.rotation * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+            Vector2 at = h.Body.position; float turn = a;
+            if (h.Parent != null) { at += new Vector2(h.LocalPos.x * cs - h.LocalPos.y * sn, h.LocalPos.x * sn + h.LocalPos.y * cs); turn += h.LocalAngle; cs = Mathf.Cos(turn); sn = Mathf.Sin(turn); }
+            int n = 0, count = b.Verts.Length;
+            Vector2 Corner(int i) { var v = b.Verts[i % count]; return new Vector2(at.x + (v.x * cs - v.y * sn) * Scale, at.y + (v.x * sn + v.y * cs) * Scale); }
+            var p = Corner(0);
+            for (int i = 1; i <= count; i++)
+            {
+                var q = Corner(i);
+                if (p.y <= level) Clip[n++] = p;
+                if (p.y <= level != q.y <= level) { float t = (level - p.y) / (q.y - p.y); Clip[n++] = new Vector2(p.x + (q.x - p.x) * t, level); }
+                p = q;
+            }
+            c = at;
+            if (n < 3) return 0;
+            float area = 0, cx = 0, cy = 0; var o = Clip[0];
+            for (int i = 1; i < n - 1; i++)
+            {
+                Vector2 e = Clip[i] - o, f = Clip[i + 1] - o; float x = (e.x * f.y - e.y * f.x) * .5f;
+                area += x; cx += x * (e.x + f.x) / 3f; cy += x * (e.y + f.y) / 3f;
+            }
+            if (area <= 1e-6f) return 0;
+            c = new Vector2(o.x + cx / area, o.y + cy / area);
+            return area;
+        }
+
+        readonly List<Handle> _loaded = new List<Handle>();
+
+        public void Press(Block b, float x, float y, float mass)
+        {
+            if (!(b.View is Handle h) || h.Body == null || b.IsFoam) return;
+            if (h.Load == 0 && h.LoadWas == 0) _loaded.Add(h);
+            h.Load += mass; h.LoadX += mass * x;
+        }
+
+        /// <summary>Moles are no bodies of this engine; on things that float or swing their weight counts all the same.</summary>
+        void PressDown()
+        {
+            for (int i = _loaded.Count - 1; i >= 0; i--)
+            {
+                var h = _loaded[i];
+                if (h.Body == null || h.Load == 0) { if (h.Body != null && h.LoadWas > 0) h.Body.WakeUp(); h.Load = h.LoadX = h.LoadWas = 0; _loaded.RemoveAt(i); continue; }
+                float x = h.LoadX / h.Load;
+                if (!h.Body.IsAwake() && (Mathf.Abs(h.Load - h.LoadWas) > 1f || Mathf.Abs(x - h.LoadXWas) > 4f)) h.Body.WakeUp();
+                if (h.Body.IsAwake()) { h.LoadXWas = x; h.LoadWas = h.Load; h.Body.AddForceAtPosition(new Vector2(0, -h.Load * Scale * Scale * _g * Scale), new Vector2(x * Scale, h.Block.Y * Scale)); }
+                h.Load = h.LoadX = 0;
+            }
         }
 
         // ---------------- foam ----------------
@@ -216,11 +375,11 @@ namespace Krotoboom.Game
         {
             if (b.View is Handle h && h.Go != null)
             {
-                CutSeams(h);
-                if (!b.IsFoam) PullNails(b.X, b.Y);
+                CutSeams(h); CutPins(h);
+                if (!b.IsFoam && !b.Loose) PullNails(b.X, b.Y);
                 _lookup.Remove(h.Collider);
                 if (h.Parent != null) { h.Parent.Children.Remove(h); h.Body.WakeUp(); }
-                // Blocks bolted on to this one fall free with the velocity they had.
+                // Blocks bolted on to this one fall free with the velocity they had, together with all that is bolted on to them.
                 foreach (var c in h.Children)
                 {
                     Vector2 p = c.Go.transform.position;
@@ -228,9 +387,11 @@ namespace Krotoboom.Game
                     float w = h.Body.angularVelocity;
                     c.Go.transform.SetParent(_root.transform, true);
                     c.Parent = null;
-                    c.Body = MakeBody(c.Go);
-                    c.Body.linearVelocity = v; c.Body.angularVelocity = w;
-                    c.Body.WakeUp();
+                    var body = MakeBody(c.Go);
+                    Attach(c, body);
+                    MovePins(c);
+                    body.linearVelocity = v; body.angularVelocity = w;
+                    body.WakeUp();
                 }
                 h.Children.Clear();
                 Object.DestroyImmediate(h.Go);
@@ -248,17 +409,25 @@ namespace Krotoboom.Game
 
         public void Step(float dt)
         {
+            if (_loaded.Count > 0) PressDown();
+            Buoyancy();
             foreach (var b in _lookup.Values)
             {
                 if (b.IsFoam || !(b.View is Handle h) || h.Parent != null || h.Body == null || !h.Body.IsAwake()) continue;
-                bool still = h.Body.linearVelocity.sqrMagnitude < StillSpeed * StillSpeed && Mathf.Abs(h.Body.angularVelocity) < StillSpin;
-                if (still == h.Still) continue;
-                h.Still = still;
-                h.Body.linearDamping = still ? StillDamping : LinearDamping;
-                h.Body.angularDamping = still ? StillDamping : AngularDamping;
+                float swim = b.Chute ? ChuteDamping : _wet.TryGetValue(h.Body, out float wet) ? Mathf.Round(Mathf.Clamp01(wet / h.Body.mass * 1.6f) * 8f) / 8f * SwimDamping : 0;
+                bool still = !b.Loose && swim == 0 && h.Body.linearVelocity.sqrMagnitude < StillSpeed * StillSpeed && Mathf.Abs(h.Body.angularVelocity) < StillSpin;
+                // What bobs stands still for a moment at the lowest and highest points and must not fall asleep there.
+                h.Calm = h.Body.linearVelocity.sqrMagnitude < .03f * .03f && Mathf.Abs(h.Body.angularVelocity) < 2f ? h.Calm + 1 : 0;
+                bool restless = swim > 0 && !b.Chute && h.Calm < 50;
+                if (restless != h.Restless) { h.Restless = restless; h.Body.sleepMode = restless ? RigidbodySleepMode2D.NeverSleep : RigidbodySleepMode2D.StartAwake; }
+                if (still == h.Still && swim == h.Swim) continue;
+                h.Still = still; h.Swim = swim;
+                h.Body.linearDamping = Mathf.Max(still ? StillDamping : LinearDamping, swim);
+                h.Body.angularDamping = Mathf.Max(still ? StillDamping : AngularDamping, swim);
             }
             Physics2D.Simulate(dt);
             if (_seams.Count > 0) CheckSeams();
+            for (int i = _pins.Count - 1; i >= 0; i--) if (_pins[i].Joint == null) { Unpin(_pins[i]); _pins.RemoveAt(i); } // torn off
         }
 
         public void Settle(int steps, float dt)
@@ -269,17 +438,18 @@ namespace Krotoboom.Game
             foreach (var b in _lookup.Values)
                 if (b.View is Handle d && d.Body != null && d.Parent == null)
                 {
-                    d.Body.linearDamping = SettleDamping; d.Body.angularDamping = SettleDamping;
-                    d.Body.constraints = RigidbodyConstraints2D.FreezePositionX | RigidbodyConstraints2D.FreezeRotation;
+                    d.Body.linearDamping = d.Body.angularDamping = b.Loose ? 3f : SettleDamping;
+                    if (!b.Loose) d.Body.constraints = RigidbodyConstraints2D.FreezePositionX | RigidbodyConstraints2D.FreezeRotation;
                 }
-            for (int i = 0; i < steps; i++) Physics2D.Simulate(dt);
+            for (int i = 0; i < steps; i++) { Buoyancy(); Physics2D.Simulate(dt); }
             foreach (var b in _lookup.Values)
                 if (b.View is Handle h && h.Body != null && h.Parent == null)
                 {
                     h.Body.constraints = RigidbodyConstraints2D.None;
                     h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0;
-                    h.Still = true; h.Body.linearDamping = StillDamping; h.Body.angularDamping = StillDamping;
-                    Nail(h);
+                    h.Still = !b.Loose; h.Swim = 0;
+                    h.Body.linearDamping = b.Loose ? LinearDamping : StillDamping; h.Body.angularDamping = b.Loose ? AngularDamping : StillDamping;
+                    if (!b.Loose) Nail(h);
                     h.Body.Sleep();
                 }
         }
@@ -296,7 +466,7 @@ namespace Krotoboom.Game
             j.autoConfigureTarget = false;
             j.anchor = Vector2.zero; j.target = h.Home;
             j.frequency = 2.5f; j.dampingRatio = 1f;
-            j.maxForce = h.Body.mass * World.Gravity * Scale * NailHold;
+            j.maxForce = h.Body.mass * _g * Scale * NailHold;
         }
 
         const float NailHold = 0.2f, NailReach = 0.09f;
@@ -336,17 +506,16 @@ namespace Krotoboom.Game
             if (!(b.View is Handle h) || h.Body == null) return;
             var rb = h.Body;
             rb.WakeUp();
-            // A bolted-on block shares its kick with the whole body.
-            float share = h.Parent == null && h.Children.Count == 0 ? 1f : Mathf.Clamp01(b.Mass / TotalMass(h.Parent ?? h));
-            rb.linearVelocity += new Vector2(vx * Scale, vy * Scale) * share;
-            rb.angularVelocity += spin * Mathf.Rad2Deg * share;
-        }
-
-        static float TotalMass(Handle root)
-        {
-            float m = root.Block.Mass;
-            foreach (var c in root.Children) m += c.Block.Mass;
-            return Mathf.Max(1f, m);
+            if (h.Parent == null && h.Children.Count == 0)
+            {
+                rb.linearVelocity += new Vector2(vx * Scale, vy * Scale);
+                rb.angularVelocity += spin * Mathf.Rad2Deg;
+                return;
+            }
+            // A bolted-on block gives its kick to the whole body, at the place where it sits.
+            float m = b.Mass * Scale * Scale;
+            rb.AddForceAtPosition(new Vector2(vx * Scale, vy * Scale) * m, new Vector2(b.X * Scale, b.Y * Scale), ForceMode2D.Impulse);
+            rb.angularVelocity += spin * Mathf.Rad2Deg * Mathf.Clamp01(m / Mathf.Max(1e-6f, rb.mass));
         }
 
         // ---------------- ground ----------------
@@ -368,12 +537,17 @@ namespace Krotoboom.Game
                 _seams.RemoveAt(i);
                 Loosen(s);
             }
+            // So does whatever is hinged to it.
+            for (int i = _pins.Count - 1; i >= 0; i--)
+                if (_pins[i].B == null && Changed(r, _pins[i].At) && !Held(_pins[i].At)) { Unpin(_pins[i]); _pins.RemoveAt(i); }
             // Bodies resting on changed ground must notice.
             foreach (var b in _lookup.Values)
                 if (b.View is Handle hh && hh.Body != null
                     && b.X + b.Radius > r.XMin - 8 && b.X - b.Radius < r.XMax + 8 && b.Y + b.Radius > r.YMin - 8 && b.Y - b.Radius < r.YMax + 8)
                     hh.Body.WakeUp();
         }
+
+        static bool Changed(DirtyRect r, Vector2 at) => at.x / Scale > r.XMin - 8 && at.x / Scale < r.XMax + 8 && at.y / Scale > r.YMin - 8 && at.y / Scale < r.YMax + 8;
 
         bool Held(Vector2 at)
         {

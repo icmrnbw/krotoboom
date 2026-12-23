@@ -185,7 +185,7 @@ namespace Krotoboom.Core
             {
                 Id = Blocks.Count, Mat = Mat.Foam, Hp = Materials.Hp(Mat.Foam), MaxHp = Materials.Hp(Mat.Foam), X = x, Y = y,
                 Layer = BlockLayer.Front, IsFoam = true, Grow = 0, Verts = v, HomeX = -9999f, Radius = r,
-                Area = 2f * (float)Math.Sqrt(2) * r * r, Awake = true,
+                Area = 2f * (float)Math.Sqrt(2) * r * r, Awake = true, Density = Materials.Density(Mat.Foam),
             };
             b.Mass = b.Area * Materials.Density(Mat.Foam);
 

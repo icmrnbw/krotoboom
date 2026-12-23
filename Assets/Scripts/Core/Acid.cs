@@ -85,7 +85,7 @@ namespace Krotoboom.Core
             for (int i = AcidDrops.Count - 1; i >= 0; i--)
             {
                 var d = AcidDrops[i];
-                d.VY -= Gravity * Dt;
+                d.VY -= G * Dt;
                 float dx = d.VX * Dt, dy = d.VY * Dt;
                 int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) / 2f));
                 bool gone = false;

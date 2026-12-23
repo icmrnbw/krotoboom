@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Krotoboom.Core
 {
     /// <summary>Poison drifting with the wind.</summary>
-    public sealed class GasCloud { public float X, Y, R, Life; }
+    public sealed class GasCloud { public float X, Y, R, Life; /* marsh gas: harmless until something lights it */ public bool Marsh, Lit; public int Rounds; }
     /// <summary>An implosion pulling everything in before it goes off.</summary>
     public sealed class Vortex { public float X, Y, Left; }
     /// <summary>A mine lying in wait, also through the following turns.</summary>
@@ -25,7 +25,7 @@ namespace Krotoboom.Core
 
         void Steer(Projectile p)
         {
-            if (p.Age < 0.35f) { p.VY -= Gravity * 0.4f * Dt; return; }
+            if (p.Age < 0.35f) { p.VY -= G * 0.4f * Dt; return; }
             if (p.TargetId < 0)
             {
                 int team = p.OwnerId < Moles.Count ? Moles[p.OwnerId].Team : 0;
@@ -36,7 +36,7 @@ namespace Krotoboom.Core
                     float d = (m.X - p.X) * (m.X - p.X) + (m.Y - p.Y) * (m.Y - p.Y);
                     if (d < best) { best = d; p.TargetId = m.Id; }
                 }
-                if (p.TargetId < 0) { p.VY -= Gravity * Dt; return; }
+                if (p.TargetId < 0) { p.VY -= G * Dt; return; }
             }
             var t = Moles[p.TargetId];
             double cur = Math.Atan2(p.VY, p.VX), want = Math.Atan2(t.Y + 22f - p.Y, t.X - p.X);
@@ -117,6 +117,7 @@ namespace Krotoboom.Core
             for (int i = GasClouds.Count - 1; i >= 0; i--)
             {
                 var g = GasClouds[i];
+                if (g.Marsh) { if (StepMarsh(g)) GasClouds.RemoveAt(i); continue; }
                 g.Life -= Dt * (DouseChance > 0 ? 1.8f : 1f);
                 if (g.Life <= 0) { GasClouds.RemoveAt(i); continue; }
                 g.R = Math.Min(95f, g.R + 70f * Dt);
@@ -162,7 +163,7 @@ namespace Krotoboom.Core
                     float dx = v.X - m.X, dy = v.Y - m.CenterY, d = (float)Math.Sqrt(dx * dx + dy * dy) + 8f;
                     if (d > reach) continue;
                     float a = 2200f * Dt * (1f - d / (reach + 40f));
-                    m.VX += dx / d * a; m.VY += dy / d * a + Gravity * Dt * 0.7f;
+                    m.VX += dx / d * a; m.VY += dy / d * a + G * Dt * 0.7f;
                     m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
                 }
             }
@@ -250,7 +251,7 @@ namespace Krotoboom.Core
             }
             else
             {
-                p.VY -= Gravity * Dt;
+                p.VY -= G * Dt;
                 float dx = p.Dir * run * Dt, dy = p.VY * Dt;
                 if (RatFits(p.X + dx, p.Y)) p.X += dx;
                 int n = Math.Max(1, (int)Math.Ceiling(Math.Abs(dy)));
@@ -344,16 +345,15 @@ namespace Krotoboom.Core
         }
 
         /// <summary>Adds a box of a building material to the running match.</summary>
-        public Block AddBlock(byte mat, float x, float y, float halfW, float halfH)
+        public Block AddBlock(byte mat, float x, float y, float halfW, float halfH) => AddBlock(BlockSpec.Box(mat, x - halfW, y - halfH, x + halfW, y + halfH));
+
+        /// <summary>Adds a block of any kind to the running match.</summary>
+        public Block AddBlock(BlockSpec s)
         {
-            var b = new Block
-            {
-                Id = Blocks.Count, Mat = mat, Hp = Materials.Hp(mat), MaxHp = Materials.Hp(mat), X = x, Y = y, Layer = BlockLayer.Beam,
-                Verts = new[] { (-halfW, -halfH), (halfW, -halfH), (halfW, halfH), (-halfW, halfH) }, HomeX = -9999f,
-                Area = 4f * halfW * halfH, Radius = (float)Math.Sqrt(halfW * halfW + halfH * halfH),
-            };
-            b.Mass = b.Area * Materials.Density(mat);
-            Blocks.Add(b); NewBlocks.Add(b);
+            var b = NewBlock(s);
+            b.HomeX = -9999f;
+            if (!b.Background) b.Layer = BlockLayer.Beam;
+            NewBlocks.Add(b);
             _physics?.Add(b);
             RebuildGrid();
             return b;

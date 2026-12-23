@@ -20,6 +20,10 @@ namespace Krotoboom.Core
         public const byte RConcrete = 10;
         /// <summary>Building foam: only ever a block, never in the mask.</summary>
         public const byte Foam = 11;
+        /// <summary>A keg of powder: goes up when it is broken, burnt or dropped. Only ever a block.</summary>
+        public const byte Keg = 12;
+        /// <summary>Ice: slippery, floats, breaks like glass. Only ever a block.</summary>
+        public const byte Ice = 13;
         public const byte TypeMask = 0x0F;
         public const byte Burnt = 0x10;
 
@@ -46,6 +50,14 @@ namespace Krotoboom.Core
         }
     }
 
+    /// <summary>A hinge: two blocks turn round one point of the map. B = -1 pins block A to the world.</summary>
+    public struct LinkSpec
+    {
+        public int A, B; public float X, Y;
+        /// <summary>Tears off under this much pull, in weights of a wooden beam of 100 x 20 px; 0 = never.</summary>
+        public float Strength;
+    }
+
     /// <summary>A detached piece of terrain: pixel offsets relative to (OriginX, OriginY).</summary>
     public sealed class Island
     {
@@ -64,6 +76,8 @@ namespace Krotoboom.Core
         public readonly byte[] Data;
         /// <summary>Building blocks the map places on top of the ground (they live in the physics, not in the mask).</summary>
         public readonly List<BlockSpec> BlockSpecs = new List<BlockSpec>();
+        /// <summary>Hinges between blocks, or between a block and the world.</summary>
+        public readonly List<LinkSpec> Links = new List<LinkSpec>();
 
         public TerrainMask(int width, int height)
         {

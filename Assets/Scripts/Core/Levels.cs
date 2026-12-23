@@ -13,6 +13,16 @@ namespace Krotoboom.Core
         /// <summary>Is there a ruined city on the horizon?</summary>
         public bool City = true;
         public readonly List<SpawnPoint> Spawns = new List<SpawnPoint>();
+        /// <summary>Mines lying in wait from the start.</summary>
+        public readonly List<(float x, float y)> Mines = new List<(float, float)>();
+        /// <summary>Where a volcano spits from, and how far the water rises each time.</summary>
+        public float CraterX, CraterY, FloodStep = 40f;
+        /// <summary>Lava instead of water.</summary>
+        public bool Lava;
+        /// <summary>Pull of the place compared with the earth.</summary>
+        public float Gravity = 1f;
+        /// <summary>Height of the soil behind caves at every x, before anything was dug (null: caves show the sky).</summary>
+        public float[] Back;
     }
 
     /// <summary>One day of the campaign.</summary>

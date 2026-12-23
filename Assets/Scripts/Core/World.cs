@@ -20,7 +20,9 @@ namespace Krotoboom.Core
         public float StillTime;
         public float DigTime, DigDX, DigDY;   // digging a tunnel: seconds left and direction
         public int ClingTick = -9;            // last tick it climbed foam with its claws
-        public bool Climbing;
+        public bool Climbing, Skidding, Gliding;
+        public float Slide;                   // speed left from walking on ice
+        public Block On;                      // the block it stands on, null on the ground
 
         public const int HalfW = 6, H = 22;         // the box that walks and bumps into things
         public const int HitHalfW = 13, HitH = 50;  // the body that shots can hit
@@ -80,13 +82,16 @@ namespace Krotoboom.Core
     public sealed partial class World
     {
         public const float Dt = 1f / 60f;
+        /// <summary>The usual pull of the earth, px/s².</summary>
         public const float Gravity = 620f;
+        /// <summary>The pull at this place (weaker on the moon). Set before the physics is plugged in.</summary>
+        public float G = Gravity;
         public const float WalkSpeed = 70f;
         public const int StepUp = 6;
         public const float WindAccel = 14f;
 
         public readonly TerrainMask Mask;
-        public readonly int WaterLevel;
+        public int WaterLevel { get; private set; }
         public readonly List<Mole> Moles = new List<Mole>();
         public readonly List<Projectile> Projectiles = new List<Projectile>();
         public readonly List<FallingIsland> Islands = new List<FallingIsland>();
@@ -104,7 +109,7 @@ namespace Krotoboom.Core
 
         public World(TerrainMask mask, int waterLevel)
         {
-            Mask = mask; WaterLevel = waterLevel;
+            Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel;
             InitBlocks();
         }
 
@@ -137,6 +142,7 @@ namespace Krotoboom.Core
             }
             StepTugs();
             StepVortices();
+            StepWater();
             StepBlocks();
             StepBodies();
             StepFire();
@@ -144,6 +150,8 @@ namespace Krotoboom.Core
             StepGas();
             StepAcid();
             StepMines();
+            StepKegs();
+            StepVolley();
             StepWeather();
             Islands.RemoveAll(f => f.Done);
             if (!GroundDirty.IsEmpty) { _physics?.GroundChanged(GroundDirty); GroundDirty = DirtyRect.Empty; }
@@ -151,14 +159,15 @@ namespace Krotoboom.Core
 
         public bool IsSettled()
         {
-            if (Projectiles.Count > 0 || Islands.Count > 0 || BlocksMoving()) return false;
-            if (Bursts.Count > 0 || Vortices.Count > 0 || GasClouds.Count > 0 || Tugs.Count > 0) return false;
+            if (Projectiles.Count > 0 || Islands.Count > 0 || BlocksMoving() || KegsLit() || WaterMoving || _volley.Count > 0) return false;
+            if (Bursts.Count > 0 || Vortices.Count > 0 || Tugs.Count > 0) return false;
+            foreach (var g in GasClouds) if (!g.Marsh) return false;
             foreach (var d in AcidDrops) if (d.From == null) return false;
             foreach (var n in Mines) if (n.Beep >= 0) return false;
             foreach (var m in Moles)
             {
                 if (!m.Alive && m.Drowned) continue;
-                if (!m.Grounded || m.Knocked || m.DigTime > 0) return false;
+                if (!m.Grounded || m.Knocked || m.DigTime > 0 || m.Gliding) return false;
             }
             return true;
         }
@@ -200,12 +209,13 @@ namespace Krotoboom.Core
         void StepMole(Mole m, int dir, bool jump, bool backflip)
         {
             if (m.Drowned) return;
-            m.WalkingThisTick = false;
+            m.WalkingThisTick = m.Gliding = false;
             m.Climbing = m.ClingTick >= Tick - 1 && dir != 0;
             if (m.DigTime > 0) { StepDig(m); return; }
 
             if (m.Grounded && !m.Knocked)
             {
+                if (_slippery) Skid(m, ref dir);
                 if (!GroundBelow(m) && !m.Climbing) { m.Grounded = false; m.FallStartY = m.Y; }
                 else if (m.Alive && (jump || backflip))
                 {
@@ -215,8 +225,8 @@ namespace Krotoboom.Core
                 }
                 else if (m.Alive && dir != 0)
                 {
-                    m.Facing = dir;
-                    m.WalkAcc += dir * WalkSpeed * Dt;
+                    if (!m.Skidding) m.Facing = dir;
+                    m.WalkAcc += m.Skidding ? m.Slide * Dt : dir * WalkSpeed * Dt;
                     while (Math.Abs(m.WalkAcc) >= 1f)
                     {
                         int s = Math.Sign(m.WalkAcc); m.WalkAcc -= s;
@@ -229,13 +239,14 @@ namespace Krotoboom.Core
                         m.WalkingThisTick = true;
                         if (!m.Grounded) break;
                     }
+                    if (m.Gliding) m.WalkingThisTick = false;
                 }
                 if (m.Grounded) { m.VX = 0; m.VY = 0; }
             }
 
             if (!m.Grounded)
             {
-                m.VY -= Gravity * Dt;
+                m.VY -= G * Dt;
                 if (m.VY < -900f) m.VY = -900f;
                 float dx = m.VX * Dt, dy = m.VY * Dt;
                 int n = (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)));
@@ -478,7 +489,7 @@ namespace Krotoboom.Core
             float speed = Weapons.Speed(type, power);
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             Muzzle(shooter, dx, dy, out float x, out float y);
-            float vx = dx * speed, vy = dy * speed, g = Gravity * Weapons.Def(type).Gravity;
+            float vx = dx * speed, vy = dy * speed, g = G * Weapons.Def(type).Gravity;
             int ticks = (int)(seconds / Dt);
             if (Weapons.Straight(type))
             {
@@ -526,6 +537,7 @@ namespace Krotoboom.Core
                 if (p.Type == WeaponType.Cluster) SpawnBomblets(p);
                 if (p.Type == WeaponType.Molotov) SpillFire(p.X, p.Y);
                 if (p.Type == WeaponType.NapalmTank) SpillFire(p.X, p.Y, 4);
+                if (p.Type == WeaponType.LavaBomb) SpillFire(p.X, p.Y, 5);
                 if (p.Type == WeaponType.Gas) GasClouds.Add(new GasCloud { X = p.X, Y = p.Y + 16, R = 40, Life = 5.5f });
             }
             if (r != 0) p.Dead = true;
@@ -540,7 +552,7 @@ namespace Krotoboom.Core
             if (p.Stuck) return StepStuck(p);
             if (p.Type == WeaponType.Flame && p.Age > 0.6f) return 2;
             if (p.Type == WeaponType.Homing) { Steer(p); if (p.Age > 7f) return 1; }
-            else p.VY -= Gravity * def.Gravity * Dt;
+            else p.VY -= G * def.Gravity * Dt;
             if (def.Windy) p.VX += Wind * WindAccel * Dt;
             float dx = p.VX * Dt, dy = p.VY * Dt;
             int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy))));
@@ -682,6 +694,7 @@ namespace Krotoboom.Core
 
             ExplodeBlocks(x, y, radius, maxDamage, blockPower);
             ShakeMines(x, y, radius);
+            LightMarshGas(x, y, radius);
 
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {

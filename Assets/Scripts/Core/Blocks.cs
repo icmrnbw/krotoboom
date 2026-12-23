@@ -10,38 +10,38 @@ namespace Krotoboom.Core
         public static int Hp(byte m) => m switch
         {
             Mat.Straw => 40, Mat.Wood => 120, Mat.Stairs => 120, Mat.Glass => 12, Mat.Brick => 220,
-            Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, Mat.Foam => 60, _ => 200,
+            Mat.Concrete => 380, Mat.Steel => 520, Mat.RConcrete => 650, Mat.Foam => 60, Mat.Keg => 30, Mat.Ice => 140, Mat.Stone => 420, _ => 200,
         };
         /// <summary>Mass per pixel (the physics uses it as density).</summary>
         public static float Density(byte m) => m switch
         {
             Mat.Straw => 0.3f, Mat.Wood => 0.6f, Mat.Stairs => 0.6f, Mat.Glass => 1.0f, Mat.Brick => 1.6f,
-            Mat.Concrete => 2.0f, Mat.Steel => 3.0f, Mat.RConcrete => 2.4f, Mat.Foam => 0.12f, _ => 1.5f,
+            Mat.Concrete => 2.0f, Mat.Steel => 3.0f, Mat.RConcrete => 2.4f, Mat.Foam => 0.12f, Mat.Keg => 0.9f, Mat.Ice => 0.8f, Mat.Stone => 2.2f, _ => 1.5f,
         };
         public static float Friction(byte m) => m switch
         {
-            Mat.Straw => 0.9f, Mat.Foam => 0.9f, Mat.Glass => 0.35f, Mat.Steel => 0.45f, Mat.Wood => 0.75f, Mat.Stairs => 0.75f, _ => 0.7f,
+            Mat.Straw => 0.9f, Mat.Foam => 0.9f, Mat.Glass => 0.35f, Mat.Steel => 0.45f, Mat.Wood => 0.75f, Mat.Stairs => 0.75f, Mat.Ice => 0.08f, _ => 0.7f,
         };
         /// <summary>Impact damage multiplier: glass shatters, steel shrugs it off.</summary>
         public static float Fragility(byte m) => m switch
         {
             Mat.Straw => 0.5f, Mat.Wood => 0.8f, Mat.Stairs => 0.8f, Mat.Glass => 3f, Mat.Brick => 1f,
-            Mat.Concrete => 0.8f, Mat.Steel => 0.3f, Mat.RConcrete => 0.5f, Mat.Foam => 0.12f, _ => 1f,
+            Mat.Concrete => 0.8f, Mat.Steel => 0.3f, Mat.RConcrete => 0.5f, Mat.Foam => 0.12f, Mat.Keg => 1.5f, Mat.Ice => 1.2f, Mat.Stone => 0.6f, _ => 1f,
         };
         /// <summary>Chance to catch fire (0 = never).</summary>
         public static float Flammability(byte m) => m switch
         {
-            Mat.Straw => 1f, Mat.Foam => 0.9f, Mat.Wood => 0.45f, Mat.Stairs => 0.45f, _ => 0f,
+            Mat.Straw => 1f, Mat.Foam => 0.9f, Mat.Wood => 0.45f, Mat.Stairs => 0.45f, Mat.Keg => 0.5f, _ => 0f,
         };
         /// <summary>Hit points lost per second while burning.</summary>
         public static float BurnRate(byte m) => m switch
         {
-            Mat.Straw => 6f, Mat.Foam => 12f, Mat.Wood => 5f, Mat.Stairs => 5f, _ => 0f,
+            Mat.Straw => 6f, Mat.Foam => 12f, Mat.Wood => 5f, Mat.Stairs => 5f, Mat.Keg => 21f, _ => 0f,
         };
         public static string Name(byte m) => m switch
         {
             Mat.Straw => "солома", Mat.Wood => "дерево", Mat.Stairs => "лестница", Mat.Glass => "стекло", Mat.Brick => "кирпич",
-            Mat.Concrete => "бетон", Mat.Steel => "сталь", Mat.RConcrete => "железобетон", Mat.Foam => "пена", _ => "?",
+            Mat.Concrete => "бетон", Mat.Steel => "сталь", Mat.RConcrete => "железобетон", Mat.Foam => "пена", Mat.Keg => "порох", Mat.Ice => "лёд", Mat.Stone => "камень", _ => "?",
         };
     }
 
@@ -56,8 +56,12 @@ namespace Krotoboom.Core
         public float X, Y;                 // centre (centroid) in the world
         public (float x, float y)[] Verts; // convex outline around the centre, counter-clockwise
         public bool Background => Layer == BlockLayer.Frame; // post in depth: holds things up, moles and shots pass it
-        public int JointTo = -1;           // index of a spec this one is bolted to (stairs to the floor above)
+        public int JointTo = -1;           // index of a spec this one is bolted to (stairs to the floor above); breaks off with it
         public float JointX, JointY;       // world point of the bolt
+        public float Density, Hp;          // when not the usual ones of the material (hollow hulls)
+        public string Pic;                 // drawn as this picture instead of a cut sheet of the material
+        /// <summary>Not part of a building that has to stand still: it may swing, float and roll from the start.</summary>
+        public bool Loose;
 
         public static BlockSpec Box(byte mat, float x0, float y0, float x1, float y1, bool background = false)
         {
@@ -107,6 +111,11 @@ namespace Krotoboom.Core
         public float Grow = 1f;          // a bubble of building foam swelling up, 0..1
         public float Load, LoadSent, Standing, Bearing; // extra weight on building foam: moles, minus what the water carries
         public bool IsFoam;              // a bubble of building foam
+        public bool Loose;               // swings, floats or rolls: not held in place
+        public bool Chute;               // hangs on a parachute until it touches something
+        public float Density;
+        public float Wet;                // how much of it is under water, 0..1
+        public string Pic;
         public float X, Y, Angle;        // pose (centroid)
         public float VX, VY, W;          // velocity, px/s and rad/s
         public bool Awake;
@@ -154,6 +163,12 @@ namespace Krotoboom.Core
         void Sync(Block b);
         void Impulse(Block b, float vx, float vy, float spin);
         void GroundChanged(DirtyRect r);
+        /// <summary>Lets block a turn round a point of block b, or of the world when b is null. Strength as in LinkSpec.</summary>
+        void Hinge(Block a, Block b, float x, float y, float strength);
+        /// <summary>Where the surface of the water is. Light things float on it.</summary>
+        void Water(float level);
+        /// <summary>A weight standing on a block at a point during the next step (moles on things that float).</summary>
+        void Press(Block b, float x, float y, float mass);
     }
 
     public struct BreakEvent { public float X, Y, Size; public byte Mat; }
@@ -174,12 +189,14 @@ namespace Krotoboom.Core
             {
                 _physics = value;
                 if (value == null) return;
+                value.Water(WaterLevel);
                 for (int i = 0; i < Blocks.Count; i++) value.Add(Blocks[i]);
                 for (int i = 0; i < Blocks.Count; i++)
                 {
                     var spec = Mask.BlockSpecs[i];
                     if (spec.JointTo >= 0) value.Joint(Blocks[i], Blocks[spec.JointTo], spec.JointX, spec.JointY);
                 }
+                foreach (var l in Mask.Links) value.Hinge(Blocks[l.A], l.B < 0 ? null : Blocks[l.B], l.X, l.Y, l.Strength);
                 value.GroundChanged(new DirtyRect { XMin = 0, YMin = 0, XMax = Mask.Width, YMax = Mask.Height });
                 // Let the stacks take their weight before the match starts, then put them to sleep
                 // (as physics puzzle games do), so the towers stand still until something hits them.
@@ -198,27 +215,33 @@ namespace Krotoboom.Core
 
         void InitBlocks()
         {
-            for (int i = 0; i < Mask.BlockSpecs.Count; i++)
-            {
-                var s = Mask.BlockSpecs[i];
-                var b = new Block
-                {
-                    Id = i, Mat = s.Mat, Hp = Materials.Hp(s.Mat), MaxHp = Materials.Hp(s.Mat), X = s.X, Y = s.Y,
-                    Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs,
-                };
-                double a = 0; float r2 = 0;
-                for (int k = 0; k < s.Verts.Length; k++)
-                {
-                    var p = s.Verts[k]; var q = s.Verts[(k + 1) % s.Verts.Length];
-                    a += p.x * q.y - q.x * p.y;
-                    r2 = Math.Max(r2, p.x * p.x + p.y * p.y);
-                }
-                b.Area = (float)Math.Abs(a * 0.5);
-                b.Mass = b.Area * Materials.Density(b.Mat);
-                b.Radius = (float)Math.Sqrt(r2);
-                Blocks.Add(b);
-            }
+            foreach (var s in Mask.BlockSpecs) NewBlock(s);
+            foreach (var b in Blocks) if (b.Mat == Mat.Ice) _slippery = true;
             RebuildGrid();
+        }
+
+        /// <summary>Makes a block out of what the map says about it and puts it on the list.</summary>
+        Block NewBlock(BlockSpec s)
+        {
+            var b = new Block
+            {
+                Id = Blocks.Count, Mat = s.Mat, Hp = s.Hp > 0 ? s.Hp : Materials.Hp(s.Mat), X = s.X, Y = s.Y, Density = s.Density > 0 ? s.Density : Materials.Density(s.Mat),
+                Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs, Loose = s.Loose, Pic = s.Pic,
+            };
+            b.MaxHp = b.Hp;
+            double a = 0; float r2 = 0;
+            for (int k = 0; k < s.Verts.Length; k++)
+            {
+                var p = s.Verts[k]; var q = s.Verts[(k + 1) % s.Verts.Length];
+                a += p.x * q.y - q.x * p.y;
+                r2 = Math.Max(r2, p.x * p.x + p.y * p.y);
+            }
+            b.Area = (float)Math.Abs(a * 0.5);
+            b.Mass = b.Area * b.Density;
+            b.Radius = (float)Math.Sqrt(r2);
+            Blocks.Add(b);
+            if (b.Mat == Mat.Keg) _kegs.Add(b);
+            return b;
         }
 
         // ---------------- geometry ----------------
@@ -298,6 +321,7 @@ namespace Krotoboom.Core
             b.Broken = true; b.Burning = false;
             Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area });
             _physics?.Remove(b);
+            if (b.Mat == Mat.Keg) LightKeg(b.X, b.Y);
         }
 
         /// <summary>Blast damage, push and fire for blocks near an explosion.</summary>
@@ -345,13 +369,15 @@ namespace Krotoboom.Core
                 if (!b.Awake && !was) continue;
                 moved = true;
                 b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
-                if (b.Y + b.Radius < WaterLevel - (b.IsFoam ? 90 : 10) || b.X < -400 || b.X > Mask.Width + 400)
+                Splash(b);
+                // What is heavier than water sinks out of sight; light things bob up again. Walls that stand in a flood stay.
+                bool floats = b.Density < 0.98f;
+                if (b.Y + b.Radius < WaterLevel - (floats ? 140 : 10) && !b.InPlace || b.X < -400 || b.X > Mask.Width + 400)
                 {
-                    if (b.Y < WaterLevel) Splashes.Add(new SplashEvent { X = b.X, Size = Math.Min(4f, 1f + b.Area / 4000f) });
                     b.Broken = true; b.Burning = false; _physics.Remove(b);
                 }
             }
-            if (moved) RebuildGrid();
+            if (moved) { RebuildGrid(); CarryMoles(); }
             StepFoam();
             // Hard knocks hurt.
             foreach (var b in Blocks)
@@ -367,6 +393,7 @@ namespace Krotoboom.Core
                 DamageBlock(b, e * Materials.Fragility(b.Mat) * Math.Max(0.4f, self));
             }
             PushMolesByBlocks();
+            FindFooting();
         }
 
         public bool BlocksMoving()

@@ -76,7 +76,7 @@ namespace Krotoboom.Core
                 foreach (var f in Islands)
                 {
                     if (f.Done) continue;
-                    f.VY -= Gravity * h;
+                    f.VY -= G * h;
                     f.X += f.VX * h; f.Y += f.VY * h; f.Angle += f.W * h;
                     float imp = Collide(f);
                     if (imp > f.Impact) f.Impact = imp;

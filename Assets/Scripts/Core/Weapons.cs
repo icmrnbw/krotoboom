@@ -15,6 +15,8 @@ namespace Krotoboom.Core
         Soda = 41, Foam = 42,
         // Building foam: bubbles that swell, stick together and harden.
         FoamGun = 43, FoamBlob = 44,
+        // Sent by the place itself: a volcano or the sky.
+        LavaBomb = 45, Meteor = 46,
     }
 
     /// <summary>How the player uses a weapon.</summary>
@@ -59,7 +61,7 @@ namespace Krotoboom.Core
 
         static WeaponDef[] Build()
         {
-            var d = new WeaponDef[45];
+            var d = new WeaponDef[47];
             void Set(WeaponType t, WeaponDef v) => d[(int)t] = v;
             const WeaponUse S = WeaponUse.Straight, P = WeaponUse.Place, T = WeaponUse.Target;
 
@@ -119,6 +121,8 @@ namespace Krotoboom.Core
             Set(WeaponType.AcidBarrel, new WeaponDef { Name = "Бочка", Radius = 0, Damage = 8, Windy = true, Impact = true, Size = 4f });
             Set(WeaponType.Foam, new WeaponDef { Name = "Пена", Radius = 0, Damage = 0, Gravity = 0.45f, Speed0 = 330, Speed1 = 120, Impact = true });
             Set(WeaponType.FoamBlob, new WeaponDef { Name = "Пузырь пены", Radius = 0, Damage = 0, Speed0 = 90, Speed1 = 640, Impact = true, Size = 4f });
+            Set(WeaponType.LavaBomb, new WeaponDef { Name = "Вулканическая бомба", Radius = 46, Damage = 26, BlockPower = 2f, Impact = true, Size = 5f });
+            Set(WeaponType.Meteor, new WeaponDef { Name = "Метеорит", Radius = 58, Damage = 34, BlockPower = 2.4f, StoneFactor = .8f, Gravity = 0.15f, Impact = true, Size = 5f });
             Set(WeaponType.Shell, new WeaponDef { Name = "Снаряд", Radius = 42, Damage = 26, BlockPower = 2.2f, Impact = true });
             Set(WeaponType.Flame, new WeaponDef { Name = "Пламя", Radius = 0, Damage = 2, Gravity = 0.3f, Speed0 = 430, Speed1 = 0, Impact = true });
             return d;
