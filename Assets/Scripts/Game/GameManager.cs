@@ -82,6 +82,7 @@ namespace Krotoboom.Game
             _cam.nearClipPlane = -100; _cam.farClipPlane = 100;
             var data = _cam.GetUniversalAdditionalCameraData();
             if (data != null) { data.renderPostProcessing = false; data.renderShadows = false; }
+            _cam.allowHDR = false;   // straight onto the screen: no picture in between, less work for a phone, cleaner colours
             _hud = new Hud();
             _menu = new Menu(_hud);
             _hud.BuildLoading();
@@ -210,7 +211,7 @@ namespace Krotoboom.Game
             Sound.Ui("turn");
             DayTargets(_dayClock, out float dark, out _);
             Sound.I?.PlayMusic(Level == null && dark > .6f ? "night" : _dayTune);
-            _botStage = 0; _botWalks = 0; _botWashed = false; _botTask = null;
+            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null;
         }
 
         void LiftCurtain()
@@ -368,6 +369,15 @@ namespace Krotoboom.Game
 
         // ---------------- frame ----------------
 
+        /// <summary>The screen stays on while somebody plays; in the menu, in a pause and while a turn waits for a tap the phone may fall asleep.</summary>
+        void KeepAwake()
+        {
+            bool idle = _phase == Phase.Menu || _phase == Phase.GameOver && _overShown || _phase == Phase.Curtain && _curtainAuto > 60 || _hud.PauseGo.activeSelf || _hud.SettingsGo.activeSelf || _hud.AboutGo.activeSelf;
+            int want = idle ? SleepTimeout.SystemSetting : SleepTimeout.NeverSleep;
+            if (_awake != want) Screen.sleepTimeout = _awake = want;
+        }
+        int _awake = SleepTimeout.NeverSleep;
+
         void Update()
         {
             if (_phase == Phase.Loading || _world == null) { _hud.Tick(_cam, Time.deltaTime); return; }
@@ -415,6 +425,7 @@ namespace Krotoboom.Game
             using (EventTime.Auto()) ConsumeEvents();
             UpdateViews(dt);
             using (HudTime.Auto()) UpdateHud(dt);
+            KeepAwake();
         }
 
         // Shown by the profiler; next to nothing in a release build.

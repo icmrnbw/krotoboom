@@ -60,7 +60,7 @@ namespace Krotoboom.Game
                 if (on && _introT > .35f) { EndIntro(); Sound.Ui("click", .6f); }
                 return;
             }
-            if (back) { SetPaused(true); return; }
+            if (back) { if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); Sound.Ui("click"); } else SetPaused(true); return; }
 
             if (_phase == Phase.Curtain)
             {

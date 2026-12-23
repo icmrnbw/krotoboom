@@ -9,7 +9,7 @@ namespace Krotoboom.Game
     {
         const int BotTeam = 1;
         bool BotTurn => (_setup.VsBot && _team == BotTeam || _setup.Demo) && _phase != Phase.Menu;
-        int _botStage, _botStill, _botWalks;
+        int _botStage, _botStill, _botWalks, _botSlips;
         float _botT, _botLastX, _curtainAuto;
         bool _botWashed;
         BotPlan _botPlan;
@@ -37,7 +37,13 @@ namespace Krotoboom.Game
                 case 1:
                     _botT += dt;
                     if (!_botTask.IsCompleted || _botT < .6f) return;
-                    if (_botTask.IsFaulted) { Debug.LogException(_botTask.Exception); _botTask = null; Settle(); return; }
+                    if (_botTask.IsFaulted) // something moved under its hands (a wall fell while it was counting): it thinks again
+                    {
+                        if (++_botSlips > 3) Debug.LogException(_botTask.Exception);
+                        _botTask = null; _botStage = 0;
+                        if (_botSlips > 3) Settle();
+                        return;
+                    }
                     _botPlan = _botTask.Result; _botTask = null; _botT = 0;
                     if (_botPlan.WalkDir != 0) { _botWalks++; _botStage = 2; _botStill = 0; _botLastX = _active.X; }
                     else { _botStage = 3; _weapon = _botPlan.Weapon; _fuse = Mathf.Max(1, _botPlan.Fuse); Sound.Ui("select", .6f); }
