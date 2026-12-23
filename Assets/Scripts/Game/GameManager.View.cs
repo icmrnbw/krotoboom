@@ -77,7 +77,7 @@ namespace Krotoboom.Game
             UpdateCamera(dt);
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
-            _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _world.WaterLevel;
+            _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _weather.Water = _world.WaterLevel;
             _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
             _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= (1 - _scenery.Flash * .8f) * (Level?.Darkness ?? 1f);
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;

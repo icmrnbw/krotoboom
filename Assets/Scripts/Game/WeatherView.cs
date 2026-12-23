@@ -99,10 +99,12 @@ namespace Krotoboom.Game
             var r = _view = new Rect(p.x - w - 60, p.y - h - 60, 2 * w + 120, 2 * h + 120);
             if (!_ready)
             {
-                _ready = true;
-                for (int i = 0; i < Drops; i++) _drop[i] = In(r);
-                for (int i = 0; i < Flakes; i++) { var q = In(r); _flake[i] = new Vector3(q.x, q.y, Random.value * 6); }
+                _ready = true; _seen = p;
+                for (int i = 0; i < Drops; i++) _drop[i] = new Vector2(Random.value, Random.value);
+                for (int i = 0; i < Flakes; i++) _flake[i] = new Vector3(Random.value, Random.value, Random.value * 6);
             }
+            // Drops and flakes live on the glass, in parts of the picture: they fill it at any zoom at once.
+            _moved = new Vector2((p.x - _seen.x) / r.width, (p.y - _seen.y) / r.height); _seen = p;
             float z = Mathf.Pow(h / 300f, .75f);
             _rainMesh.Clear();
             RainStrokes(dt, r, z);
@@ -112,7 +114,9 @@ namespace Krotoboom.Game
             DrawBolt(dt);
         }
 
-        static Vector2 In(Rect r) => new Vector2(Random.Range(r.xMin, r.xMax), Random.Range(r.yMin, r.yMax));
+        Vector2 _seen, _moved;
+        /// <summary>Nothing falls below the surface of the water.</summary>
+        public float Water = -10000;
 
         void RainStrokes(float dt, Rect r, float z)
         {
@@ -122,10 +126,12 @@ namespace Krotoboom.Game
             Color32 pale = new Color(.93f, .87f, .74f, .85f), ink = Comic.Ink;
             for (int i = 0; i < n; i++)
             {
-                var p = _drop[i] + d * (fall * dt * (.8f + .4f * (i % 7) / 7f));
-                if (p.y > r.yMax + 200 || p.y < r.yMin - 200 || p.x < r.xMin - 200 || p.x > r.xMax + 200) p = In(r); // the camera jumped
-                else if (p.y < r.yMin || p.x < r.xMin || p.x > r.xMax) p = new Vector2(Random.Range(r.xMin, r.xMax), r.yMax - Random.Range(0f, 80f));
-                _drop[i] = p;
+                float v = fall * dt * (.8f + .4f * (i % 7) / 7f);
+                var q = _drop[i];
+                q.x = Mathf.Repeat(q.x + d.x * v / r.width - _moved.x, 1); q.y = Mathf.Repeat(q.y + d.y * v / r.height - _moved.y, 1);
+                _drop[i] = q;
+                var p = new Vector2(r.xMin + q.x * r.width, r.yMin + q.y * r.height);
+                if (p.y < Water) continue;
                 float len = (26 + 20 * (i % 5) / 4f) * z;
                 bool black = i % 3 == 0;
                 _rainMesh.Line(_white, p, p - d * len, .4f * z, black ? ink : pale, (black ? 2.6f : 2.1f) * z);
@@ -137,15 +143,13 @@ namespace Krotoboom.Game
             int n = Mathf.RoundToInt(Flakes * Snow);
             for (int i = 0; i < n; i++)
             {
-                var p = _flake[i];
-                p.z += dt;
-                p.x += (Wind * 9f + Mathf.Sin(p.z * 1.7f + i) * 30f) * dt * z; p.y -= (70f + (i % 5) * 14f) * dt * z;
-                if (p.y > r.yMax + 200 || p.x < r.xMin - 200 || p.x > r.xMax + 200 || p.y < r.yMin - 200) { var q = In(r); p.x = q.x; p.y = q.y; }
-                else if (p.y < r.yMin) { p.y = r.yMax; p.x = Random.Range(r.xMin, r.xMax); }
-                else if (p.x < r.xMin) p.x = r.xMax; else if (p.x > r.xMax) p.x = r.xMin;
-                _flake[i] = p;
-                float s = (5.5f + (i % 4) * 2.2f) * z;
-                _rainMesh.Add(_flakeSpr, p.x, p.y, 0, s, s, SpriteMesh.White);
+                var q = _flake[i];
+                q.z += dt;
+                q.x = Mathf.Repeat(q.x + (Wind * 9f + Mathf.Sin(q.z * 1.7f + i) * 30f) * dt * z / r.width - _moved.x, 1);
+                q.y = Mathf.Repeat(q.y - (70f + (i % 5) * 14f) * dt * z / r.height - _moved.y, 1);
+                _flake[i] = q;
+                float s = (5.5f + (i % 4) * 2.2f) * z, y = r.yMin + q.y * r.height;
+                if (y > Water) _rainMesh.Add(_flakeSpr, r.xMin + q.x * r.width, y, 0, s, s, SpriteMesh.White);
             }
         }
 

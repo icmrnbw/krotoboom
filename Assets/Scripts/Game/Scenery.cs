@@ -448,7 +448,7 @@ namespace Krotoboom.Game
                 float w = x1 - x0, h = y1 - y0;
                 if (Fair && b.Loose) continue;       // the big wheel
                 int side = Mathf.Abs(b.X - home[0]) < Mathf.Abs(b.X - home[1]) ? 0 : 1;
-                if ((!b.Background || b.Loose) && Mathf.Abs(b.X - home[side]) < 480 && (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f)) roof[side] = b;
+                if ((!b.Background || b.Loose) && b.Verts.Length <= 4 && Mathf.Abs(b.X - home[side]) < 480 && (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f)) roof[side] = b;
                 if (!b.Background && h >= 90 && w <= 44 && b.Verts.Length == 4) Wedge(b, x0, y0, x1, y1);
                 if (b.Layer != BlockLayer.Beam || w < h * 3 || w < 80 || b.Verts.Length != 4) continue;
                 bool attic = !Covered(b.X, y1 + 60);
@@ -502,6 +502,7 @@ namespace Krotoboom.Game
             }
             if (left > 0 == right > 0) return;                  // stands alone or in the middle
             float dir = right > 0 ? 1 : -1;
+            if (!_w.SolidAt((dir > 0 ? x1 : x0) + dir * 24, y1 + 9)) return; // there is no ceiling: no room
             _items.Add(new Item { S = Comic.Get("shade"), B = b, X = (dir > 0 ? x1 - 2 : x0 + 2) - b.X, Y = y0 - b.Y - 1, KX = dir, KY = (y1 - y0 + 2) / 128f, Wedge = true });
             // Posters hang only where there is a dark back wall to hang them on.
             if (_rnd.Next(5) < 2) _items.Add(new Item { S = Comic.Get("prop_poster" + _rnd.Next(2)), B = b, X = (dir > 0 ? x1 : x0) + dir * Rnd(34, 62) - b.X, Y = Rnd(2, 22), Phase = Rnd(-6, 6) });
