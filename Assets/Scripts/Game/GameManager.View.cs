@@ -359,7 +359,7 @@ namespace Krotoboom.Game
             bool mine = !BotTurn && _phase is Phase.Play or Phase.Retreat && !BotTurn;
             _hud.ShowControls(mine, Time.unscaledDeltaTime);
             _hud.SetTimer(Mathf.CeilToInt(Mathf.Max(0, _timer)), _phase == Phase.Retreat || _timer <= 6, _phase is Phase.Settle or Phase.GameOver);
-            _hud.SetWind(_world.Wind, _world.Weather);
+            _hud.SetWind(_world.Wind, _world.Weather, _night > .5f || _map.Space);
             _hud.SetTurn(Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]), Today?.Turns ?? 0);
             int red = 0, blue = 0;
             foreach (var m in _world.Moles) if (m.Alive) { if (m.Team == 0) red += Mathf.Max(0, m.Hp); else blue += Mathf.Max(0, m.Hp); }

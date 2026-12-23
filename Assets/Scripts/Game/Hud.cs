@@ -175,8 +175,9 @@ namespace Krotoboom.Game
             _lastSec = seconds; _waiting = waiting;
         }
 
-        int _windWas = -99; WeatherKind _weatherWas = (WeatherKind)99;
-        public void SetWind(float wind, WeatherKind k)
+        int _windWas = -99; string _weatherWas;
+        /// <param name="night">A clear sky then has a moon, not a sun.</param>
+        public void SetWind(float wind, WeatherKind k, bool night)
         {
             int w = Mathf.RoundToInt(wind);
             if (w != _windWas)
@@ -186,7 +187,8 @@ namespace Krotoboom.Game
                 float s = .72f + .04f * Mathf.Abs(w);
                 _windArrow.rectTransform.localScale = new Vector3(w < 0 ? -s : s, s, 1);
             }
-            if (k != _weatherWas) { _weatherWas = k; _weather.sprite = Comic.Get(WeatherIcon(k)).Sprite; }
+            string icon = night && k == WeatherKind.Clear ? "ic_night" : WeatherIcon(k);
+            if (icon != _weatherWas) { _weatherWas = icon; _weather.sprite = Comic.Get(icon).Sprite; }
         }
         int _turnWas = -1, _ofWas = -1;
         /// <param name="of">The turns to win a star, 0 = nobody counts. Once they are gone nobody counts any more.</param>

@@ -103,6 +103,15 @@ def w_clear(cv):
     cv.part(EL(0, 0, 21, 21), '#ffd16e', 8, tex=.7, ow=2.6, bias=.1)
 
 
+def w_night(cv):
+    """The crescent of a clear night, open to the right above, with a star in its arms."""
+    a = [(30 * math.cos(math.radians(t)) - 3, 30 * math.sin(math.radians(t)) - 1) for t in range(78, 353, 11)]
+    b = [(25.5 * math.cos(math.radians(t)) + 10.5, 25.5 * math.sin(math.radians(t)) + 9) for t in range(322, 105, -11)]
+    cv.part(P(*a, *b), '#ffe9b0', 7, tex=.7, ow=2.6, bias=.1)
+    for x, y, q in ((17, 13, 10), (36, 32, 5.5)):
+        cv.flat(P(*[(x + q * r * math.cos(math.pi * i / 4 + math.pi / 2), y + q * r * math.sin(math.pi * i / 4 + math.pi / 2)) for i, r in enumerate((1, .34) * 4)]), CREAM)
+
+
 def w_windy(cv):
     for y, x, L in ((18, -34, 52), (2, -40, 74), (-14, -26, 46)):
         cv.part(LN(5, (x, y), (x + L * .8, y), (x + L * .95, y + 5), (x + L * .92, y + 13), (x + L * .8, y + 13)), CREAM, 2, tex=.3, ow=2.2, bias=.2)
@@ -202,7 +211,7 @@ def hand(cv):
 
 
 ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again, home=home, grid=grid, tick=tick, cross=cross, left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
-             clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
+             clear=w_clear, night=w_night, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
 
 
 def logo():
