@@ -346,7 +346,8 @@ namespace Krotoboom.Game
         {
             float h = _cam.orthographicSize, w = h * _cam.aspect, W = _world.Mask.Width, H = _world.Mask.Height;
             _at.x = w * 2 >= W + 500 ? W / 2 : Mathf.Clamp(_at.x, w - 250, W + 250 - w);
-            _at.y = h * 2 >= H + 60 ? H / 2 : Mathf.Clamp(_at.y, h - 60, Mathf.Max(h - 60, H - h));
+            float low = Mathf.Max(h - 60, _world.WaterY - h * .3f);   // nothing lives under water: the surface stays in the picture
+            _at.y = h * 2 >= H + 60 ? H / 2 : Mathf.Clamp(_at.y, low, Mathf.Max(low, H - h));
         }
 
         // ---------------- plates ----------------
