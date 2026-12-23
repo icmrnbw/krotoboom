@@ -64,8 +64,10 @@ namespace Krotoboom.Tests
                     foreach (var b in w.Blocks) w.Physics.Impulse(b, 0, 0, 0);
                     int t = 0; for (; t < 600; t++) { w.Step(null, 0, false, false); if (t > 5 && !w.Blocks.Any(b => b.Awake)) break; }
                     float worst = w.Blocks.Max(b => b.Broken ? 999 : Math.Abs(b.X - b.HomeX));
+                    var far = w.Blocks.OrderByDescending(b => Math.Abs(b.X - b.HomeX)).First();
+                    string what = $"{Materials.Name(far.Mat)} {far.Layer} #{far.Id}, {far.Mass:0} kg at {far.HomeX:0},{far.HomeY:0}";
                     if (k == 5) TestContext.Out.WriteLine($"map {seed}: leans {worst:0.0} px after 6 touches, last one took {t / 60f:0.0} s");
-                    Assert.That(worst, Is.LessThan(6f), $"map {seed}, touch {k + 1}: something slid");
+                    Assert.That(worst, Is.LessThan(6f), $"map {seed}, touch {k + 1}: {what} slid");
                     Assert.That(t, Is.LessThan(60 * 5), $"map {seed}, touch {k + 1}: goes on creaking");
                 }
             }

@@ -83,9 +83,9 @@ namespace Krotoboom.Tests
         // A few pixels of sag are normal (Block.InPlace allows 8); the bug slid a top wall by up to 72.
         public void TowersStandStraightWhenAMatchStarts()
         {
-            for (int k = 0; k < 6; k++)
+            for (int k = 0; k < 24; k++)
             {
-                var w = new World(TwoTowersMap.Generate(12345, new List<SpawnPoint>(), 3), TwoTowersMap.WaterLevel);
+                var w = new World(TwoTowersMap.Generate(12345 + k % 4, new List<SpawnPoint>(), 3), TwoTowersMap.WaterLevel);
                 var built = new List<(float x, float y)>();
                 foreach (var b in w.Blocks) built.Add((b.X, b.Y));
                 Phys.Attach(w);

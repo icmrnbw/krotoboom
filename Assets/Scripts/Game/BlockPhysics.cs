@@ -263,17 +263,23 @@ namespace Krotoboom.Game
 
         public void Settle(int steps, float dt)
         {
-            // Let the stacks sink on to each other as if in thick syrup: undamped, the sag now and then
-            // threw a top wall up to 70 px sideways, so some matches started with a crooked tower.
+            // Buildings only sink on to each other, straight down: free to turn and slide, a tight stack now and
+            // then threw out a wall or a floor, and the match began with a crooked tower. It is slow as if in
+            // thick syrup, so nothing gathers speed on the way.
             foreach (var b in _lookup.Values)
-                if (b.View is Handle d && d.Body != null) { d.Body.linearDamping = SettleDamping; d.Body.angularDamping = SettleDamping; }
+                if (b.View is Handle d && d.Body != null && d.Parent == null)
+                {
+                    d.Body.linearDamping = SettleDamping; d.Body.angularDamping = SettleDamping;
+                    d.Body.constraints = RigidbodyConstraints2D.FreezePositionX | RigidbodyConstraints2D.FreezeRotation;
+                }
             for (int i = 0; i < steps; i++) Physics2D.Simulate(dt);
             foreach (var b in _lookup.Values)
-                if (b.View is Handle h && h.Body != null)
+                if (b.View is Handle h && h.Body != null && h.Parent == null)
                 {
+                    h.Body.constraints = RigidbodyConstraints2D.None;
                     h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0;
                     h.Still = true; h.Body.linearDamping = StillDamping; h.Body.angularDamping = StillDamping;
-                    if (h.Parent == null) Nail(h);
+                    Nail(h);
                     h.Body.Sleep();
                 }
         }
