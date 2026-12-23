@@ -79,7 +79,8 @@ namespace Krotoboom.Game
             img.raycastTarget = false; img.texture = tex; img.enabled = tex != null;
             return img;
         }
-        public static Image Cover(Transform parent, string name, Color c) => Paint(Fill(parent, name), null, c);
+        /// <summary>Covers everything behind it, also what lies outside the safe area of the screen.</summary>
+        public static Image Cover(Transform parent, string name, Color c) => Paint(Fill(parent, name, -500), null, c);
 
         public static Text Label(Transform parent, string s, int size, Vector2 anchor, Vector2 pos, Vector2 box, Color c, TextAnchor align = TextAnchor.MiddleCenter, bool black = false, float outline = 0, Vector2? pivot = null)
         {

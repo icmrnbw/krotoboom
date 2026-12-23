@@ -55,9 +55,52 @@ namespace Krotoboom.Game
             _root = new GameObject("Stage").transform; _root.SetParent(parent, false);
             _floor = new SpriteMesh("Strip", _root, Comic.Mat("fx"), 199);
             _fx = new Vfx(_root, 200 - Order.FxBack);
+            _paper = new SpriteMesh("Confetti", _root, Comic.Mat("fx"), 260);
         }
 
-        public void Clear() { foreach (var a in _cast) a.V.Destroy(); _cast.Clear(); _fx.Clear(); }
+        public void Clear() { foreach (var a in _cast) a.V.Destroy(); _cast.Clear(); _fx.Clear(); _bits.Clear(); _paper.Clear(); _paper.Flush(); }
+
+        // Scraps of coloured paper that sail down after a victory. Two cannons first, then a steady fall.
+        struct Bit { public float X, Y, VX, VY, Turn, Spin, Flip, W, H; public Color32 C; }
+        readonly List<Bit> _bits = new List<Bit>();
+        readonly SpriteMesh _paper;
+        static readonly Color32[] Papers = { Comic.Red, Comic.Yellow, Comic.Cream, Comic.Blue, Comic.Orange, Comic.Hex("4f9d69") };
+
+        public void Confetti(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                bool shot = i % 5 < 3; float side = i % 2 == 0 ? -1 : 1;
+                var b = new Bit
+                {
+                    Turn = Random.value * 360, Spin = Random.Range(-260f, 260f), Flip = Random.value * 6, W = Random.Range(2.2f, 3.8f), H = Random.Range(3.4f, 6.2f), C = Papers[i % Papers.Length],
+                    X = shot ? side * 1000 : Random.Range(-1f, 1f) * 260, Y = shot ? 0 : 240 + Random.value * 420,
+                };
+                if (shot) { float a = Random.Range(48f, 82f) * Mathf.Deg2Rad, v = Random.Range(190f, 430f); b.VX = -side * Mathf.Cos(a) * v; b.VY = Mathf.Sin(a) * v; }
+                _bits.Add(b);
+            }
+        }
+
+        void TickPaper(float dt, float wide, float half)
+        {
+            if (_bits.Count == 0) return;
+            _paper.Clear();
+            for (int i = 0; i < _bits.Count; i++)
+            {
+                var b = _bits[i];
+                if (Mathf.Abs(b.X) > 900) { b.X = Mathf.Sign(b.X) * (wide - 14); b.Y = -half + 14; }    // the cannons stand in the corners
+                b.Flip += dt * 7; b.Turn += b.Spin * dt;
+                float drag = Mathf.Exp(-dt * 1.5f);
+                b.VX *= drag; b.VY = Mathf.Max(-34 - b.H * 2, b.VY * drag - 160 * dt);
+                b.X += (b.VX + 14 * Mathf.Sin(b.Flip * .6f)) * dt; b.Y += b.VY * dt;
+                if (b.Y < -half - 12) { b.Y = half + 10 + Random.value * 60; b.X = Random.Range(-wide, wide); b.VX = 0; }
+                _bits[i] = b;
+                float thin = Mathf.Max(.14f, Mathf.Abs(Mathf.Cos(b.Flip)));
+                _paper.Add(_white, b.X, b.Y, b.Turn, b.W * thin + .9f, b.H + .9f, Comic.Ink);
+                _paper.Add(_white, b.X, b.Y, b.Turn, b.W * thin, b.H, b.C);
+            }
+            _paper.Flush();
+        }
         public bool Empty => _cast.Count == 0;
 
         /// <param name="x">From the middle of the screen, in interface units.</param>
@@ -70,10 +113,12 @@ namespace Krotoboom.Game
 
         public void Show(bool on) { if (_root.gameObject.activeSelf != on) _root.gameObject.SetActive(on); }
 
-        public void Update(float dt, Camera cam)
+        /// <param name="height">Height of the screen in interface units.</param>
+        public void Update(float dt, Camera cam, float height)
         {
             if (!_root.gameObject.activeSelf) return;
-            var p = cam.transform.position; float h = cam.orthographicSize, k = h / 540f * K, half = 540f / K;
+            float mid = height * .5f;
+            var p = cam.transform.position; float h = cam.orthographicSize, k = h / mid * K, half = mid / K;
             _root.position = new Vector3(p.x, p.y, 0); _root.localScale = new Vector3(k, k, 1);
             _floor.Clear();
             float w = half * cam.aspect + 20, top = -half + Strip / K;
@@ -90,6 +135,7 @@ namespace Krotoboom.Game
                 Cues.Play(a.V, _fx, a.Face, false);
             }
             _fx.Update(dt);
+            TickPaper(dt, w, half);
         }
 
         void Quad(float x0, float y0, float x1, float y1, Color c)
@@ -309,44 +355,68 @@ namespace Krotoboom.Game
 
         // ---------------- results ----------------
 
-        Text _resTitle, _resSub; readonly Image[] _resStar = new Image[3]; readonly Text[] _resGoal = new Text[3]; RectTransform _resBox;
-        MatchResult _res; int _popped;
+        Text _resTitle, _resLine, _resSub; readonly Image[] _resStar = new Image[3]; readonly Text[] _resGoal = new Text[3]; RectTransform _resBox; RawImage _resPhoto; Image _resRule;
+        MatchResult _res; int _popped; Btn _list;
+        static readonly string[] Lost =
+        {
+            "Враг танцует. Это надо прекратить.", "Лопух уже хвастается на весь квартал.", "Кроты отряхнулись и требуют реванша.", "План был хороший. Просто не наш.",
+        };
 
         void BuildResult()
         {
-            _resBox = Ui.Pic(_result, "plate", Ui.Mid, new Vector2(0, 0), new Vector2(980, 820)).rectTransform;
-            _resTitle = Ui.Label(_resBox, "", 88, new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(940, 110), Comic.Yellow, TextAnchor.MiddleCenter, true);
-            _resSub = Ui.Label(_resBox, "", 34, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(900, 60), Comic.Bone);
+            var top = new Vector2(.5f, 1);
+            _resBox = Ui.Pic(_result, null, Ui.Mid, Vector2.zero, new Vector2(1000, 900), Comic.Hex("171011")).rectTransform;
+            _resPhoto = Ui.Photo(_resBox, null, top, new Vector2(0, -138), new Vector2(984, 260)); _resPhoto.uvRect = new Rect(0, .17f, 1, .723f);
+            var f = Ui.Pic(_resBox, "frame", Ui.Mid, Vector2.zero, Vector2.zero).rectTransform;
+            f.anchorMin = Vector2.zero; f.anchorMax = Vector2.one; f.offsetMin = new Vector2(-6, -6); f.offsetMax = new Vector2(6, 6);
+            _resRule = Ui.Pic(_resBox, null, top, new Vector2(0, -270), new Vector2(986, 7), Comic.Cream);
+            _resTitle = Ui.Label(_resBox, "", 118, top, new Vector2(0, -258), new Vector2(980, 140), Comic.Yellow, TextAnchor.MiddleCenter, true, 6);
+            _resLine = Ui.Fit(Ui.Label(_resBox, "", 36, top, new Vector2(0, -368), new Vector2(920, 56), Comic.Cream), 22);
+            _resSub = Ui.Label(_resBox, "", 28, top, new Vector2(0, -416), new Vector2(900, 50), Comic.Hex("b5a68a"));
             for (int i = 0; i < 3; i++)
             {
-                _resStar[i] = Ui.Pic(_resBox, "ic_star0", new Vector2(.5f, 1), new Vector2((i - 1) * 250, -306 + (i == 1 ? 14 : 0)), new Vector2(i == 1 ? 214 : 184, i == 1 ? 214 : 184));
-                _resGoal[i] = Ui.Fit(Ui.Label(_resBox, "", 27, new Vector2(.5f, 1), new Vector2((i - 1) * 290, -462), new Vector2(270, 90), Comic.Cream), 18);
+                _resStar[i] = Ui.Pic(_resBox, "ic_star0", top, new Vector2((i - 1) * 250, -528 + (i == 1 ? 12 : 0)), new Vector2(i == 1 ? 196 : 172, i == 1 ? 196 : 172));
+                _resGoal[i] = Ui.Fit(Ui.Label(_resBox, "", 27, top, new Vector2((i - 1) * 300, -666), new Vector2(280, 76), Comic.Cream), 18);
             }
-            _home = Ui.Button(_resBox, new Vector2(.5f, 0), new Vector2(-318, 108), new Vector2(150, 136), icon: "ic_home", iconSize: .58f, plate: "plate_dim");
-            _again = Ui.Button(_resBox, new Vector2(.5f, 0), new Vector2(-146, 108), new Vector2(170, 136), icon: "ic_again", iconSize: .58f, plate: "plate_dim");
-            _next = Ui.Button(_resBox, new Vector2(.5f, 0), new Vector2(170, 108), new Vector2(430, 136), "Дальше", 50, plate: "plate_red");
+            var low = new Vector2(.5f, 0);
+            _home = Ui.Button(_resBox, low, new Vector2(-350, 104), new Vector2(150, 132), icon: "ic_home", iconSize: .58f, plate: "plate_dim");
+            _list = Ui.Button(_resBox, low, new Vector2(-184, 104), new Vector2(150, 132), icon: "ic_grid", iconSize: .58f, plate: "plate_dim");
+            _again = Ui.Button(_resBox, low, new Vector2(-18, 104), new Vector2(150, 132), icon: "ic_again", iconSize: .58f, plate: "plate_dim");
+            _next = Ui.Button(_resBox, low, new Vector2(248, 104), new Vector2(350, 132), "Дальше", 50, plate: "plate_red");
         }
+
+        /// <summary>What the big button does after this match.</summary>
+        static MenuAct After(MatchResult r) => r.Level == null || r.Winner != 0 ? MenuAct.Again : r.Level.Day < Campaign.Days.Length ? MenuAct.Next : MenuAct.Levels;
 
         public void ShowResult(MatchResult r)
         {
             Hide(); _t = 0; _res = r; _popped = 0;
             _result.gameObject.SetActive(true);
-            bool level = r.Level != null, won = r.Winner == 0;
-            _resTitle.text = r.Winner < 0 ? "НИЧЬЯ" : level || r.VsBot ? won ? "ПОБЕДА!" : "РАЗГРОМ" : won ? "ПОБЕДИЛИ КРАСНЫЕ" : "ПОБЕДИЛИ СИНИЕ";
-            _resTitle.fontSize = r.Winner >= 0 && !level && !r.VsBot ? 66 : 88;
-            _resTitle.color = r.Winner < 0 ? Comic.Cream : won || !level && !r.VsBot ? Comic.Yellow : Comic.Hex("ff6a4a");
-            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}" : $"Ходов сыграно: {r.Turns}";
+            bool level = r.Level != null, won = r.Winner == 0, last = level && won && r.Level.Day == Campaign.Days.Length;
+            _resTitle.text = r.Winner < 0 ? "НИЧЬЯ" : last ? "ЭТО ФИНАЛ!" : level || r.VsBot ? won ? "ПОБЕДА!" : "РАЗГРОМ" : won ? "ПОБЕДИЛИ КРАСНЫЕ" : "ПОБЕДИЛИ СИНИЕ";
+            bool two = r.Winner >= 0 && !level && !r.VsBot;
+            _resTitle.fontSize = two ? 72 : level ? 118 : 96;
+            _resTitle.color = r.Winner < 0 ? Comic.Cream : won || two ? Comic.Yellow : Comic.Hex("ff6a4a");
+            _resLine.text = level ? won ? r.Level.Won : r.Winner < 0 ? "Победила физика." : Lost[(r.Turns + r.Level.Day) % Lost.Length] : r.Winner < 0 ? "Победила физика." : two ? "Проигравшие готовят закуску." : won ? "Бот просит передышку." : Lost[r.Turns % Lost.Length];
+            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}" + (last ? $". Звёзд {Progress.Total} из {Campaign.Days.Length * 3}" : "") : $"Ходов сыграно: {r.Turns}";
+            _resPhoto.gameObject.SetActive(level); _resRule.enabled = level;
+            if (level) { _resPhoto.texture = Comic.Tex($"day{r.Level.Day:00}w"); _resPhoto.enabled = _resPhoto.texture != null; _resPhoto.color = won ? Color.white : new Color(.55f, .5f, .5f); }
+            _resTitle.rectTransform.anchoredPosition = new Vector2(0, level ? -258 : -104); _resLine.rectTransform.anchoredPosition = new Vector2(0, level ? -368 : -206); _resSub.rectTransform.anchoredPosition = new Vector2(0, level ? -416 : -256);
             for (int i = 0; i < 3; i++)
             {
                 _resStar[i].gameObject.SetActive(level); _resGoal[i].gameObject.SetActive(level);
                 _resStar[i].sprite = Comic.Get("ic_star0").Sprite; _resStar[i].rectTransform.localScale = Vector3.one;
                 if (level) { _resGoal[i].text = Goals(r.Level)[i]; _resGoal[i].color = r.Star[i] ? Comic.Cream : Comic.Hex("8b7f70"); }
             }
-            _resBox.sizeDelta = new Vector2(980, level ? 820 : 470);
-            bool more = level && won && r.Level.Day < Campaign.Days.Length;
-            _next.Label.text = level ? more ? "Дальше" : "К дням" : "Ещё раз";
-            _again.Show(level);
-            float w = _hud.Root.rect.width * .5f, x = Mathf.Min(w - 170, 490 + (w - 490) * .46f);
+            _resBox.sizeDelta = new Vector2(1000, level ? 900 : 490);
+            var act = After(r);
+            _next.Label.text = act == MenuAct.Next ? "Дальше" : act == MenuAct.Levels ? "К дням" : "Ещё раз";
+            // A victory offers to do it better, a defeat to choose another day.
+            _list.Show(level); _again.Show(level && act != MenuAct.Again);
+            float x0 = level ? act == MenuAct.Again ? -300 : -350 : -218, wide = level ? act == MenuAct.Again ? 460 : 350 : 420;
+            _home.Rt.anchoredPosition = new Vector2(x0, 104); _list.Rt.anchoredPosition = new Vector2(x0 + 166, 104);
+            _next.Rt.sizeDelta = new Vector2(wide, 132); _next.Rt.anchoredPosition = new Vector2(x0 + (level ? act == MenuAct.Again ? 166 : 332 : 0) + 91 + wide * .5f, 104);
+            float w = _hud.Root.rect.width * .5f, x = Mathf.Min(w - 170, 500 + (w - 500) * .46f);
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = .5f; Stage.Show(true);
             if (r.Winner >= 0)
                 for (int i = 0; i < 3; i++)
@@ -355,6 +425,7 @@ namespace Krotoboom.Game
                     if (w < 900 && i == 2) break;
                     Stage.Add(MoleRig.Names[r.Winner * 3 + i], (left ? -1 : 1) * (i == 2 ? x + 175 : x), 78 + (i == 2 ? 26 : 0), left ? 1 : -1, true);
                 }
+            if (won || two) Stage.Confetti(last ? 260 : 170);
         }
 
         // ---------------- touches and frames ----------------
@@ -373,8 +444,9 @@ namespace Krotoboom.Game
             if (_result.gameObject.activeSelf)
             {
                 if (_home.Tap(p)) return MenuAct.Home;
-                if (_res.Level != null && _again.Tap(p)) return MenuAct.Again;
-                if (_next.Tap(p)) return _res.Level == null ? MenuAct.Again : _res.Winner == 0 && _res.Level.Day < Campaign.Days.Length ? MenuAct.Next : MenuAct.Levels;
+                if (_again.Tap(p)) return MenuAct.Again;
+                if (_list.Tap(p)) return MenuAct.Levels;
+                if (_next.Tap(p)) return After(_res);
                 return MenuAct.None;
             }
             if (_main.gameObject.activeSelf)
@@ -402,7 +474,7 @@ namespace Krotoboom.Game
         {
             float un = Time.unscaledDeltaTime;
             _t += un;
-            Stage?.Update(Mathf.Min(un, .05f), cam);
+            Stage?.Update(Mathf.Min(un, .05f), cam, Mathf.Max(1080, _hud.Root.rect.height));
             if (_main.gameObject.activeSelf)
             {
                 float s = Bounce(_t) * (1 + .012f * Mathf.Sin(_t * 2.1f));

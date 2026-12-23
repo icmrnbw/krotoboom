@@ -52,6 +52,7 @@ namespace Krotoboom.Tests
                     case "perf": yield return Perf(); break;
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
                     case "page": yield return Page(); break;
+                    case "shapes": yield return Shapes(); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
             }
@@ -61,6 +62,29 @@ namespace Krotoboom.Tests
         RenderTexture _rt;
 
         IEnumerator Wait(float s) { int n = Mathf.Max(1, Mathf.RoundToInt(s * 60)); for (int i = 0; i < n; i++) yield return null; }
+
+        /// <summary>Until so much real time has gone by: the menus run by the real clock.</summary>
+        IEnumerator Real(float s) { float t = Time.unscaledTime + s; while (Time.unscaledTime < t) yield return null; }
+
+        /// <summary>The same screens on phones and tablets of other shapes, with a camera hole on the left.</summary>
+        IEnumerator Shapes()
+        {
+            var was = _rt;
+            foreach (var (w, h, hole) in new[] { (1440, 1080, 0f), (1920, 1080, 0f), (2520, 1080, .045f) })
+            {
+                _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; Hud.TestInsets = new Vector2(hole, 0);
+                string n = $"shape{w}_";
+                _gm.DebugMenu(); yield return Real(.8f); Shot(n + "menu");
+                _gm.MenuView.ShowDays(); yield return Real(1.4f); Shot(n + "days"); _gm.MenuView.ShowCard(Campaign.Days[13]); yield return Real(.6f); Shot(n + "card");
+                _gm.DebugMatch(Campaign.Days[13], true, 3); yield return Real(1); Shot(n + "intro"); _gm.DebugEndIntro(); yield return Real(.7f); Shot(n + "turn");
+                _gm.DebugDismissCurtain(); yield return Real(.8f); Shot(n + "play"); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.3f); Shot(n + "arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
+                _gm.DebugPause(true); yield return Real(.1f); Shot(n + "pause"); _gm.DebugSettings(true); yield return Real(.1f); Shot(n + "settings"); _gm.DebugSettings(false); _gm.DebugPause(false);
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5 }; r.Star[0] = r.Star[1] = true;
+                _gm.DebugResult(r); yield return Real(1.8f); Shot(n + "result");
+            }
+            _rt = was; _gm.Cam.targetTexture = _rt; Hud.TestInsets = null;
+            _gm.DebugMenu(); yield return null;
+        }
 
         /// <summary>A quiet match with Red to move.</summary>
         IEnumerator Fresh(LevelDef level = null, bool bot = false, int seed = 7)
@@ -100,10 +124,14 @@ namespace Krotoboom.Tests
             _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot("page_arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
             var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5, First = true }; r.Star[0] = r.Star[2] = true;
             PlayerPrefs.SetInt("day7", 5);
-            _gm.DebugResult(r); yield return Wait(2.2f); Shot("page_result");
+            _gm.DebugResult(r); yield return Real(1.1f); Shot("page_result0"); yield return Real(1.6f); Shot("page_result1");
             _gm.MenuView.ShowNext(8);
-            foreach (float t in new[] { .8f, .25f, .15f, .5f, .9f }) { yield return Wait(t); Shot($"page_next{(int)(t * 100)}"); }
-            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[6], Turns = 5 }); yield return Wait(2f); Shot("page_lost");
+            foreach (float t in new[] { .8f, .25f, .15f, .5f, .9f }) { yield return Real(t); Shot($"page_next{(int)(t * 100)}"); }
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[6], Turns = 5 }); yield return Real(2f); Shot("page_lost");
+            var e = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[14], Turns = 9 }; e.Star[0] = e.Star[1] = e.Star[2] = true;
+            _gm.DebugResult(e); yield return Real(2.4f); Shot("page_final");
+            _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Turns = 7 }); yield return Real(1.4f); Shot("page_two");
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 7 }); yield return Real(1.4f); Shot("page_bot");
             foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
             _gm.DebugMenu(); yield return null;
         }

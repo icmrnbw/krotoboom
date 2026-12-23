@@ -42,6 +42,8 @@ namespace Krotoboom.Core
     {
         public int Day;
         public string Title, Story;
+        /// <summary>What the paper writes after a victory.</summary>
+        public string Won;
         /// <summary>Name of the set of colours, see Palette.</summary>
         public string Look = "City";
         /// <summary>Music of the day: battle, carnival or night.</summary>

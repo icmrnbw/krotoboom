@@ -55,7 +55,7 @@ namespace Krotoboom.Game
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 100;
             var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand; // a tablet sees more above and below
             Root = go.GetComponent<RectTransform>();
             _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
             Match = Ui.Fill(Root, "Match"); Controls = Ui.Fill(Match, "Controls");
@@ -123,13 +123,22 @@ namespace Krotoboom.Game
             _centerPlate.gameObject.SetActive(false);
         }
 
-        Vector2 _size;
-        /// <summary>Fits the plates to the shape of the screen.</summary>
+        Vector2 _size, _safe = new Vector2(-1, -1);
+        /// <summary>For the tests: a make-believe camera hole, parts of the width on the left and on the right.</summary>
+        public static Vector2? TestInsets;
+
+        /// <summary>Fits the plates to the shape of the screen and keeps them out from under its camera hole.</summary>
         void Layout()
         {
             var s = Root.rect.size;
-            if (s == _size || s.x < 10) return;
-            _size = s; LayoutArsenal(s);
+            if (s.x < 10) return;
+            var a = Screen.safeArea; float sw = Mathf.Max(1, Screen.width);
+            var safe = (TestInsets ?? new Vector2(Mathf.Clamp(a.xMin / sw, 0, .12f), Mathf.Clamp(1 - a.xMax / sw, 0, .12f))) * s.x;
+            if (s == _size && safe == _safe) return;
+            _size = s; _safe = safe;
+            foreach (var r in new[] { Match, Menus }) { r.offsetMin = new Vector2(safe.x, 0); r.offsetMax = new Vector2(-safe.y, 0); }
+            s.x -= safe.x + safe.y;
+            LayoutArsenal(s);
             float w = Mathf.Clamp((s.x - 750) * .5f - 44, 380, 640);
             _barWidth = w - 236;
             foreach (var p in _teamPlates) p.sizeDelta = new Vector2(w, 78);
@@ -427,7 +436,7 @@ namespace Krotoboom.Game
             float Ease(float at, float len) { float q = 1 - Mathf.Clamp01((_titleT - at) / len); return 1 - q * q * q; }
             float a = _titleOut ? 1 - Ease(0, .28f) : Ease(0, .45f), b = _titleOut ? a : Ease(.18f, .4f);
             _barA.anchoredPosition = new Vector2(0, -84 * a); _barB.anchoredPosition = new Vector2(0, 84 * a);
-            _titleBox.anchoredPosition = new Vector2(-2200 * (1 - b) + (_titleOut ? 0 : 7 * _titleT), 0);
+            _titleBox.anchoredPosition = new Vector2(Mathf.Max(0, _safe.x) - 2200 * (1 - b) + (_titleOut ? 0 : 7 * _titleT), 0);
             if (_titleOut && _titleT > .3f) _titleRoot.gameObject.SetActive(false);
         }
 
