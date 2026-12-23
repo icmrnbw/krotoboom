@@ -967,7 +967,7 @@ def grave(cv):
         cv.part(EL(x, y, a, b), c, 1, ow=.8, clip=True)
 
 
-def face(who, density):
+def face(who, density, box=(-46, 38, 62, 112), item=None):
     """The head with everything on it as one picture with alpha: (rgba, pivot in the middle)."""
     import build
     from comp import Comp
@@ -985,7 +985,8 @@ def face(who, density):
         l2 = (-.2, .5) if who == 'nyuh' else (.4, 0)
         todo += [('eye2_' + lid, *g['eye2'], 1), ('pupil', g['eye2'][0] + l2[0] * g['eye2R'][0] * .6, g['eye2'][1] + l2[1] * g['eye2R'][1], .85)]
     if 'item' in q:
-        todo.append(('item', g['item'][0], g['item'][1], 1, g['item'][2]))
+        i = item or g['item']
+        todo.append(('item', i[0], i[1], 1, i[2]))
     todo += [('head', *g['neck'], 1), ('eye_' + lid, *g['eye'], 1), ('pupil', g['eye'][0] + .5 * g['eyeR'][0] * .6, g['eye'][1] - (.3 if lid == 'half' else .1) * g['eyeR'][1], 1)]
     if 'patch' in q:
         todo.append(('patch', *g['patch'], 1))
@@ -993,7 +994,7 @@ def face(who, density):
     if who == 'lopuh':
         todo.append(('hang', *g['hang'], 1))
     todo.append(('collar', 0, 18, 1))
-    x0, y0, x1, y1 = -46, 38, 62, 112
+    x0, y0, x1, y1 = box
     im = []
     for bg in (0, 255):
         c = Comp(x0, y0, x1, y1, density, (bg, bg, bg))

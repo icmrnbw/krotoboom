@@ -117,7 +117,7 @@ namespace Krotoboom.Game
                         _aimPointer = int.MinValue;
                         bool shoot = _aiming && _aimPower > .06f && _phase == Phase.Play;
                         _aiming = false;
-                        if (shoot) Fire();
+                        if (shoot) { Fire(); Teach(Coach.Step.Aim); }
                     }
                 }
                 else if (p.Id == _panPointer && _free.Count < 2)
@@ -200,7 +200,7 @@ namespace Krotoboom.Game
             if (canAct) { _hud.BtnLeft.Tap(s); _hud.BtnRight.Tap(s); }
             if (CanFire && _hud.BtnWeapon.Tap(s))
             {
-                if (_hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false); else _hud.OpenArsenal(LeftOf, Weapons.Def(_weapon).Hint);
+                if (_hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false); else { _hud.OpenArsenal(LeftOf, Weapons.Def(_weapon).Hint); Teach(Coach.Step.Arsenal); }
                 Sound.Ui("pop"); return;
             }
             if (_phase == Phase.Play && _hud.BtnFuse.Tap(s)) { _fuse = _fuse % 5 + 1; Sound.Ui("click"); }
@@ -244,21 +244,32 @@ namespace Krotoboom.Game
         {
             var act = MenuAct.None;
             foreach (var p in _ptrs) if (p.Began) { act = _menu.Tap(p.Pos); break; }
-            if (back && !_menu.Back()) act = _menu.OnDays || _menu.OnResult ? MenuAct.Home : MenuAct.None;
+            if (back && !_menu.Back()) act = _menu.OnDays || _menu.OnResult ? MenuAct.Home : MenuAct.Quit;
             if (act == MenuAct.None) return;
             Sound.Ui("click");
             int seed = System.Environment.TickCount;
             switch (act)
             {
                 case MenuAct.Settings: OpenSettings(false); break;
-                case MenuAct.Campaign or MenuAct.Levels: _menu.ShowDays(); break;
-                case MenuAct.VsBot: Open(new MatchSetup { VsBot = true, Seed = seed }, false); break;
-                case MenuAct.HotSeat: Open(new MatchSetup { VsBot = false, Seed = seed }, false); break;
+                case MenuAct.Campaign: _menu.ShowDays(); break;
+                case MenuAct.Levels: if (_setup.Free) _menu.ShowPlaces(_setup.VsBot); else _menu.ShowDays(); break;
+                case MenuAct.VsBot: _menu.ShowPlaces(true); break;
+                case MenuAct.HotSeat: _menu.ShowPlaces(false); break;
+                case MenuAct.Place: Open(new MatchSetup { VsBot = _menu.FreeBot, Free = true, Seed = seed, Level = _menu.Picked }, false); break;
                 case MenuAct.Play: Open(new MatchSetup { VsBot = true, Seed = seed, Level = _menu.Picked }, false); break;
-                case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Seed = seed, Level = Level }, false); break;
+                case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Seed = seed, Level = Level }, false); break;
+                case MenuAct.Quit: Leave(); break;
                 case MenuAct.Next: _menu.ShowNext(Level.Day + 1); break;
                 case MenuAct.Home: if (_phase == Phase.Menu) _menu.ShowMain(); else Open(new MatchSetup { VsBot = true, Seed = seed }, true); break;
             }
+        }
+
+        float _leaveAt = -9;
+        /// <summary>The back key on the title: once is a slip of the finger, twice means it.</summary>
+        void Leave()
+        {
+            if (Time.unscaledTime - _leaveAt < 2.4f) { Application.Quit(); return; }
+            _leaveAt = Time.unscaledTime; _menu.Toast("Нажмите «Назад» ещё раз, чтобы выйти");
         }
 
         bool _settingsFromPause;
@@ -273,6 +284,13 @@ namespace Krotoboom.Game
         }
         void CloseSettings() { _hud.SettingsGo.SetActive(false); if (_settingsFromPause) _hud.PauseGo.SetActive(true); Sound.Ui("click"); }
 
+        int _resetStage;
+        void ShowAbout(bool on)
+        {
+            _hud.AboutGo.SetActive(on); _hud.SettingsGo.SetActive(!on);
+            _resetStage = 0; _hud.AskReset(0); Sound.Ui(on ? "pop" : "click");
+        }
+
         void SetPaused(bool on)
         {
             _hud.PauseGo.SetActive(on);
@@ -283,19 +301,28 @@ namespace Krotoboom.Game
 
         void OnApplicationPause(bool away)
         {
-            if (away && _world != null && !_menu.Open && (_phase == Phase.Play || _phase == Phase.Retreat) && !_hud.PauseGo.activeSelf && !_hud.SettingsGo.activeSelf) SetPaused(true);
+            if (away && _world != null && !_menu.Open && _phase is Phase.Curtain or Phase.Play or Phase.Retreat or Phase.Settle && !_hud.PauseGo.activeSelf && !_hud.SettingsGo.activeSelf) SetPaused(true);
         }
 
         /// <summary>Taps on the pause or settings panel. Returns true when one of them is open.</summary>
         bool HandlePanels(bool back)
         {
-            if (!_hud.SettingsGo.activeSelf && !_hud.PauseGo.activeSelf) return false;
-            if (back) { if (_hud.SettingsGo.activeSelf) CloseSettings(); else SetPaused(false); return true; }
+            if (!_hud.SettingsGo.activeSelf && !_hud.PauseGo.activeSelf && !_hud.AboutGo.activeSelf) return false;
+            if (back) { if (_hud.AboutGo.activeSelf) ShowAbout(false); else if (_hud.SettingsGo.activeSelf) CloseSettings(); else SetPaused(false); return true; }
             foreach (var p in _ptrs)
             {
                 if (!p.Began) continue;
                 var s = p.Pos;
-                if (_hud.SettingsGo.activeSelf)
+                if (_hud.AboutGo.activeSelf)
+                {
+                    if (_hud.BtnAboutDone.Tap(s)) ShowAbout(false);
+                    else if (_hud.BtnReset.Tap(s) && _resetStage < 2)
+                    {
+                        _hud.AskReset(++_resetStage);
+                        if (_resetStage == 2) { Progress.Reset(); if (_menu.OnMain) _menu.ShowMain(); else if (_menu.OnDays) _menu.ShowDays(); Sound.Ui("explosion_small", .8f); Sound.Vibrate(60, .7f); } else Sound.Ui("deny");
+                    }
+                }
+                else if (_hud.SettingsGo.activeSelf)
                 {
                     bool changed = true;
                     if (_hud.BtnMusic.Tap(s)) Settings.Music = !Settings.Music;
@@ -307,13 +334,14 @@ namespace Krotoboom.Game
                     else if (_hud.BtnMusicPlus.Tap(s)) Settings.MusicVolume = Mathf.Round(Settings.MusicVolume * 10 + 1) / 10f;
                     else if (_hud.BtnSfxMinus.Tap(s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 - 1) / 10f;
                     else if (_hud.BtnSfxPlus.Tap(s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 + 1) / 10f;
+                    else if (_hud.BtnAbout.Tap(s)) { ShowAbout(true); changed = false; }
                     else if (_hud.BtnSettingsDone.Tap(s)) { CloseSettings(); changed = false; }
                     else changed = false;
                     if (changed) { _hud.RefreshSettings(); Sound.Ui("click"); }
                 }
                 else if (_hud.BtnResume.Tap(s)) SetPaused(false);
                 else if (_hud.BtnPauseSettings.Tap(s)) OpenSettings(true);
-                else if (_hud.BtnRestart.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = _setup.VsBot, Seed = System.Environment.TickCount, Level = Level }, false); }
+                else if (_hud.BtnRestart.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Seed = System.Environment.TickCount, Level = Level }, false); }
                 else if (_hud.BtnToMenu.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = true, Seed = System.Environment.TickCount }, true); }
                 break;
             }

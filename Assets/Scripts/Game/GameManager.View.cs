@@ -346,7 +346,7 @@ namespace Krotoboom.Game
             _hud.ShowControls(mine, Time.unscaledDeltaTime);
             _hud.SetTimer(Mathf.CeilToInt(Mathf.Max(0, _timer)), _phase == Phase.Retreat || _timer <= 6, _phase is Phase.Settle or Phase.GameOver);
             _hud.SetWind(_world.Wind, _world.Weather);
-            _hud.SetTurn(Level != null ? $"ХОД {_turns[0]}/{Level.Turns}" : $"ХОД {Mathf.Max(_turns[0], _turns[1])}");
+            _hud.SetTurn(Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]), Today?.Turns ?? 0);
             int red = 0, blue = 0;
             foreach (var m in _world.Moles) if (m.Alive) { if (m.Team == 0) red += Mathf.Max(0, m.Hp); else blue += Mathf.Max(0, m.Hp); }
             _hud.SetTeams(red / (float)Mathf.Max(1, _fullHp[0]), blue / (float)Mathf.Max(1, _fullHp[1]));
@@ -354,7 +354,8 @@ namespace Krotoboom.Game
             if (_phase != Phase.Play || _shotFired || BotTurn) _hud.WeaponMenuGo.SetActive(false);
             _hud.SetWeapon(_weapon, _world.Left(_team, _weapon) is var left && left >= 0 ? "×" + left : "");
             _hud.SetFuse(_fuse, _weapon == WeaponType.Grenade && !_hud.WeaponMenuGo.activeSelf && _phase == Phase.Play);
-            _hud.SetHint(Hint());
+            UpdateCoach(dt);
+            _hud.SetHint(_coach.Busy && Time.time >= _saidUntil ? null : Hint());
 
             // Hits on one mole add up for a moment before the number flies off.
             foreach (var m in _world.Moles)
@@ -367,6 +368,22 @@ namespace Krotoboom.Game
             _hud.Tick(_cam, dt);
             UpdateAmbience();
         }
+
+        Coach _coach;
+        /// <summary>Which trick to show the player, if there is one that has not been tried yet: one on each turn.</summary>
+        void UpdateCoach(float dt)
+        {
+            _coach ??= new Coach(_hud);
+            var step = Coach.Step.None;
+            if (_phase == Phase.Play && !BotTurn && !_shotFired && !_aiming && _active != null && Settings.Hints && !_hud.WeaponMenuGo.activeSelf && Time.time - _turnStart > 1f)
+                step = !Coach.Knows(Coach.Step.Aim) ? Weapons.Aimed(_weapon) ? Coach.Step.Aim : Coach.Step.None : _lesson == _turns[0] + _turns[1] ? Coach.Step.None : !Coach.Knows(Coach.Step.Arsenal) ? Coach.Step.Arsenal : !Coach.Knows(Coach.Step.Walk) ? Coach.Step.Walk : Coach.Step.None;
+            int foe = 1;
+            if (step == Coach.Step.Aim) { float best = 1e9f; foreach (var m in _world.Moles) if (m.Alive && m.Team != _active.Team && Mathf.Abs(m.X - _active.X) < best) { best = Mathf.Abs(m.X - _active.X); foe = m.X > _active.X ? 1 : -1; } }
+            _coach.Tick(step, _cam, _active == null ? Vector3.zero : new Vector3(_active.X, _active.Y + World.HandY), foe, Time.unscaledDeltaTime);
+            if (!BotTurn && _phase == Phase.Play && Mathf.Abs(_walkDir) > 0 && !Coach.Knows(Coach.Step.Walk)) Teach(Coach.Step.Walk);
+        }
+        int _lesson = -1; // the turn on which something was learned: enough for this turn
+        void Teach(Coach.Step s) { if (Coach.Knows(s) || _setup.Demo) return; Coach.Learned(s); _lesson = _turns[0] + _turns[1]; }
 
         string Hint()
         {

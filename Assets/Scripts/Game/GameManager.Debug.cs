@@ -24,6 +24,12 @@ namespace Krotoboom.Game
         public MoleView ViewOf(Mole m) => _views[m];
 
         public void DebugMatch(LevelDef level, bool vsBot, int seed = 1) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed }, false);
+        /// <summary>The computer against itself, in the real game.</summary>
+        public void DebugDemo(LevelDef level, int seed) => NewMatch(new MatchSetup { Level = level, VsBot = true, Demo = true, Seed = seed }, false);
+        public void DebugFree(LevelDef place, bool vsBot, int seed) => NewMatch(new MatchSetup { Level = place, Free = true, VsBot = vsBot, Seed = seed }, false);
+        public int TurnsOf(int team) => _turns[team];
+        public bool ResultShown => _phase == Phase.GameOver && _overShown;
+        public WeaponType Weapon => _weapon;
         public void DebugNewMatch(bool vsBot) => DebugMatch(null, vsBot, System.Environment.TickCount);
         public void DebugMenu() => NewMatch(new MatchSetup { VsBot = true, Seed = 5 }, true);
         public void DebugDismissCurtain()
@@ -41,6 +47,9 @@ namespace Krotoboom.Game
         public void DebugFollow(float zoom = 185) { _followUser = false; _zoom = zoom; }
         public void DebugSettings(bool open) { if (open) OpenSettings(false); else _hud.SettingsGo.SetActive(false); }
         public void DebugPause(bool on) => SetPaused(on);
+        public void DebugLeave() => Leave();
+        /// <summary>The panel about the game with the button for a fresh start at this stage; -1 closes it.</summary>
+        public void DebugAbout(int stage) { ShowAbout(stage >= 0); if (stage > 0) _hud.AskReset(stage); }
         public void DebugDayTime(float c) { _dayClock = c; DayTargets(c, out _night, out _dusk); }
         public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.Set(k, true); }
         public void DebugStrike(float x) => _world.Strike(x);

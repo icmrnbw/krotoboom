@@ -178,8 +178,30 @@ def cross(cv):
     cv.part(P((-32, 22), (-22, 32), (0, 10), (22, 32), (32, 22), (10, 0), (32, -22), (22, -32), (0, -10), (-22, -32), (-32, -22), (-10, 0)), '#d2342a', 5, tex=.7, ow=3.4, bias=.15)
 
 
+def dice(cv):
+    c, q = math.cos(.26), math.sin(.26)
+    R_ = lambda x, y: (x * c - y * q, x * q + y * c)
+    cv.part(P(*[R_(x, y) for x, y in ((-30, -24), (-24, -30), (24, -30), (30, -24), (30, 24), (24, 30), (-24, 30), (-30, 24))]), CREAM, 9, tex=.8, ow=3.4, bias=.12)
+    for x, y in ((-15, 15), (15, 15), (0, 0), (-15, -15), (15, -15)):
+        cv.flat(EL(*R_(x, y), 6, 6), INK)
+
+
+def info(cv):
+    cv.part(EL(0, 0, 33, 33), CREAM, 9, tex=.8, ow=3.4, bias=.12)
+    cv.flat(EL(0, 15, 6, 6), INK)
+    cv.flat(P((-5.4, 5), (5.4, 5), (5.4, -21), (-5.4, -21)), INK)
+
+
+def hand(cv):
+    """A glove that points up like the hand of a mouse pointer; its fingertip is at (-9, 44)."""
+    cv.part(P((-17, -43), (23, -43), (27, -27), (-21, -27)), '#e2392c', 3, tex=.4, ow=3, bias=.4)
+    cv.part([LN(14, (-14, -16), (-29, -3), (-31, 3)), LN(16, (-9, -6), (-9, 36)), EL(5, -12, 24, 18), LN(13.5, (5, -6), (5, 10)), LN(13, (16.5, -6), (16.5, 7)), LN(12, (27, -10), (27, 2))], '#fff3d6', 5, tex=.5, ow=3.4, bias=.34)
+    for x, b in ((-1.6, 12), (10.9, 10), (22, 6)):
+        cv.flat(LN(2.8, (x, -5), (x, b)), INK)
+
+
 ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again, home=home, grid=grid, tick=tick, cross=cross, left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
-             clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog)
+             clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
 
 
 def logo():

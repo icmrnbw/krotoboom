@@ -12,7 +12,11 @@ namespace Krotoboom.Game
     public sealed class MatchSetup
     {
         public LevelDef Level;
+        /// <summary>The place is only borrowed for a free match: no goals, no stars, everybody equally strong, no counting of shots.</summary>
+        public bool Free;
         public bool VsBot;
+        /// <summary>The computer plays both teams (for the tests).</summary>
+        public bool Demo;
         public int Seed;
     }
 
@@ -42,7 +46,10 @@ namespace Krotoboom.Game
 
         // --- the match ---
         MatchSetup _setup = new MatchSetup();
+        /// <summary>The place where the match is, null = the towers.</summary>
         LevelDef Level => _setup.Level;
+        /// <summary>The day of the campaign that is being played, null in a free match.</summary>
+        LevelDef Today => _setup.Free ? null : _setup.Level;
         string _dayTune = "battle";
         GameMap _map;
         World _world;
@@ -99,7 +106,7 @@ namespace Krotoboom.Game
         {
             CloseMatch();
             _setup = setup;
-            var lv = setup.Level;
+            LevelDef lv = setup.Level, today = Today;
             _rng = new System.Random(setup.Seed);
             _map = lv != null ? lv.Build(setup.Seed, lv) : Maps.TwoTowers(setup.Seed, MolesPerTeam);
             _world = _map.Open();
@@ -110,9 +117,9 @@ namespace Krotoboom.Game
             {
                 int k = count[s.Team]++;
                 var m = _world.AddMole(s.Team, Names[s.Team][k], s.X, s.Y);
-                if (lv != null) m.Hp = lv.Hp(s.Team, k);
+                if (today != null) m.Hp = today.Hp(s.Team, k);
             }
-            lv?.Arm(_world);
+            today?.Arm(_world);
             foreach (var m in _world.Moles) _fullHp[m.Team] += m.Hp;
 
             _root = new GameObject("Match").transform;
@@ -121,7 +128,7 @@ namespace Krotoboom.Game
             _dayClock = lv != null ? lv.Hour : (float)_rng.NextDouble() * .35f;
             BuildViews();
 
-            _team = lv != null ? 0 : _rng.Next(2);
+            _team = today != null ? 0 : _rng.Next(2);
             _dayTune = lv != null ? lv.Music : _rng.Next(3) == 0 ? "carnival" : "battle";
             _winner = -1;
             _nextMole[0] = _nextMole[1] = _turns[0] = _turns[1] = 0;
@@ -140,7 +147,7 @@ namespace Krotoboom.Game
         void Introduce()
         {
             _phase = Phase.Intro; _introT = 0;
-            _hud.ShowTitle($"ДЕНЬ {Level.Day}", Level.Title.ToUpper());
+            _hud.ShowTitle(!_setup.Free ? $"ДЕНЬ {Level.Day}" : _setup.VsBot ? "ПРОТИВ БОТА" : "ВДВОЁМ", Level.Title.ToUpper());
             Sound.Ui("whoosh"); Sound.I?.PlayMusic(_dayTune);
         }
 
@@ -281,11 +288,11 @@ namespace Krotoboom.Game
 
         MatchResult BuildResult()
         {
-            var r = new MatchResult { Winner = _winner, VsBot = _setup.VsBot, Level = Level, Turns = _turns[0] };
+            var r = new MatchResult { Winner = _winner, VsBot = _setup.VsBot, Level = Today, Place = Level, Turns = Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]) };
             int lost = 0;
             foreach (var m in _world.Moles) if (m.Team == 0 && !m.Alive) lost++;
             r.Lost = lost;
-            if (Level != null)
+            if (Today != null)
             {
                 r.Star[0] = _winner == 0;
                 r.Star[1] = _winner == 0 && lost <= (Level.MayLoseOne ? 1 : 0);

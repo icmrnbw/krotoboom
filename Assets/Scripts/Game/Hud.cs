@@ -42,7 +42,7 @@ namespace Krotoboom.Game
         readonly RectTransform _tags, _pops;
         public Btn BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnPause;
         public readonly Btn[] BtnWeapons = new Btn[MenuWeapons.Length];
-        public GameObject WeaponMenuGo, Curtain, PauseGo, SettingsGo, LoadingGo;
+        public GameObject WeaponMenuGo, Curtain, PauseGo, SettingsGo, AboutGo, LoadingGo;
 
         Text _timer, _wind, _turn, _center, _menuTitle, _menuHint; Image _windArrow, _weather, _centerPlate, _timerPlate, _flash;
         readonly Image[] _bars = new Image[2], _ghosts = new Image[2]; readonly Text[] _teams = new Text[2]; readonly RectTransform[] _teamPlates = new RectTransform[2];
@@ -63,7 +63,7 @@ namespace Krotoboom.Game
             _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
             Menus = Ui.Fill(Root, "Menus");
             Frame();
-            BuildPause(); BuildSettings();
+            BuildPause(); BuildSettings(); BuildAbout();
         }
 
         /// <summary>Called when everything else is on the canvas, so that it covers it all.</summary>
@@ -165,13 +165,14 @@ namespace Krotoboom.Game
 
         public void SetTeams(float red, float blue) { _barAt[0] = red; _barAt[1] = blue; }
 
-        int _lastSec = -1;
+        int _lastSec = -1; bool _waiting;
+        static readonly Color Urgent = Comic.Hex("ff6a4a");
         public void SetTimer(int seconds, bool urgent, bool waiting)
         {
-            _timer.text = waiting ? "…" : seconds.ToString();
-            _timer.color = urgent ? Comic.Hex("ff6a4a") : Comic.Cream;
+            if (waiting != _waiting || seconds != _lastSec) _timer.text = waiting ? "…" : seconds.ToString();
+            _timer.color = urgent ? Urgent : Comic.Cream;
             if (seconds != _lastSec && urgent && !waiting) _timerPop = 1;
-            _lastSec = seconds;
+            _lastSec = seconds; _waiting = waiting;
         }
 
         int _windWas = -99; WeatherKind _weatherWas = (WeatherKind)99;
@@ -187,7 +188,13 @@ namespace Krotoboom.Game
             }
             if (k != _weatherWas) { _weatherWas = k; _weather.sprite = Comic.Get(WeatherIcon(k)).Sprite; }
         }
-        public void SetTurn(string s) { if (_turn.text != s) _turn.text = s; }
+        int _turnWas = -1, _ofWas = -1;
+        /// <param name="of">The turns to win a star, 0 = nobody counts.</param>
+        public void SetTurn(int n, int of)
+        {
+            if (n == _turnWas && of == _ofWas) return;
+            _turnWas = n; _ofWas = of; _turn.text = of > 0 ? $"ХОД {n}/{of}" : $"ХОД {n}";
+        }
 
         string _hint = null;
         /// <summary>A line of advice under the clock.</summary>
@@ -229,7 +236,8 @@ namespace Krotoboom.Game
             }
             if (_weaponNote.text != note) _weaponNote.text = note;
         }
-        public void SetFuse(int s, bool on) { BtnFuse.Show(on); string t = $"Таймер {s} с"; if (BtnFuse.Label.text != t) BtnFuse.Label.text = t; }
+        int _fuseWas = 3;
+        public void SetFuse(int s, bool on) { BtnFuse.Show(on); if (s != _fuseWas) { _fuseWas = s; BtnFuse.Label.text = $"Таймер {s} с"; } }
 
         // ---------------- arsenal ----------------
 
@@ -424,6 +432,7 @@ namespace Krotoboom.Game
         public void ShowTitle(string day, string name)
         {
             _titleDay.text = day; _titleName.text = name; _titleT = 0; _titleOut = false;
+            ((RectTransform)_titleDay.transform.parent).sizeDelta = new Vector2(Mathf.Max(236, _titleDay.preferredWidth + 56), 88);
             _titleLine.rectTransform.sizeDelta = new Vector2(_titleName.preferredWidth + 10, 12);
             _titleRoot.gameObject.SetActive(true); TickTitle(0);
         }
@@ -481,7 +490,7 @@ namespace Krotoboom.Game
         // ---------------- pause and settings ----------------
 
         public Btn BtnResume, BtnPauseSettings, BtnToMenu, BtnRestart;
-        public Btn BtnMusic, BtnSfx, BtnVibro, BtnShake, BtnHints, BtnMusicMinus, BtnMusicPlus, BtnSfxMinus, BtnSfxPlus, BtnSettingsDone;
+        public Btn BtnMusic, BtnSfx, BtnVibro, BtnShake, BtnHints, BtnMusicMinus, BtnMusicPlus, BtnSfxMinus, BtnSfxPlus, BtnSettingsDone, BtnAbout, BtnAboutDone, BtnReset;
         Image[] _musicBars, _sfxBars;
 
         RectTransform Panel(string name, Vector2 size, string title, out RectTransform card)
@@ -523,8 +532,35 @@ namespace Krotoboom.Game
             BtnMusic = Toggle("Музыка"); Volume("Громкость музыки", out BtnMusicMinus, out BtnMusicPlus, out _musicBars);
             BtnSfx = Toggle("Звуки"); Volume("Громкость звуков", out BtnSfxMinus, out BtnSfxPlus, out _sfxBars);
             BtnVibro = Toggle("Вибрация"); BtnShake = Toggle("Тряска экрана"); BtnHints = Toggle("Подсказки");
-            BtnSettingsDone = Ui.Button(c, Ui.Mid, new Vector2(0, -412), new Vector2(400, 100), "Готово", 40, plate: "plate_red");
+            BtnAbout = Ui.Button(c, Ui.Mid, new Vector2(-292, -412), new Vector2(360, 100), "Об игре", 36, plate: "plate_dim"); BtnAbout.Label.rectTransform.anchoredPosition = new Vector2(38, 0);
+            Ui.Pic(BtnAbout.Rt, "ic_info", new Vector2(0, .5f), new Vector2(66, 0), new Vector2(66, 66));
+            BtnSettingsDone = Ui.Button(c, Ui.Mid, new Vector2(196, -412), new Vector2(512, 100), "Готово", 40, plate: "plate_red");
             SettingsGo.SetActive(false);
+        }
+
+        Text _reset;
+        void BuildAbout()
+        {
+            AboutGo = Panel("About", new Vector2(1180, 980), "ОБ ИГРЕ", out var c).gameObject;
+            Ui.Pic(c, "logo", Ui.Mid, new Vector2(0, 262), new Vector2(560, 220));
+            void Line(string s, float y, float h, int size, Color col)
+            {
+                var t = Ui.Label(c, s, size, Ui.Mid, new Vector2(0, y), new Vector2(1060, h), col); t.horizontalOverflow = HorizontalWrapMode.Wrap; t.lineSpacing = 1.05f;
+            }
+            Line($"Версия {Application.version}", 132, 40, 30, Comic.Yellow);
+            Line("Игра про кротов, порох и добрососедские отношения. Ни один крот не пострадал: каждый потом выбрался и потребовал реванша.", 58, 90, 31, Comic.Cream);
+            Line("Игра не собирает никаких данных и не выходит в интернет. Прогресс и настройки хранятся только на этом устройстве.", -52, 90, 31, Comic.Bone);
+            Line("Сделано на Unity. Шрифт Rubik (The Rubik Project Authors, SIL Open Font License 1.1). Звуковой банк FluidR3 GM (Frank Wen, лицензия MIT).", -170, 120, 27, Comic.Hex("b5a68a"));
+            BtnReset = Ui.Button(c, Ui.Mid, new Vector2(-250, -412), new Vector2(560, 100), "", 32, plate: "plate_dim"); _reset = BtnReset.Label;
+            BtnAboutDone = Ui.Button(c, Ui.Mid, new Vector2(296, -412), new Vector2(440, 100), "Готово", 40, plate: "plate_red");
+            AboutGo.SetActive(false);
+        }
+
+        /// <param name="stage">0 = offers to forget the progress, 1 = asks again, 2 = done.</param>
+        public void AskReset(int stage)
+        {
+            _reset.text = stage == 0 ? "Сбросить прогресс" : stage == 1 ? "Точно? Звёзды пропадут!" : "Начинаем с нуля";
+            _reset.color = stage == 1 ? Comic.Yellow : Comic.Cream; BtnReset.Plate.sprite = Comic.Get(stage == 1 ? "plate_red" : "plate_dim").Sprite;
         }
 
         /// <summary>Shows the current settings on the panel's buttons.</summary>

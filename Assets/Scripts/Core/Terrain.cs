@@ -153,12 +153,19 @@ namespace Krotoboom.Core
 
         // ---------- Island detection ----------
 
-        ulong[] _visited;
-        readonly Stack<int> _stack = new Stack<int>(1 << 16);
-        readonly List<int> _component = new List<int>(1 << 16);
+        ulong[] _visited, _current;
+        readonly Stack<int> _stack = new Stack<int>(1 << 12);
+        readonly List<int> _component = new List<int>(1 << 12);
 
-        bool Visited(int i) => (_visited[i >> 6] & (1UL << (i & 63))) != 0;
-        void Visit(int i) => _visited[i >> 6] |= 1UL << (i & 63);
+        /// <summary>A stretch of ground in one row, both ends included.</summary>
+        struct Run { public int Y, A, B; }
+        readonly Stack<Run> _runStack = new Stack<Run>(1 << 10);
+        readonly List<Run> _runs = new List<Run>(1 << 10);
+        const int SmallIsland = 4000;   // up to here a search goes pixel by pixel, beyond it row by row
+
+        static bool Marked(ulong[] map, int i) => (map[i >> 6] & (1UL << (i & 63))) != 0;
+        static void Mark(ulong[] map, int i) => map[i >> 6] |= 1UL << (i & 63);
+        static void Unmark(ulong[] map, int i) => map[i >> 6] &= ~(1UL << (i & 63));
 
         /// <summary>
         /// Looks for solid regions near (cx, cy) that no longer connect to the bottom row
@@ -168,7 +175,7 @@ namespace Krotoboom.Core
         {
             var result = new List<Island>();
             int words = (Width * Height + 63) >> 6;
-            if (_visited == null || _visited.Length != words) _visited = new ulong[words];
+            if (_visited == null || _visited.Length != words) { _visited = new ulong[words]; _current = new ulong[words]; }
             else Array.Clear(_visited, 0, words);
 
             // Seeds: solid pixels on a ring just outside the crater.
@@ -183,24 +190,23 @@ namespace Krotoboom.Core
                     int y = cy + (int)Math.Round(Math.Sin(a) * (seedR + ring));
                     if (!InBounds(x, y) || !IsGround(y * Width + x)) continue;
                     int idx = y * Width + x;
-                    if (Visited(idx)) continue;
-                    if (!ExploreFloating(idx, maxIslandPixels)) continue;
-                    result.Add(Extract());
+                    if (Marked(_visited, idx)) continue;
+                    if (ExploreFloating(idx, out bool big)) result.Add(Extract(false));
+                    else if (big && ExploreRuns(x, y, maxIslandPixels)) result.Add(Extract(true));
                 }
             }
             return result;
         }
 
         /// <summary>
-        /// Depth-first search preferring downward moves. Returns true when the component is
-        /// floating (never reaches y == 0 nor an already visited, hence anchored, pixel).
+        /// Depth-first search preferring downward moves: firm ground is known for what it is after a short dive.
+        /// Returns true when the component is floating (never reaches y == 0 nor an already visited, hence anchored, pixel).
+        /// big: it gave up, and has left no marks.
         /// </summary>
-        bool ExploreFloating(int start, int maxPixels)
+        bool ExploreFloating(int start, out bool big)
         {
-            _stack.Clear(); _component.Clear();
-            if (_current == null || _current.Length != _visited.Length) _current = new ulong[_visited.Length];
-            _stack.Push(start); Visit(start);
-            _current[start >> 6] |= 1UL << (start & 63);
+            _stack.Clear(); _component.Clear(); big = false;
+            _stack.Push(start); Mark(_visited, start); Mark(_current, start);
             bool anchored = false;
             while (_stack.Count > 0)
             {
@@ -208,7 +214,7 @@ namespace Krotoboom.Core
                 _component.Add(i);
                 int x = i % Width, y = i / Width;
                 if (y == 0) { anchored = true; break; }
-                if (_component.Count > maxPixels) { anchored = true; break; }
+                if (_component.Count > SmallIsland) { big = true; break; }
                 // Push up first so down is explored first.
                 TryPush(x, y + 1, ref anchored);
                 TryPush(x - 1, y, ref anchored);
@@ -216,8 +222,9 @@ namespace Krotoboom.Core
                 TryPush(x, y - 1, ref anchored);
                 if (anchored) break;
             }
-            ClearCurrent();
-            return !anchored;
+            foreach (var c in _component) { Unmark(_current, c); if (big) Unmark(_visited, c); }
+            foreach (var c in _stack) { Unmark(_current, c); if (big) Unmark(_visited, c); }
+            return !anchored && !big;
         }
 
         void TryPush(int x, int y, ref bool anchored)
@@ -225,43 +232,113 @@ namespace Krotoboom.Core
             if (!InBounds(x, y)) return;
             int i = y * Width + x;
             if (!IsGround(i)) return;
-            if (Visited(i))
+            if (Marked(_visited, i))
             {
                 // Visited by an earlier search, which only stops early on an anchor.
-                if ((_current[i >> 6] & (1UL << (i & 63))) == 0) anchored = true;
+                if (!Marked(_current, i)) anchored = true;
                 return;
             }
-            Visit(i);
-            _current[i >> 6] |= 1UL << (i & 63);
+            Mark(_visited, i); Mark(_current, i);
             _stack.Push(i);
         }
 
-        ulong[] _current;
-
-        void ClearCurrent()
+        /// <summary>The same search for a large region, a whole stretch of a row at a time.</summary>
+        bool ExploreRuns(int x, int y, int maxPixels)
         {
-            foreach (var c in _component) _current[c >> 6] &= ~(1UL << (c & 63));
-            foreach (var c in _stack) _current[c >> 6] &= ~(1UL << (c & 63));
+            _runStack.Clear(); _runs.Clear();
+            bool anchored = false; int count = 0;
+            PushRun(x, y);
+            while (_runStack.Count > 0 && !anchored)
+            {
+                var r = _runStack.Pop();
+                _runs.Add(r); count += r.B - r.A + 1;
+                if (r.Y == 0 || count > maxPixels) { anchored = true; break; }
+                Beside(r, r.Y + 1, ref anchored);
+                if (!anchored) Beside(r, r.Y - 1, ref anchored);
+            }
+            foreach (var r in _runs) MarkRun(_current, r, false);
+            foreach (var r in _runStack) MarkRun(_current, r, false);
+            return !anchored;
         }
 
-        Island Extract()
+        /// <summary>Goes on to the stretches of row y that touch run r.</summary>
+        void Beside(Run r, int y, ref bool anchored)
         {
-            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
-            foreach (var i in _component)
+            if (y >= Height) return;
+            int row = y * Width;
+            for (int x = r.A; x <= r.B; x++)
             {
-                int x = i % Width, y = i / Width;
-                if (x < minX) minX = x; if (x > maxX) maxX = x;
-                if (y < minY) minY = y; if (y > maxY) maxY = y;
+                if ((Data[row + x] & Mat.TypeMask) == 0) continue;
+                if (Marked(_visited, row + x))
+                {
+                    if (!Marked(_current, row + x)) { anchored = true; return; }
+                    while (x < r.B && (Data[row + x + 1] & Mat.TypeMask) != 0) x++;
+                    continue;
+                }
+                x = PushRun(x, y);
             }
-            var isl = new Island { OriginX = minX, OriginY = minY, Width = maxX - minX + 1, Height = maxY - minY + 1 };
+        }
+
+        /// <summary>Marks the whole stretch around (x, y) and puts it on the stack; returns its last pixel.</summary>
+        int PushRun(int x, int y)
+        {
+            int row = y * Width, a = x, b = x;
+            while (a > 0 && (Data[row + a - 1] & Mat.TypeMask) != 0) a--;
+            while (b < Width - 1 && (Data[row + b + 1] & Mat.TypeMask) != 0) b++;
+            var r = new Run { Y = y, A = a, B = b };
+            MarkRun(_visited, r, true); MarkRun(_current, r, true);
+            _runStack.Push(r);
+            return b;
+        }
+
+        void MarkRun(ulong[] map, Run r, bool on)
+        {
+            int i = r.Y * Width + r.A, last = r.Y * Width + r.B;
+            while (i <= last)
+            {
+                int bit = i & 63, n = Math.Min(64 - bit, last - i + 1);
+                ulong m = (n == 64 ? ulong.MaxValue : (1UL << n) - 1) << bit;
+                if (on) map[i >> 6] |= m; else map[i >> 6] &= ~m;
+                i += n;
+            }
+        }
+
+        Island Extract(bool byRuns)
+        {
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, count = 0;
+            if (byRuns)
+                foreach (var r in _runs)
+                {
+                    if (r.A < minX) minX = r.A; if (r.B > maxX) maxX = r.B;
+                    if (r.Y < minY) minY = r.Y; if (r.Y > maxY) maxY = r.Y;
+                    count += r.B - r.A + 1;
+                }
+            else
+            {
+                foreach (var i in _component)
+                {
+                    int x = i % Width, y = i / Width;
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }
+                count = _component.Count;
+            }
+            var isl = new Island { OriginX = minX, OriginY = minY, Width = maxX - minX + 1, Height = maxY - minY + 1, Count = count };
             isl.Pixels = new byte[isl.Width * isl.Height];
-            foreach (var i in _component)
-            {
-                int x = i % Width, y = i / Width;
-                isl.Pixels[(y - minY) * isl.Width + (x - minX)] = Data[i];
-                Data[i] = Mat.Air;
-            }
-            isl.Count = _component.Count;
+            if (byRuns)
+                foreach (var r in _runs)
+                {
+                    int from = r.Y * Width + r.A, n = r.B - r.A + 1;
+                    Buffer.BlockCopy(Data, from, isl.Pixels, (r.Y - minY) * isl.Width + r.A - minX, n);
+                    Array.Clear(Data, from, n);
+                }
+            else
+                foreach (var i in _component)
+                {
+                    int x = i % Width, y = i / Width;
+                    isl.Pixels[(y - minY) * isl.Width + (x - minX)] = Data[i];
+                    Data[i] = Mat.Air;
+                }
             return isl;
         }
 

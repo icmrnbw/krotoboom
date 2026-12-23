@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
 using Krotoboom.Core;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace Krotoboom.Game
@@ -7,10 +11,11 @@ namespace Krotoboom.Game
     /// <summary>
     /// Draws the ground: the mask is cut into squares, each with a small map of distances to the surface that
     /// ComicGround.shader turns into ink, mud and stone. Lumps falling out of it are drawn the same way.
+    /// The maps are made on the worker threads: a crater shows one frame after the blast and costs the game nothing.
     /// </summary>
     public sealed class GroundView
     {
-        const int Size = 128, Tex = Size + 2, Pad = 13;
+        const int Size = 128, Tex = Size + 2, Pad = 13, Win = Tex + Pad * 2;
 
         readonly TerrainMask _mask;
         readonly Transform _root;
@@ -22,10 +27,25 @@ namespace Krotoboom.Game
         readonly Material _proto;
         readonly Color _mud;
 
+        /// <summary>One square. Deep in the ground it has no map of its own: it shares one that says "solid".</summary>
         sealed class Chunk { public Texture2D Field; public Material Mat; public MeshRenderer Sr; }
 
+        /// <summary>A square being worked on.</summary>
+        sealed class Work
+        {
+            public int Chunk; public JobHandle Job;
+            public NativeArray<byte> Cells = new NativeArray<byte>(Win * Win, Allocator.Persistent);
+            public NativeArray<Color32> Out = new NativeArray<Color32>(Tex * Tex, Allocator.Persistent);
+            public NativeArray<int> Kind = new NativeArray<int>(1, Allocator.Persistent);
+            public void Dispose() { Job.Complete(); Cells.Dispose(); Out.Dispose(); Kind.Dispose(); }
+        }
+        readonly List<Work> _busy = new List<Work>();
+        readonly Stack<Work> _idle = new Stack<Work>();
+        readonly byte[] _window = new byte[Win * Win];
+        readonly Texture2D _solid;
+
         /// <summary>Is the whole picture up to date?</summary>
-        public bool Ready => _queue.Count == 0;
+        public bool Ready => _queue.Count == 0 && _busy.Count == 0;
 
         public GroundView(TerrainMask mask, Transform parent, float waterLevel, Color mud)
         {
@@ -36,7 +56,9 @@ namespace Krotoboom.Game
             _chunks = new Chunk[_cx * _cy]; _queued = new bool[_cx * _cy];
             _quad = Quad(Size, Size, 1f / Tex, 1f / Tex, (Tex - 1f) / Tex, (Tex - 1f) / Tex);
             _proto = NewMaterial(waterLevel, mud);
-            for (int i = 0; i < _chunks.Length; i++) Draw(i);
+            _solid = NewField(1, 1); _solid.SetPixels32(new[] { new Color32(255, 0, 0, 128) }); _solid.Apply(false, true);
+            for (int i = 0; i < _chunks.Length; i++) { _queued[i] = true; _queue.Add(i); }
+            while (!Ready) Update(24);
             Beyond(false); Beyond(true);
         }
 
@@ -82,7 +104,7 @@ namespace Krotoboom.Game
 
         // ---------------- the back of caves ----------------
 
-        Mesh _wall; Material _wallMat; Texture2D _full; SpriteMesh _rim;
+        Mesh _wall; Material _wallMat; SpriteMesh _rim;
 
         /// <summary>Dark earth behind caves, up to the height the ground had before anything was dug.</summary>
         public void CaveWalls(float[] top)
@@ -101,10 +123,9 @@ namespace Krotoboom.Game
                 t[q] = a; t[q + 1] = a + 1; t[q + 2] = a + 2; t[q + 3] = a + 1; t[q + 4] = a + 3; t[q + 5] = a + 2;
             }
             _wall = new Mesh { hideFlags = HideFlags.DontSave, vertices = v, uv = uv, triangles = t };
-            _full = NewField(1, 1); _full.SetPixels32(new[] { new Color32(255, 0, 0, 128) }); _full.Apply(false, true);
             _wallMat = NewMaterial(100000, _mud * .8f);
             _wallMat.SetFloat("_Dim", .34f);
-            _wallMat.SetTexture("_Field", _full); _wallMat.SetVector("_Place", new Vector4(0, 0, W, H));
+            _wallMat.SetTexture("_Field", _solid); _wallMat.SetVector("_Place", new Vector4(0, 0, W, H));
             Object("Cave walls", _root, _wall, _wallMat, Order.Cave);
             _rim = new SpriteMesh("Cave rim", _root, Comic.Mat("fx"), Order.Cave + 1);
             _rim.Path(Comic.Get("white"), line, 4.5f, Comic.Ink); _rim.Flush();
@@ -139,33 +160,50 @@ namespace Krotoboom.Game
         }
         float Far(int i, float x, float y) { float dx = i % _cx - x, dy = i / _cx - y; return dx * dx + dy * dy; }
 
-        /// <summary>Redraws a few of the waiting squares.</summary>
-        public void Update(int budget = 7)
+        /// <summary>Shows what was started in the frame before and starts on some of the waiting squares.</summary>
+        public void Update(int budget = 12)
         {
+            foreach (var w in _busy) { w.Job.Complete(); Show(w); _idle.Push(w); }
+            _busy.Clear();
             int n = Mathf.Min(budget, _queue.Count);
-            for (int i = 0; i < n; i++) { _queued[_queue[i]] = false; Draw(_queue[i]); }
-            if (n > 0) _queue.RemoveRange(0, n);
+            for (int i = 0; i < n; i++)
+            {
+                int c = _queue[i]; _queued[c] = false;
+                var w = _idle.Count > 0 ? _idle.Pop() : new Work();
+                w.Chunk = c;
+                Window(_mask.Data, _mask.Width, _mask.Height, c % _cx * Size - 1 - Pad, c / _cx * Size - 1 - Pad, Win, Win, true, _window);
+                w.Cells.CopyFrom(_window);
+                w.Job = new FieldJob { Cells = w.Cells, W = Win, H = Win, Out = w.Out, Kind = w.Kind }.Schedule();
+                _busy.Add(w);
+            }
+            if (n == 0) return;
+            _queue.RemoveRange(0, n);
+            JobHandle.ScheduleBatchedJobs();
         }
 
-        void Draw(int i)
+        void Show(Work w)
         {
-            int x0 = i % _cx * Size, y0 = i / _cx * Size;
+            int i = w.Chunk, kind = w.Kind[0];
             var c = _chunks[i];
-            if (!Field(_mask.Data, _mask.Width, _mask.Height, x0 - 1, y0 - 1, Tex, Tex, true))
-            {
-                if (c != null) c.Sr.enabled = false;
-                return;
-            }
+            if (kind == FieldJob.Air) { if (c != null) c.Sr.enabled = false; return; }
             if (c == null)
             {
-                _chunks[i] = c = new Chunk { Field = NewField(Tex, Tex), Mat = new Material(_proto) { hideFlags = HideFlags.DontSave } };
-                c.Mat.SetTexture("_Field", c.Field);
+                int x0 = i % _cx * Size, y0 = i / _cx * Size;
+                _chunks[i] = c = new Chunk { Mat = new Material(_proto) { hideFlags = HideFlags.DontSave } };
                 c.Mat.SetVector("_Place", new Vector4(x0 - 1, y0 - 1, Tex, Tex));
+                c.Mat.SetTexture("_Field", _solid);
                 c.Sr = Object("Ground " + i, _root, _quad, c.Mat, Order.Ground);
                 c.Sr.transform.localPosition = new Vector3(x0, y0, 0);
             }
             c.Sr.enabled = true;
-            c.Field.SetPixels32(_out);
+            if (kind == FieldJob.Full)
+            {
+                if (c.Field == null) return;
+                c.Mat.SetTexture("_Field", _solid); UnityEngine.Object.Destroy(c.Field); c.Field = null;
+                return;
+            }
+            if (c.Field == null) { c.Field = NewField(Tex, Tex); c.Mat.SetTexture("_Field", c.Field); }
+            c.Field.SetPixelData(w.Out, 0);
             c.Field.Apply(false, false);
         }
 
@@ -183,117 +221,128 @@ namespace Krotoboom.Game
 
         // ---------------- distances ----------------
 
-        static float[] _d = new float[0], _s = new float[0], _st = new float[0], _bu = new float[0], _tmp = new float[0];
-        static byte[] _in = new byte[0];
-        static Color32[] _out = new Color32[0];
-
         /// <summary>
-        /// Fills _out with w x h pixels whose corner is at (x0, y0) of the mask. False if there is no ground at all.
+        /// Copies W x H cells whose corner is at (x0, y0) of the mask.
         /// open: beyond the sides the ground goes on as it is at the edge, and below there is always ground.
         /// </summary>
-        static bool Field(byte[] data, int dw, int dh, int x0, int y0, int w, int h, bool open)
+        static void Window(byte[] data, int dw, int dh, int x0, int y0, int W, int H, bool open, byte[] to)
         {
-            int W = w + Pad * 2, H = h + Pad * 2, n = W * H;
-            if (_d.Length < n) { _d = new float[n]; _s = new float[n]; _st = new float[n]; _bu = new float[n]; _tmp = new float[n]; _in = new byte[n]; }
-            if (_out.Length != w * h) _out = new Color32[w * h];
-            int solid = 0, odd = 0;
+            int from = Mathf.Clamp(-x0, 0, W), until = Mathf.Clamp(dw - x0, 0, W);   // the part of a row that lies on the map
             for (int y = 0; y < H; y++)
             {
-                int my = y0 - Pad + y;
-                for (int x = 0; x < W; x++)
-                {
-                    int mx = x0 - Pad + x, i = y * W + x;
-                    byte v = 0;
-                    if (open)
-                    {
-                        if (my < 0) v = Mat.Dirt;
-                        else if (my < dh) v = data[my * dw + (mx < 0 ? 0 : mx >= dw ? dw - 1 : mx)];
-                    }
-                    else if ((uint)mx < (uint)dw && (uint)my < (uint)dh) v = data[my * dw + mx];
-                    byte t = (byte)(v & Mat.TypeMask);
-                    _in[i] = t == 0 ? (byte)0 : (byte)1;
-                    if (t != 0) solid++;
-                    _st[i] = t == Mat.Stone ? 1f : 0f; _bu[i] = (v & Mat.Burnt) != 0 && t != 0 ? 1f : 0f;
-                    if (t == Mat.Stone || _bu[i] > 0) odd++;
-                }
+                int my = y0 + y, r = y * W;
+                if (my < 0 || my >= dh) { Array.Fill(to, open && my < 0 ? Mat.Dirt : Mat.Air, r, W); continue; }
+                if (from > 0) Array.Fill(to, open ? data[my * dw] : Mat.Air, r, from);
+                if (until > from) Buffer.BlockCopy(data, my * dw + x0 + from, to, r + from, until - from);
+                if (until < W) Array.Fill(to, open ? data[my * dw + dw - 1] : Mat.Air, r + until, W - until);
             }
-            if (solid == 0) return false;
-            if (solid == n && odd == 0)
-            {
-                var full = new Color32(255, 0, 0, 128);
-                for (int i = 0; i < _out.Length; i++) _out[i] = full;
-                return true;
-            }
-
-            // How far to the nearest pixel of the other kind: two sweeps.
-            const float Far = 99f, D = 1.41421f;
-            for (int i = 0; i < n; i++) _d[i] = Far;
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
-                {
-                    int i = y * W + x; byte k = _in[i]; float b = _d[i];
-                    if (x > 0) b = Near(b, i - 1, k, 1f);
-                    if (y > 0)
-                    {
-                        b = Near(b, i - W, k, 1f);
-                        if (x > 0) b = Near(b, i - W - 1, k, D);
-                        if (x < W - 1) b = Near(b, i - W + 1, k, D);
-                    }
-                    _d[i] = b;
-                }
-            for (int y = H - 1; y >= 0; y--)
-                for (int x = W - 1; x >= 0; x--)
-                {
-                    int i = y * W + x; byte k = _in[i]; float b = _d[i];
-                    if (x < W - 1) b = Near(b, i + 1, k, 1f);
-                    if (y < H - 1)
-                    {
-                        b = Near(b, i + W, k, 1f);
-                        if (x < W - 1) b = Near(b, i + W + 1, k, D);
-                        if (x > 0) b = Near(b, i + W - 1, k, D);
-                    }
-                    _d[i] = b;
-                }
-            for (int i = 0; i < n; i++) { float q = Mathf.Min(_d[i], 12f); _s[i] = _in[i] != 0 ? q : -q; }
-            Blur(_s, W, H); Blur(_st, W, H); Blur(_st, W, H); Blur(_bu, W, H); Blur(_bu, W, H); Blur(_bu, W, H);
-
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    int i = (y + Pad) * W + x + Pad;
-                    float s = _s[i], gx = (_s[i + 1] - _s[i - 1]) * .5f, gy = (_s[i + W] - _s[i - W]) * .5f;
-                    float lit = Mathf.Exp(-s * s / 27f) * (.5f * gx - .85f * gy);
-                    _out[y * w + x] = new Color32((byte)Mathf.Clamp(127.5f + s * 10.625f, 0, 255), (byte)(_st[i] * 255), (byte)(_bu[i] * 255), (byte)Mathf.Clamp(127.5f + lit * 127f, 0, 255));
-                }
-            return true;
         }
 
-        static float Near(float b, int j, byte k, float step)
+        /// <summary>
+        /// The map of distances for one window. Red: how deep in the ground (12 px either way), green: stone, blue: burnt,
+        /// alpha: light on the slopes. The window has Pad cells more on every side than the picture.
+        /// </summary>
+        [BurstCompile(CompileSynchronously = true)]
+        struct FieldJob : IJob
         {
-            float q = _in[j] == k ? _d[j] + step : step * .5f;
-            return q < b ? q : b;
-        }
+            public const int Air = 0, Full = 1, Mixed = 2;
+            [ReadOnly] public NativeArray<byte> Cells;
+            public int W, H;
+            [WriteOnly] public NativeArray<Color32> Out;
+            [WriteOnly] public NativeArray<int> Kind;
 
-        /// <summary>A small soft blur, 1-2-1 both ways.</summary>
-        static void Blur(float[] a, int W, int H)
-        {
-            for (int y = 0; y < H; y++)
+            public void Execute()
             {
-                int r = y * W;
-                _tmp[r] = a[r]; _tmp[r + W - 1] = a[r + W - 1];
-                for (int x = 1; x < W - 1; x++) _tmp[r + x] = (a[r + x - 1] + 2 * a[r + x] + a[r + x + 1]) * .25f;
+                int n = W * H, solid = 0, stone = 0, burnt = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int v = Cells[i], t = v & Mat.TypeMask;
+                    if (t == 0) continue;
+                    solid++;
+                    if (t == Mat.Stone) stone++;
+                    if ((v & Mat.Burnt) != 0) burnt++;
+                }
+                Kind[0] = solid == 0 ? Air : solid == n && stone + burnt == 0 ? Full : Mixed;
+                if (solid == 0 || solid == n && stone + burnt == 0) return;
+
+                var d = new NativeArray<float>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var s = new NativeArray<float>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var st = new NativeArray<float>(n, Allocator.Temp, NativeArrayOptions.ClearMemory);
+                var bu = new NativeArray<float>(n, Allocator.Temp, NativeArrayOptions.ClearMemory);
+                var tmp = new NativeArray<float>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var k = new NativeArray<byte>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int i = 0; i < n; i++)
+                {
+                    int v = Cells[i], t = v & Mat.TypeMask;
+                    k[i] = (byte)(t != 0 ? 1 : 0);
+                    if (t == Mat.Stone) st[i] = 1;
+                    if (t != 0 && (v & Mat.Burnt) != 0) bu[i] = 1;
+                }
+
+                // How far to the nearest cell of the other kind: two sweeps.
+                const float D = 1.41421f;
+                for (int i = 0; i < n; i++) d[i] = 99f;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        int i = y * W + x; byte q = k[i]; float b = d[i];
+                        if (x > 0) b = Near(b, k[i - 1] == q, d[i - 1], 1f);
+                        if (y > 0)
+                        {
+                            b = Near(b, k[i - W] == q, d[i - W], 1f);
+                            if (x > 0) b = Near(b, k[i - W - 1] == q, d[i - W - 1], D);
+                            if (x < W - 1) b = Near(b, k[i - W + 1] == q, d[i - W + 1], D);
+                        }
+                        d[i] = b;
+                    }
+                for (int y = H - 1; y >= 0; y--)
+                    for (int x = W - 1; x >= 0; x--)
+                    {
+                        int i = y * W + x; byte q = k[i]; float b = d[i];
+                        if (x < W - 1) b = Near(b, k[i + 1] == q, d[i + 1], 1f);
+                        if (y < H - 1)
+                        {
+                            b = Near(b, k[i + W] == q, d[i + W], 1f);
+                            if (x < W - 1) b = Near(b, k[i + W + 1] == q, d[i + W + 1], D);
+                            if (x > 0) b = Near(b, k[i + W - 1] == q, d[i + W - 1], D);
+                        }
+                        d[i] = b;
+                    }
+                for (int i = 0; i < n; i++) { float q = Mathf.Min(d[i], 12f); s[i] = k[i] != 0 ? q : -q; }
+                Blur(s, tmp);
+                if (stone > 0) { Blur(st, tmp); Blur(st, tmp); }
+                if (burnt > 0) { Blur(bu, tmp); Blur(bu, tmp); Blur(bu, tmp); }
+
+                int w = W - Pad * 2, h = H - Pad * 2;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = (y + Pad) * W + x + Pad;
+                        float q = s[i], gx = (s[i + 1] - s[i - 1]) * .5f, gy = (s[i + W] - s[i - W]) * .5f;
+                        float lit = Mathf.Exp(-q * q / 27f) * (.5f * gx - .85f * gy);
+                        Out[y * w + x] = new Color32((byte)Mathf.Clamp(127.5f + q * 10.625f, 0, 255), (byte)(st[i] * 255), (byte)(bu[i] * 255), (byte)Mathf.Clamp(127.5f + lit * 127f, 0, 255));
+                    }
             }
-            for (int x = 0; x < W; x++) { a[x] = _tmp[x]; a[(H - 1) * W + x] = _tmp[(H - 1) * W + x]; }
-            for (int y = 1; y < H - 1; y++)
+
+            static float Near(float b, bool same, float there, float step) => Mathf.Min(b, same ? there + step : step * .5f);
+
+            /// <summary>A small soft blur, 1-2-1 both ways.</summary>
+            void Blur(NativeArray<float> a, NativeArray<float> t)
             {
-                int r = y * W;
-                for (int x = 0; x < W; x++) a[r + x] = (_tmp[r + x - W] + 2 * _tmp[r + x] + _tmp[r + x + W]) * .25f;
+                for (int y = 0; y < H; y++)
+                {
+                    int r = y * W;
+                    t[r] = a[r]; t[r + W - 1] = a[r + W - 1];
+                    for (int x = 1; x < W - 1; x++) t[r + x] = (a[r + x - 1] + 2 * a[r + x] + a[r + x + 1]) * .25f;
+                }
+                for (int x = 0; x < W; x++) { a[x] = t[x]; a[(H - 1) * W + x] = t[(H - 1) * W + x]; }
+                for (int i = W; i < (H - 1) * W; i++) a[i] = (t[i - W] + 2 * t[i] + t[i + W]) * .25f;
             }
         }
 
         // ---------------- lumps ----------------
 
-        sealed class Lump { public FallingIsland F; public Texture2D Field; public Material Mat; public Mesh Mesh; public Transform T; }
+        sealed class Lump { public FallingIsland F; public Texture2D Field; public Material Mat; public Mesh Mesh; public Transform T; public int Stay; }
         readonly List<Lump> _lumps = new List<Lump>();
 
         public void AddLump(FallingIsland f)
@@ -301,23 +350,21 @@ namespace Krotoboom.Game
             var isl = f.Island;
             const int e = 4; // room for the outline
             int w = isl.Width + e * 2, h = isl.Height + e * 2;
-            if (!Field(isl.Pixels, isl.Width, isl.Height, -e, -e, w, h, false)) return;
-            var l = new Lump { F = f, Field = NewField(w, h), Mat = new Material(_proto) { hideFlags = HideFlags.DontSave } };
-            l.Field.SetPixels32(_out); l.Field.Apply(false, true);
+            int W = w + Pad * 2, H = h + Pad * 2;
+            var window = new byte[W * H];
+            Window(isl.Pixels, isl.Width, isl.Height, -e - Pad, -e - Pad, W, H, false, window);
+            var cells = new NativeArray<byte>(window, Allocator.TempJob); var kind = new NativeArray<int>(1, Allocator.TempJob);
+            var px = new NativeArray<Color32>(w * h, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            new FieldJob { Cells = cells, W = W, H = H, Out = px, Kind = kind }.Run();
+            var l = kind[0] == FieldJob.Air ? null : new Lump { F = f, Field = NewField(w, h), Mat = new Material(_proto) { hideFlags = HideFlags.DontSave } };
+            if (l != null) { l.Field.SetPixelData(px, 0); l.Field.Apply(false, true); }
+            cells.Dispose(); kind.Dispose(); px.Dispose();
+            if (l == null) return;
             l.Mat.SetTexture("_Field", l.Field);
             l.Mat.SetVector("_Place", new Vector4(isl.OriginX - e, isl.OriginY - e, w, h));
             l.Mesh = Quad(w, h, 0, 0, 1, 1, f.Cx + e, f.Cy + e);
             l.T = Object("Lump", _root, l.Mesh, l.Mat, Order.Ground + 1).transform;
             _lumps.Add(l);
-        }
-
-        public void RemoveLump(FallingIsland f)
-        {
-            for (int i = _lumps.Count - 1; i >= 0; i--)
-            {
-                if (_lumps[i].F != f) continue;
-                Drop(_lumps[i]); _lumps.RemoveAt(i);
-            }
         }
 
         static void Drop(Lump l) { UnityEngine.Object.Destroy(l.T.gameObject); UnityEngine.Object.Destroy(l.Field); UnityEngine.Object.Destroy(l.Mat); UnityEngine.Object.Destroy(l.Mesh); }
@@ -327,7 +374,12 @@ namespace Krotoboom.Game
             for (int i = _lumps.Count - 1; i >= 0; i--)
             {
                 var l = _lumps[i];
-                if (l.F.Done && !alive.Contains(l.F)) { Drop(l); _lumps.RemoveAt(i); continue; }
+                if (l.F.Done && !alive.Contains(l.F))
+                {
+                    // It is part of the ground again and stays until the ground shows it.
+                    if (l.F.Sunk || Ready || ++l.Stay > 6) { Drop(l); _lumps.RemoveAt(i); }
+                    continue;
+                }
                 l.T.localPosition = new Vector3(l.F.X, l.F.Y, 0);
                 l.T.localRotation = Quaternion.Euler(0, 0, l.F.Angle * Mathf.Rad2Deg);
             }
@@ -335,11 +387,14 @@ namespace Krotoboom.Game
 
         public void Destroy()
         {
+            foreach (var w in _busy) w.Dispose();
+            foreach (var w in _idle) w.Dispose();
+            _busy.Clear(); _idle.Clear();
             foreach (var l in _lumps) Drop(l);
-            foreach (var c in _chunks) if (c != null) { UnityEngine.Object.Destroy(c.Field); UnityEngine.Object.Destroy(c.Mat); }
-            UnityEngine.Object.Destroy(_quad); UnityEngine.Object.Destroy(_proto);
+            foreach (var c in _chunks) if (c != null) { if (c.Field != null) UnityEngine.Object.Destroy(c.Field); UnityEngine.Object.Destroy(c.Mat); }
+            UnityEngine.Object.Destroy(_quad); UnityEngine.Object.Destroy(_proto); UnityEngine.Object.Destroy(_solid);
             foreach (var (t, m, q) in _beyond) { UnityEngine.Object.Destroy(t); UnityEngine.Object.Destroy(m); UnityEngine.Object.Destroy(q); }
-            if (_wall != null) { UnityEngine.Object.Destroy(_wall); UnityEngine.Object.Destroy(_wallMat); UnityEngine.Object.Destroy(_full); _rim.Destroy(); }
+            if (_wall != null) { UnityEngine.Object.Destroy(_wall); UnityEngine.Object.Destroy(_wallMat); _rim.Destroy(); }
         }
     }
 }

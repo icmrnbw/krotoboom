@@ -8,7 +8,7 @@ namespace Krotoboom.Game
     public sealed partial class GameManager
     {
         const int BotTeam = 1;
-        bool BotTurn => _setup.VsBot && _team == BotTeam && _phase != Phase.Menu;
+        bool BotTurn => (_setup.VsBot && _team == BotTeam || _setup.Demo) && _phase != Phase.Menu;
         int _botStage, _botStill, _botWalks;
         float _botT, _botLastX, _curtainAuto;
         bool _botWashed;
@@ -29,7 +29,7 @@ namespace Krotoboom.Game
                         return;
                     }
                     var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = _botWalks < 2;
-                    float error = Level?.BotError ?? .03f; var recent = _botRecent.ToArray(); int day = Level?.Day ?? 99;
+                    float error = Today?.BotError ?? .03f; var recent = _botRecent.ToArray(); int day = Today?.Day ?? 99;
                     _botTask = System.Threading.Tasks.Task.Run(() => Bot.Plan(world, me, rng, error, walk, recent, day));
                     _botStage = 1; _botT = 0;
                     break;

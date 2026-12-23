@@ -567,13 +567,15 @@ namespace Krotoboom.Game
         readonly byte[] _cell = new byte[Side * Side];
         readonly int[] _linkA = new int[Side * Side * 2], _linkB = new int[Side * Side * 2], _stamp = new int[Side * Side * 2];
         readonly List<int> _ends = new List<int>();
-        readonly List<List<Vector2>> _rings = new List<List<Vector2>>();
-        int _stampNow;
+        readonly List<List<Vector2>> _rings = new List<List<Vector2>>(); // used again and again
+        readonly List<Vector2> _ring = new List<Vector2>();
+        readonly Dictionary<int, ulong> _was = new Dictionary<int, ulong>(); // what each chunk was built from
+        int _stampNow, _ringCount;
 
         /// <summary>Marching squares over one chunk of the mask, with a margin of air around it: closed rings.</summary>
         void BuildChunk(int cx, int cy)
         {
-            int x0 = cx * Chunk - Lap - 1, y0 = cy * Chunk - Lap - 1, solid = 0;
+            int x0 = cx * Chunk - Lap - 1, y0 = cy * Chunk - Lap - 1, solid = 0; ulong print = 14695981039346656037UL;
             for (int j = 0; j < Side; j++)
             {
                 int y = y0 + j; bool rim = j == 0 || j == Side - 1 || y < 0 || y >= _mask.Height;
@@ -581,10 +583,12 @@ namespace Krotoboom.Game
                 {
                     int x = x0 + i;
                     byte v = rim || i == 0 || i == Side - 1 || x < 0 || x >= _mask.Width || _mask.Data[y * _mask.Width + x] == 0 ? (byte)0 : (byte)1;
-                    _cell[j * Side + i] = v; solid += v;
+                    _cell[j * Side + i] = v; solid += v; print = (print ^ v) * 1099511628211UL;
                 }
             }
             int key = cy * 10000 + cx;
+            if (_was.TryGetValue(key, out ulong was) && was == print) return; // only the soot on it has changed
+            _was[key] = print;
             _chunks.TryGetValue(key, out var go);
             if (solid == 0) { if (go != null) { Object.DestroyImmediate(go); _chunks.Remove(key); } return; }
 
@@ -608,26 +612,28 @@ namespace Krotoboom.Game
                         case 10: Seg(left, top); Seg(bottom, right); break;
                     }
                 }
-            _rings.Clear();
+            _ringCount = 0;
             foreach (int start in _ends)
             {
                 if (_stamp[start] != _stampNow) continue;
-                var ring = new List<Vector2>(); int at = start, from = -1;
+                _ring.Clear(); int at = start, from = -1;
                 do
                 {
                     int p = at / 2, i = p % Side, j = p / Side;
-                    ring.Add(new Vector2(x0 + i + 0.5f + (at % 2 == 0 ? 0.5f : 0), y0 + j + 0.5f + (at % 2 == 1 ? 0.5f : 0)));
+                    _ring.Add(new Vector2(x0 + i + 0.5f + (at % 2 == 0 ? 0.5f : 0), y0 + j + 0.5f + (at % 2 == 1 ? 0.5f : 0)));
                     _stamp[at] = -1;
                     int next = _linkA[at] == from ? _linkB[at] : _linkA[at];
                     from = at; at = next;
                 } while (at != start && at >= 0 && _stamp[at] == _stampNow);
-                if (ring.Count < 6) continue;
-                ring = SimplifyRing(ring, 0.8f);
+                if (_ring.Count < 6) continue;
+                if (_ringCount == _rings.Count) _rings.Add(new List<Vector2>());
+                var ring = _rings[_ringCount];
+                Thin(_ring, 0.8f, ring);
                 if (ring.Count < 3 || Mathf.Abs(RingArea(ring)) < 5f) continue;
                 for (int i = 0; i < ring.Count; i++) ring[i] *= Scale;
-                _rings.Add(ring);
+                _ringCount++;
             }
-            if (_rings.Count == 0) { if (go != null) { Object.DestroyImmediate(go); _chunks.Remove(key); } return; }
+            if (_ringCount == 0) { if (go != null) { Object.DestroyImmediate(go); _chunks.Remove(key); } return; }
             PolygonCollider2D pc;
             if (go == null)
             {
@@ -639,8 +645,8 @@ namespace Krotoboom.Game
                 pc.sharedMaterial = _groundMat;
             }
             else { go.SetActive(false); pc = go.GetComponent<PolygonCollider2D>(); }
-            pc.pathCount = _rings.Count;
-            for (int i = 0; i < _rings.Count; i++) pc.SetPath(i, _rings[i]);
+            pc.pathCount = _ringCount;
+            for (int i = 0; i < _ringCount; i++) pc.SetPath(i, _rings[i]);
             go.SetActive(true);
         }
 
@@ -653,42 +659,35 @@ namespace Krotoboom.Game
 
         static float RingArea(List<Vector2> r) { float a = 0; for (int i = 0, j = r.Count - 1; i < r.Count; j = i++) a += r[j].x * r[i].y - r[i].x * r[j].y; return a * .5f; }
 
+        bool[] _keep = new bool[512];
+        readonly Stack<(int, int)> _todo = new Stack<(int, int)>();
+
         /// <summary>A closed line with the points left out that hardly matter.</summary>
-        static List<Vector2> SimplifyRing(List<Vector2> r, float eps)
+        void Thin(List<Vector2> r, float eps, List<Vector2> to)
         {
+            int n = r.Count;
+            if (_keep.Length < n) _keep = new bool[n * 2];
+            System.Array.Clear(_keep, 0, n);
             // Cut it at two points far from each other and thin out both halves.
             int far = 0; float best = 0;
-            for (int i = 1; i < r.Count; i++) { float d = (r[i] - r[0]).sqrMagnitude; if (d > best) { best = d; far = i; } }
-            var a = Simplify(r.GetRange(0, far + 1), eps);
-            var tail = r.GetRange(far, r.Count - far); tail.Add(r[0]);
-            var b = Simplify(tail, eps);
-            for (int i = 1; i < b.Count - 1; i++) a.Add(b[i]);
-            return a;
-        }
-
-        static List<Vector2> Simplify(List<Vector2> pts, float eps)
-        {
-            if (pts.Count < 3) return new List<Vector2>(pts);
-            var keep = new bool[pts.Count];
-            keep[0] = keep[pts.Count - 1] = true;
-            var stack = new Stack<(int, int)>();
-            stack.Push((0, pts.Count - 1));
-            while (stack.Count > 0)
+            for (int i = 1; i < n; i++) { float d = (r[i] - r[0]).sqrMagnitude; if (d > best) { best = d; far = i; } }
+            _keep[0] = _keep[far] = true;
+            _todo.Clear(); _todo.Push((0, far)); _todo.Push((far, n));
+            while (_todo.Count > 0)
             {
-                var (a, b) = stack.Pop();
-                float best = 0; int idx = -1;
-                Vector2 pa = pts[a], pb = pts[b], ab = pb - pa;
+                var (a, b) = _todo.Pop();
+                int idx = -1; best = eps;
+                Vector2 pa = r[a], pb = r[b == n ? 0 : b], ab = pb - pa;
                 float len = ab.magnitude;
                 for (int i = a + 1; i < b; i++)
                 {
-                    float d = len < 1e-5f ? (pts[i] - pa).magnitude : Mathf.Abs(ab.x * (pts[i].y - pa.y) - ab.y * (pts[i].x - pa.x)) / len;
+                    float d = len < 1e-5f ? (r[i] - pa).magnitude : Mathf.Abs(ab.x * (r[i].y - pa.y) - ab.y * (r[i].x - pa.x)) / len;
                     if (d > best) { best = d; idx = i; }
                 }
-                if (idx >= 0 && best > eps) { keep[idx] = true; stack.Push((a, idx)); stack.Push((idx, b)); }
+                if (idx >= 0) { _keep[idx] = true; _todo.Push((a, idx)); _todo.Push((idx, b)); }
             }
-            var r = new List<Vector2>();
-            for (int i = 0; i < pts.Count; i++) if (keep[i]) r.Add(pts[i]);
-            return r;
+            to.Clear();
+            for (int i = 0; i < n; i++) if (_keep[i]) to.Add(r[i]);
         }
 
         public void Dispose()

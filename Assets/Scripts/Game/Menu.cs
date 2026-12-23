@@ -12,7 +12,10 @@ namespace Krotoboom.Game
         public bool VsBot;
         /// <summary>The first victory on this day: the next one opens.</summary>
         public bool First;
+        /// <summary>The day of the campaign, null after a free match.</summary>
         public LevelDef Level;
+        /// <summary>Where it was fought, null = the towers.</summary>
+        public LevelDef Place;
         public readonly bool[] Star = new bool[3];
     }
 
@@ -32,6 +35,13 @@ namespace Krotoboom.Game
             for (int i = 0; i < 3; i++) if (star[i]) m |= 1 << i;
             PlayerPrefs.SetInt(Key(day), m); PlayerPrefs.Save();
             return m;
+        }
+
+        /// <summary>Forgets every star and lets the hand show again how to play.</summary>
+        public static void Reset()
+        {
+            foreach (var l in Campaign.Days) PlayerPrefs.DeleteKey(Key(l.Day));
+            Coach.Forget(); PlayerPrefs.Save();
         }
     }
 
@@ -144,7 +154,7 @@ namespace Krotoboom.Game
         }
     }
 
-    public enum MenuAct { None, Campaign, VsBot, HotSeat, Settings, Home, Play, Again, Next, Levels }
+    public enum MenuAct { None, Campaign, VsBot, HotSeat, Settings, Home, Play, Again, Next, Levels, Place, Quit }
 
     /// <summary>The screens around the match: title, the days of the campaign, the card of a day and the results.</summary>
     public sealed class Menu
@@ -153,7 +163,7 @@ namespace Krotoboom.Game
         readonly RectTransform _main, _days, _card, _result;
         Btn _campaign, _bot, _hot, _settings, _daysBack, _cardGo, _cardBack, _again, _next, _home;
         public Stage Stage;
-        /// <summary>The day whose card is open.</summary>
+        /// <summary>The day whose card is open or the place chosen for a free match.</summary>
         public LevelDef Picked;
         float _t;
 
@@ -161,7 +171,7 @@ namespace Krotoboom.Game
         {
             _hud = hud;
             _main = Ui.Fill(hud.Menus, "Main"); _days = Ui.Fill(hud.Menus, "Days"); _card = Ui.Fill(hud.Menus, "Day card"); _result = Ui.Fill(hud.Menus, "Result");
-            BuildMain(); BuildDays(); BuildCard(); BuildResult();
+            BuildMain(); BuildDays(); BuildCard(); BuildResult(); BuildToast();
             Hide();
         }
 
@@ -202,15 +212,20 @@ namespace Krotoboom.Game
 
         sealed class Cell { public Btn B; public RawImage Photo; public Image Frame, Lock, Badge; public Text Number, Name; public readonly Image[] Star = new Image[3]; public LevelDef Level; public float Tilt; }
         readonly List<Cell> _cells = new List<Cell>();
-        Text _daysTotal;
+        Text _daysTotal, _daysTitle, _daysMode; Image _daysStar; Btn _dice;
+        /// <summary>The page serves to choose the place of a free match, against the computer or not.</summary>
+        bool _free; public bool FreeBot { get; private set; }
         const float CellW = 334, CellH = 284;
 
         void BuildDays()
         {
             Ui.Cover(_days, "Paper", new Color(.06f, .042f, .045f, .86f));
-            Ui.Label(_days, "ДНИ КАРНАВАЛА", 76, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1200, 100), Comic.Yellow, TextAnchor.MiddleCenter, true, 4);
+            _daysTitle = Ui.Label(_days, "", 76, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1200, 100), Comic.Yellow, TextAnchor.MiddleCenter, true, 4);
             _daysBack = Ui.Button(_days, new Vector2(0, 1), new Vector2(98, -80), new Vector2(124, 104), icon: "ic_left", iconSize: .5f);
-            Ui.Pic(_days, "ic_star1", new Vector2(1, 1), new Vector2(-232, -76), new Vector2(76, 76));
+            _daysMode = Ui.Label(_days, "", 34, new Vector2(0, 1), new Vector2(186, -80), new Vector2(380, 60), Comic.Bone, TextAnchor.MiddleLeft, pivot: new Vector2(0, .5f));
+            _daysStar = Ui.Pic(_days, "ic_star1", new Vector2(1, 1), new Vector2(-232, -76), new Vector2(76, 76));
+            _dice = Ui.Button(_days, new Vector2(1, 1), new Vector2(-196, -80), new Vector2(320, 104), "Наугад", 38); _dice.Label.rectTransform.anchoredPosition = new Vector2(42, 0);
+            Ui.Pic(_dice.Rt, "ic_dice", new Vector2(0, .5f), new Vector2(66, 1), new Vector2(74, 74));
             _daysTotal = Ui.Label(_days, "", 44, new Vector2(1, 1), new Vector2(-116, -80), new Vector2(160, 60), Comic.Cream, TextAnchor.MiddleCenter, true);
             const int cols = 5; const float w = CellW, h = CellH, gx = 20, gy = 16;
             for (int i = 0; i < Campaign.Days.Length; i++)
@@ -235,18 +250,25 @@ namespace Krotoboom.Game
         LevelDef _now;
 
         /// <param name="fresh">The day that has just been won open, 0 = none; its card comes up by itself.</param>
-        public void ShowDays(int fresh = 0)
+        public void ShowDays(int fresh = 0) { _free = false; Page(fresh); }
+
+        /// <summary>The same page for a free match: every place is open and there are no stars to win.</summary>
+        public void ShowPlaces(bool bot) { _free = true; FreeBot = bot; Page(0); }
+
+        void Page(int fresh)
         {
             Hide(); _t = 0; _now = null;
             _days.gameObject.SetActive(true);
+            _daysTitle.text = _free ? "ГДЕ ВОЮЕМ?" : "ДНИ КАРНАВАЛА"; _daysMode.text = !_free ? "" : FreeBot ? "Против бота" : "Вдвоём";
+            _daysStar.enabled = _daysTotal.enabled = !_free; _dice.Show(_free);
             _daysTotal.text = $"{Progress.Total}/{Campaign.Days.Length * 3}";
             _fresh = fresh; _freshT = 0;
             foreach (var c in _cells)
             {
                 int day = c.Level.Day;
-                bool open = Progress.Open(day);
+                bool open = _free || Progress.Open(day);
                 if (c.Photo.texture == null) { c.Photo.texture = Comic.Tex($"day{day:00}"); c.Photo.enabled = c.Photo.texture != null; }
-                if (open && !Progress.Won(day) && _now == null) _now = c.Level;
+                if (open && !_free && !Progress.Won(day) && _now == null) _now = c.Level;
                 Dress(c, open && day != fresh);
             }
         }
@@ -268,7 +290,8 @@ namespace Krotoboom.Game
             c.Name.color = open ? Comic.Cream : Comic.Hex("776a5c");
             c.Lock.enabled = !open; c.Lock.color = Color.white; c.Lock.rectTransform.localScale = Vector3.one; c.Lock.rectTransform.localRotation = Quaternion.identity;
             int n = Progress.Stars(c.Level.Day);
-            for (int s = 0; s < 3; s++) { c.Star[s].enabled = open; c.Star[s].sprite = Comic.Get(s < n ? "ic_star1" : "ic_star0").Sprite; }
+            c.Badge.gameObject.SetActive(!_free);
+            for (int s = 0; s < 3; s++) { c.Star[s].enabled = open && !_free; c.Star[s].sprite = Comic.Get(s < n ? "ic_star1" : "ic_star0").Sprite; }
         }
 
         void TickDays(float dt)
@@ -392,37 +415,40 @@ namespace Krotoboom.Game
         {
             Hide(); _t = 0; _res = r; _popped = 0;
             _result.gameObject.SetActive(true);
-            bool level = r.Level != null, won = r.Winner == 0, last = level && won && r.Level.Day == Campaign.Days.Length;
-            _resTitle.text = r.Winner < 0 ? "НИЧЬЯ" : last ? "ЭТО ФИНАЛ!" : level || r.VsBot ? won ? "ПОБЕДА!" : "РАЗГРОМ" : won ? "ПОБЕДИЛИ КРАСНЫЕ" : "ПОБЕДИЛИ СИНИЕ";
-            bool two = r.Winner >= 0 && !level && !r.VsBot;
-            _resTitle.fontSize = two ? 72 : level ? 118 : 96;
+            var place = r.Place ?? r.Level;
+            bool level = r.Level != null, won = r.Winner == 0, last = level && won && r.Level.Day == Campaign.Days.Length, two = r.Winner >= 0 && !level && !r.VsBot;
+            _resTitle.text = r.Winner < 0 ? "НИЧЬЯ" : last ? "ЭТО ФИНАЛ!" : two ? won ? "ПОБЕДИЛИ КРАСНЫЕ" : "ПОБЕДИЛИ СИНИЕ" : won ? "ПОБЕДА!" : "РАЗГРОМ";
+            _resTitle.fontSize = two ? 72 : 118;
             _resTitle.color = r.Winner < 0 ? Comic.Cream : won || two ? Comic.Yellow : Comic.Hex("ff6a4a");
-            _resLine.text = level ? won ? r.Level.Won : r.Winner < 0 ? "Победила физика." : Lost[(r.Turns + r.Level.Day) % Lost.Length] : r.Winner < 0 ? "Победила физика." : two ? "Проигравшие готовят закуску." : won ? "Бот просит передышку." : Lost[r.Turns % Lost.Length];
-            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}" + (last ? $". Звёзд {Progress.Total} из {Campaign.Days.Length * 3}" : "") : $"Ходов сыграно: {r.Turns}";
-            _resPhoto.gameObject.SetActive(level); _resRule.enabled = level;
-            if (level) { _resPhoto.texture = Comic.Tex($"day{r.Level.Day:00}w"); _resPhoto.enabled = _resPhoto.texture != null; _resPhoto.color = won ? Color.white : new Color(.55f, .5f, .5f); }
-            _resTitle.rectTransform.anchoredPosition = new Vector2(0, level ? -258 : -104); _resLine.rectTransform.anchoredPosition = new Vector2(0, level ? -368 : -206); _resSub.rectTransform.anchoredPosition = new Vector2(0, level ? -416 : -256);
+            _resLine.text = r.Winner < 0 ? "Победила физика." : level && won ? r.Level.Won : two ? "Проигравшие готовят закуску." : won ? "Бот просит передышку." : Lost[(r.Turns + (place?.Day ?? 0)) % Lost.Length];
+            string turns = $"{r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}";
+            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {turns}" + (last ? $". Звёзд {Progress.Total} из {Campaign.Days.Length * 3}" : "") : (place != null ? place.Title + ". " : "") + $"Сыграно {turns}";
+            _resPhoto.gameObject.SetActive(place != null); _resRule.enabled = place != null;
+            if (place != null) { _resPhoto.texture = Comic.Tex($"day{place.Day:00}w"); _resPhoto.enabled = _resPhoto.texture != null; _resPhoto.color = won || two ? Color.white : new Color(.55f, .5f, .5f); }
+            float up = place != null ? 0 : 160;
+            _resTitle.rectTransform.anchoredPosition = new Vector2(0, -258 + up); _resLine.rectTransform.anchoredPosition = new Vector2(0, -368 + up); _resSub.rectTransform.anchoredPosition = new Vector2(0, -416 + up);
             for (int i = 0; i < 3; i++)
             {
                 _resStar[i].gameObject.SetActive(level); _resGoal[i].gameObject.SetActive(level);
                 _resStar[i].sprite = Comic.Get("ic_star0").Sprite; _resStar[i].rectTransform.localScale = Vector3.one;
                 if (level) { _resGoal[i].text = Goals(r.Level)[i]; _resGoal[i].color = r.Star[i] ? Comic.Cream : Comic.Hex("8b7f70"); }
             }
-            _resBox.sizeDelta = new Vector2(1000, level ? 900 : 490);
+            _resBox.sizeDelta = new Vector2(1000, (level ? 900 : 640) - up);
             var act = After(r);
             _next.Label.text = act == MenuAct.Next ? "Дальше" : act == MenuAct.Levels ? "К дням" : "Ещё раз";
             // A victory offers to do it better, a defeat to choose another day.
-            _list.Show(level); _again.Show(level && act != MenuAct.Again);
-            float x0 = level ? act == MenuAct.Again ? -300 : -350 : -218, wide = level ? act == MenuAct.Again ? 460 : 350 : 420;
+            bool redo = act == MenuAct.Again;
+            _again.Show(!redo);
+            float x0 = redo ? -300 : -350, wide = redo ? 460 : 350;
             _home.Rt.anchoredPosition = new Vector2(x0, 104); _list.Rt.anchoredPosition = new Vector2(x0 + 166, 104);
-            _next.Rt.sizeDelta = new Vector2(wide, 132); _next.Rt.anchoredPosition = new Vector2(x0 + (level ? act == MenuAct.Again ? 166 : 332 : 0) + 91 + wide * .5f, 104);
+            _next.Rt.sizeDelta = new Vector2(wide, 132); _next.Rt.anchoredPosition = new Vector2(x0 + (redo ? 166 : 332) + 91 + wide * .5f, 104);
             float w = _hud.Root.rect.width * .5f, x = Mathf.Min(w - 170, 500 + (w - 500) * .46f);
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = .5f; Stage.Show(true);
             if (r.Winner >= 0)
                 for (int i = 0; i < 3; i++)
                 {
                     bool left = i % 2 == 0;
-                    if (w < 900 && i == 2) break;
+                    if (w < 1050 && i == 2) break;
                     Stage.Add(MoleRig.Names[r.Winner * 3 + i], (left ? -1 : 1) * (i == 2 ? x + 175 : x), 78 + (i == 2 ? 26 : 0), left ? 1 : -1, true);
                 }
             if (won || two) Stage.Confetti(last ? 260 : 170);
@@ -437,6 +463,14 @@ namespace Krotoboom.Game
             {
                 if (_fresh > 0) { var l = _cells[_fresh - 1]; _fresh = 0; Dress(l, true); ShowCard(l.Level); Sound.Ui("pop"); return MenuAct.None; }
                 if (_daysBack.Tap(p)) return MenuAct.Home;
+                if (_free)
+                {
+                    LevelDef was = Picked, to = null;
+                    if (_dice.Tap(p)) { do to = Campaign.Days[Random.Range(0, Campaign.Days.Length)]; while (to == was); }
+                    foreach (var c in _cells) if (to == null && c.B.Tap(p)) to = c.Level;
+                    if (to == null) return MenuAct.None;
+                    Picked = to; return MenuAct.Place;
+                }
                 foreach (var c in _cells)
                     if (c.B.Tap(p)) { if (Progress.Open(c.Level.Day)) { ShowCard(c.Level); Sound.Ui("pop"); } else Sound.Ui("deny"); break; }
                 return MenuAct.None;
@@ -466,6 +500,22 @@ namespace Krotoboom.Game
             return false;
         }
         public bool OnDays => _days.gameObject.activeSelf;
+        public bool OnMain => _main.gameObject.activeSelf;
+
+        // ---------------- a word at the bottom ----------------
+
+        Image _toast; Text _toastText; float _toastT;
+        void BuildToast()
+        {
+            _toast = Ui.Pic(_hud.Menus, "tag", new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(700, 70));
+            _toastText = Ui.Label(_toast.transform, "", 34, Ui.Mid, new Vector2(0, 1), new Vector2(1400, 60), Comic.Cream);
+            _toast.gameObject.SetActive(false);
+        }
+        public void Toast(string s, float seconds = 2.2f)
+        {
+            _toastText.text = s; _toastT = seconds; _toast.gameObject.SetActive(true); _toast.transform.SetAsLastSibling();
+            _toast.rectTransform.sizeDelta = new Vector2(_toastText.preferredWidth + 80, 70);
+        }
         public bool OnResult => _result.gameObject.activeSelf;
 
         static float Bounce(float t) => t <= 0 ? 0 : t < .16f ? Mathf.Lerp(.2f, 1.16f, t / .16f) : t < .28f ? Mathf.Lerp(1.16f, 1, (t - .16f) / .12f) : 1;
@@ -474,6 +524,7 @@ namespace Krotoboom.Game
         {
             float un = Time.unscaledDeltaTime;
             _t += un;
+            if (_toastT > 0 && (_toastT -= un) <= 0) _toast.gameObject.SetActive(false);
             Stage?.Update(Mathf.Min(un, .05f), cam, Mathf.Max(1080, _hud.Root.rect.height));
             if (_main.gameObject.activeSelf)
             {

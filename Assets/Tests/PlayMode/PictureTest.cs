@@ -22,6 +22,7 @@ namespace Krotoboom.Tests
         public IEnumerator Pictures()
         {
             _dir = System.Environment.GetEnvironmentVariable("KROTO_SHOTS");
+            Coach.Off = true;
             if (string.IsNullOrEmpty(_dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("no KROTO_SHOTS or no display");
             Directory.CreateDirectory(_dir);
             string list = System.Environment.GetEnvironmentVariable("KROTO_SCENES");
@@ -53,10 +54,13 @@ namespace Krotoboom.Tests
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
                     case "page": yield return Page(); break;
                     case "shapes": yield return Shapes(); break;
+                    case "new": yield return Newcomer(); break;
+                    case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
             }
             Time.captureFramerate = 0; _gm.Cam.targetTexture = null; _gm.Cam.enabled = true;
+            Coach.Off = false;
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         }
         RenderTexture _rt;
@@ -134,6 +138,35 @@ namespace Krotoboom.Tests
             _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 7 }); yield return Real(1.4f); Shot("page_bot");
             foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
             _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>What there is besides the campaign: a glove that teaches, the places for a free match, a word about the game, the way out.</summary>
+        IEnumerator Newcomer()
+        {
+            _gm.DebugMenu(); yield return Real(.8f); Shot("new_title"); _gm.DebugLeave(); yield return Real(.4f); Shot("new_leave");
+            _gm.MenuView.ShowPlaces(true); yield return Real(1.5f); Shot("new_places");
+            _gm.DebugSettings(true); yield return Real(.1f); Shot("new_settings"); _gm.DebugAbout(0); yield return Real(.1f); Shot("new_about"); _gm.DebugAbout(1); yield return Real(.1f); Shot("new_reset"); _gm.DebugAbout(-1); _gm.DebugSettings(false);
+            Coach.Off = false; Coach.Forget();
+            _gm.DebugMatch(Campaign.Days[0], true, 3); _gm.DebugDismissCurtain(); yield return Wait(1.2f);
+            for (int i = 0; i < 6; i++) { Shot("new_aim" + i); yield return Wait(.5f); }
+            Coach.Learned(Coach.Step.Aim); yield return Wait(.6f); Shot("new_arsenal"); Coach.Learned(Coach.Step.Arsenal); yield return Wait(.7f); Shot("new_walk"); yield return Wait(1.6f); Shot("new_walk2");
+            Coach.Forget(); Coach.Off = true;
+            _gm.DebugFree(Campaign.Days[6], false, 4); yield return Wait(.7f); Shot("new_free0"); _gm.DebugEndIntro(); yield return Wait(.8f); Shot("new_free1");
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(1.6f); Shot("new_result");
+            _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>Every place in the dead of the night and in the rain: is there still something to see?</summary>
+        IEnumerator Night(string only)
+        {
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                _gm.DebugMatch(l, false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.74f); yield return Wait(1.4f); Shot($"night{l.Day:00}_a");
+                float W = _gm.Map.Mask.Width, g = _gm.Map.Ground;
+                _gm.DebugZoom(360, new Vector3(W * .5f, g + 200)); yield return Wait(.2f); Shot($"night{l.Day:00}_b");
+                _gm.DebugWeather(WeatherKind.Rain); yield return Wait(.3f); Shot($"night{l.Day:00}_c");
+            }
         }
 
         IEnumerator Begin()

@@ -23,26 +23,28 @@ namespace Krotoboom.Core
                 return null;
             }
             var f = new FallingIsland { Island = isl, Generation = generation };
-            double sx = 0, sy = 0; int n = 0;
-            int w = isl.Width, h = isl.Height;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    if (Mat.IsSolid(isl.Pixels[y * w + x])) { sx += x + 0.5; sy += y + 0.5; n++; }
+            int n = 0, w = isl.Width, h = isl.Height; var px = isl.Pixels;
+            double sx = 0, sy = 0;
+            for (int y = 0, i = 0; y < h; y++)
+            {
+                int inRow = 0; long at = 0;
+                for (int x = 0; x < w; x++, i++) if ((px[i] & Mat.TypeMask) != 0) { inRow++; at += x; }
+                n += inRow; sx += at + inRow * 0.5; sy += inRow * (y + 0.5);
+            }
             f.Cx = (float)(sx / n); f.Cy = (float)(sy / n);
             double inertia = 0; float r2max = 0;
             var hull = new List<(float, float)>();
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            for (int y = 0, i = 0; y < h; y++)
+                for (int x = 0; x < w; x++, i++)
                 {
-                    if (!Mat.IsSolid(isl.Pixels[y * w + x])) continue;
+                    if ((px[i] & Mat.TypeMask) == 0) continue;
                     float rx = x + 0.5f - f.Cx, ry = y + 0.5f - f.Cy;
                     float r2 = rx * rx + ry * ry;
                     inertia += r2;
                     if (r2 > r2max) r2max = r2;
-                    bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1
-                        || !Mat.IsSolid(isl.Pixels[y * w + x - 1]) || !Mat.IsSolid(isl.Pixels[y * w + x + 1])
-                        || !Mat.IsSolid(isl.Pixels[(y - 1) * w + x]) || !Mat.IsSolid(isl.Pixels[(y + 1) * w + x]);
-                    if (edge) hull.Add((rx, ry));
+                    if (x == 0 || y == 0 || x == w - 1 || y == h - 1
+                        || (px[i - 1] & Mat.TypeMask) == 0 || (px[i + 1] & Mat.TypeMask) == 0
+                        || (px[i - w] & Mat.TypeMask) == 0 || (px[i + w] & Mat.TypeMask) == 0) hull.Add((rx, ry));
                 }
             int stride = Math.Max(1, hull.Count / 1500);
             for (int i = 0; i < hull.Count; i += stride) f.Hull.Add(hull[i]);
@@ -300,19 +302,24 @@ namespace Krotoboom.Core
             int r = (int)Math.Ceiling(f.Radius) + 2;
             int x0 = (int)f.X - r, x1 = (int)f.X + r, y0 = (int)f.Y - r, y1 = (int)f.Y + r;
             var dirty = DirtyRect.Empty;
-            var px = f.Island.Pixels;
+            var px = f.Island.Pixels; int w = f.Island.Width, h = f.Island.Height;
+            x0 = Math.Max(0, x0); x1 = Math.Min(Mask.Width - 1, x1);
             for (int y = Math.Max(0, y0); y <= Math.Min(Mask.Height - 1, y1); y++)
-                for (int x = Math.Max(0, x0); x <= Math.Min(Mask.Width - 1, x1); x++)
+            {
+                // Along a row of the map the place on the piece moves by (c, -sn) with each pixel.
+                float dy = y + 0.5f - f.Y, ox = dy * sn + f.Cx, oy = dy * c + f.Cy; int row = y * Mask.Width;
+                for (int x = x0; x <= x1; x++)
                 {
-                    int li = LocalIndex(f, c, sn, x + 0.5f, y + 0.5f);
-                    if (li < 0) continue;
-                    byte v = px[li];
-                    if (!Mat.IsSolid(v)) continue;
-                    int i = y * Mask.Width + x;
-                    if (Mat.IsSolid(Mask.Data[i])) continue;
-                    Mask.Data[i] = v;
+                    float dx = x + 0.5f - f.X, lx = dx * c + ox, ly = -dx * sn + oy;
+                    if (lx < 0 || ly < 0) continue;
+                    int ix = (int)lx, iy = (int)ly;
+                    if (ix >= w || iy >= h) continue;
+                    byte v = px[iy * w + ix];
+                    if ((v & Mat.TypeMask) == 0 || (Mask.Data[row + x] & Mat.TypeMask) != 0) continue;
+                    Mask.Data[row + x] = v;
                     dirty.Add(x, y);
                 }
+            }
             Dirty.Add(dirty); GroundDirty.Add(dirty);
             f.Done = true;
             LandedIslands.Add(f);
