@@ -5,5 +5,8 @@
         "Unity.Services.CloudSave",
         "PlayerAuthentication"
     ],
-    "autoReferenced": true
+    "autoReferenced": true,
+    "defineConstraints": [
+        "KROTO_ONLINE"
+    ]
 }

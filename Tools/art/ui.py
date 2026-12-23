@@ -1,5 +1,6 @@
 """Interface art: cut-corner plates, icons, title lettering. Units are 1080p interface pixels."""
 from PIL import Image
+from scipy import ndimage
 import fx
 import gear
 from eng import *
@@ -207,6 +208,10 @@ ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again,
 def logo():
     """«КРОТОБУМ» across a burst."""
     w = fx.word('КРОТОБУМ', 4, 210, sx=1.0)
+    full = ndimage.binary_erosion(ndimage.binary_fill_holes(w[..., 3] > 127), iterations=5)     # solid ink behind the letters: no burst inside «Р» and «Б»
+    a = np.where(full, w[..., 3:].squeeze(-1) / 255., 1.)[..., None]
+    w[..., :3] = w[..., :3] * a + np.array([13, 11, 12]) * (1 - a)
+    w[..., 3] = np.where(full, 255, w[..., 3])
     cv = Cv(420, 170, 3.6, 5)
     with cv.push(move(210, 85) @ scale(1.78, .74)):
         fx.boom(cv, 1)

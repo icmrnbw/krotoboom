@@ -13,6 +13,10 @@ All pictures of the game are drawn by these scripts (numpy + OpenCV + Pillow + f
 - `fx.py`    explosions, smoke, fire, water, comic words
 - `bg.py`    ruined city, front line, airship
 - `tiles.py` material sheets for blocks and ground; the game adds edge light, halftone and outline itself
+- `cast.py`  the six moles with their faces, limbs and idle props, cut into parts for the skeleton of the game
+- `ui.py`    plates, icons, stars and the title lettering
+- `panels.py` cuts the pictures of the campaign page out of screenshots of the game (PictureTest, scene `postcards`)
+- `icon.py`  the icon of the game (background, foreground and one-colour layers, a square for the store) and the splash picture, into `Assets/Icon`
 - `reference/` the approved sample frame
 
 Colour rules: ink `#0d0b0c`, sky `#c9563a`/`#7a221c`, bone `#ecd9ae`; red `#d2342a` and blue `#2b74c4` belong to the teams only.

@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace Krotoboom.Game
 {
     /// <summary>
-    /// Evening and night: a small light map (160 x 90, worked out on the CPU) that ComicNight.shader lays over
+    /// Evening and night: a small light map (160 x 90, worked out by a Burst job) that ComicNight.shader lays over
     /// the picture as dots of ink. Lamps, fire, blasts and headlamps burn holes in it.
     /// </summary>
     public sealed class Lighting
@@ -12,12 +15,11 @@ namespace Krotoboom.Game
         struct L { public Vector2 P; public float R, I; public Color C; public float Life, Max; }
         const int W = 160, H = 90;
         readonly Texture2D _tex;
-        readonly Color32[] _px = new Color32[W * H];
         readonly Material _mat;
         readonly Transform _quad;
         readonly MeshRenderer _r;
-        readonly List<L> _frame = new List<L>(), _timed = new List<L>(), _lights = new List<L>();
-        readonly float[] _a = new float[W * H], _cr = new float[W * H], _cg = new float[W * H], _cb = new float[W * H];
+        readonly List<L> _frame = new List<L>(), _timed = new List<L>();
+        NativeArray<L> _lights;
 
         /// <summary>0 = day, 1 = full night; how much the sunset, a storm and fog take away.</summary>
         public float Night, Dusk, Gloom;
@@ -31,7 +33,7 @@ namespace Krotoboom.Game
             _r = _quad.GetComponent<MeshRenderer>(); _r.enabled = false;
         }
 
-        public void Destroy() { Object.Destroy(_tex); Object.Destroy(_mat); }
+        public void Destroy() { Object.Destroy(_tex); Object.Destroy(_mat); if (_lights.IsCreated) _lights.Dispose(); }
 
         /// <summary>A light for this frame only (call every frame for steady lights).</summary>
         public void Add(Vector2 p, float radius, Color c, float intensity = 1f) => _frame.Add(new L { P = p, R = radius, C = c, I = intensity });
@@ -60,41 +62,54 @@ namespace Krotoboom.Game
         void Draw(Camera cam, float dark)
         {
             Scenery.Place(_quad, cam);
-            float h = cam.orthographicSize * 2f, w = h * cam.aspect, sx = w / W, sy = h / H;
+            float h = cam.orthographicSize * 2f, w = h * cam.aspect;
             Vector2 c0 = (Vector2)cam.transform.position - new Vector2(w, h) * .5f;
-            _lights.Clear(); _lights.AddRange(_frame);
-            foreach (var t in _timed) { var l = t; l.I *= Mathf.Clamp01(t.Life / t.Max); _lights.Add(l); }
-            System.Array.Clear(_a, 0, _a.Length); System.Array.Clear(_cr, 0, _a.Length); System.Array.Clear(_cg, 0, _a.Length); System.Array.Clear(_cb, 0, _a.Length);
-            foreach (var l in _lights)
-            {
-                int x0 = Mathf.Max(0, (int)((l.P.x - l.R - c0.x) / sx)), x1 = Mathf.Min(W - 1, (int)((l.P.x + l.R - c0.x) / sx));
-                int y0 = Mathf.Max(0, (int)((l.P.y - l.R - c0.y) / sy)), y1 = Mathf.Min(H - 1, (int)((l.P.y + l.R - c0.y) / sy));
-                if (x0 > x1 || y0 > y1) continue;
-                float inv = 1f / (l.R * l.R);
-                for (int y = y0; y <= y1; y++)
-                {
-                    float wy = c0.y + (y + .5f) * sy - l.P.y;
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        float wx = c0.x + (x + .5f) * sx - l.P.x, d2 = (wx * wx + wy * wy) * inv;
-                        if (d2 >= 1f) continue;
-                        float k = 1f - d2; k *= k * l.I;
-                        int i = y * W + x;
-                        _a[i] += k; _cr[i] += l.C.r * k; _cg[i] += l.C.g * k; _cb[i] += l.C.b * k;
-                    }
-                }
-            }
-            for (int i = 0; i < _px.Length; i++)
-            {
-                float a = _a[i], s = a > 0 ? 255f / a : 0;
-                _px[i] = new Color32((byte)Mathf.Min(255, _cr[i] * s), (byte)Mathf.Min(255, _cg[i] * s), (byte)Mathf.Min(255, _cb[i] * s), (byte)(Mathf.Min(1f, a) * 255));
-            }
-            _tex.SetPixels32(_px);
+            int n = _frame.Count + _timed.Count;
+            if (!_lights.IsCreated || _lights.Length < n) { if (_lights.IsCreated) _lights.Dispose(); _lights = new NativeArray<L>(Mathf.NextPowerOfTwo(Mathf.Max(64, n)), Allocator.Persistent); }
+            for (int i = 0; i < _frame.Count; i++) _lights[i] = _frame[i];
+            for (int i = 0; i < _timed.Count; i++) { var l = _timed[i]; l.I *= Mathf.Clamp01(l.Life / l.Max); _lights[_frame.Count + i] = l; }
+            new MapJob { Lights = _lights, Count = n, Out = _tex.GetRawTextureData<Color32>(), X0 = c0.x, Y0 = c0.y, Sx = w / W, Sy = h / H }.Run();
             _tex.Apply(false, false);
             Color c = Color.Lerp(new Color(.17f, .04f, .06f), new Color(.06f, .08f, .22f), Mathf.Clamp01(Night * 1.6f));
             c = Color.Lerp(c, new Color(.06f, .06f, .08f), Gloom * (1 - Night) * .8f);
             _mat.SetColor("_Dark", c);
             _mat.SetVector("_Shape", new Vector4(dark, 118, cam.aspect, Mathf.Clamp01(Night * 1.5f)));
+        }
+
+        /// <summary>Adds up the lights at every point of the map: their mean colour, and in alpha how bright it is.</summary>
+        [BurstCompile]
+        struct MapJob : IJob
+        {
+            [ReadOnly] public NativeArray<L> Lights;
+            [WriteOnly] public NativeArray<Color32> Out;
+            public int Count; public float X0, Y0, Sx, Sy;
+
+            public void Execute()
+            {
+                var sum = new NativeArray<Vector4>(W * H, Allocator.Temp);
+                for (int i = 0; i < Count; i++)
+                {
+                    var l = Lights[i];
+                    int x0 = Mathf.Max(0, (int)((l.P.x - l.R - X0) / Sx)), x1 = Mathf.Min(W - 1, (int)((l.P.x + l.R - X0) / Sx));
+                    int y0 = Mathf.Max(0, (int)((l.P.y - l.R - Y0) / Sy)), y1 = Mathf.Min(H - 1, (int)((l.P.y + l.R - Y0) / Sy));
+                    float inv = 1f / (l.R * l.R); var c = new Vector4(l.C.r, l.C.g, l.C.b, 1);
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        float dy = Y0 + (y + .5f) * Sy - l.P.y;
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            float dx = X0 + (x + .5f) * Sx - l.P.x, k = Mathf.Max(0, 1f - (dx * dx + dy * dy) * inv);
+                            sum[y * W + x] += c * (k * k * l.I);
+                        }
+                    }
+                }
+                for (int i = 0; i < sum.Length; i++)
+                {
+                    var q = sum[i]; float s = q.w > 0 ? 255f / q.w : 0;
+                    Out[i] = new Color32((byte)Mathf.Min(255, q.x * s), (byte)Mathf.Min(255, q.y * s), (byte)Mathf.Min(255, q.z * s), (byte)(Mathf.Min(1f, q.w) * 255));
+                }
+                sum.Dispose();
+            }
         }
     }
 }

@@ -551,7 +551,7 @@ namespace Krotoboom.Game
             }
             Line($"Версия {Application.version}", 132, 40, 30, Comic.Yellow);
             Line("Игра про кротов, порох и добрососедские отношения. Ни один крот не пострадал: каждый потом выбрался и потребовал реванша.", 58, 90, 31, Comic.Cream);
-            Line("Игра не собирает никаких данных и не выходит в интернет. Прогресс и настройки хранятся только на этом устройстве.", -52, 90, 31, Comic.Bone);
+            Line("Игра не собирает никаких данных и не выходит в интернет. Прогресс и настройки хранятся на этом устройстве и в вашей резервной копии Android, если она включена.", -52, 90, 31, Comic.Bone);
             Line("Сделано на Unity. Шрифт Rubik (The Rubik Project Authors, SIL Open Font License 1.1). Звуковой банк FluidR3 GM (Frank Wen, лицензия MIT).", -170, 120, 27, Comic.Hex("b5a68a"));
             BtnReset = Ui.Button(c, Ui.Mid, new Vector2(-250, -412), new Vector2(560, 100), "", 32, plate: "plate_dim"); _reset = BtnReset.Label;
             BtnAboutDone = Ui.Button(c, Ui.Mid, new Vector2(296, -412), new Vector2(440, 100), "Готово", 40, plate: "plate_red");

@@ -32,8 +32,13 @@ namespace Krotoboom.EditorTools
 
         void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(Dir)) return;
             var t = (TextureImporter)assetImporter;
+            if (assetPath.StartsWith("Assets/Icon/"))
+            {
+                t.textureType = TextureImporterType.Default; t.mipmapEnabled = false; t.npotScale = TextureImporterNPOTScale.None; t.alphaIsTransparency = true;
+                t.maxTextureSize = 4096; t.textureCompression = TextureImporterCompression.Uncompressed;
+            }
+            if (!assetPath.StartsWith(Dir)) return;
             string n = Path.GetFileNameWithoutExtension(assetPath);
             bool sheet = n.StartsWith("sheet_"), data = n == "marks";
             bool tiles = sheet || data || n == "specks", band = n.StartsWith("city") || n.StartsWith("front") || n.StartsWith("water");

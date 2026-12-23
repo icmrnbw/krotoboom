@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Krotoboom.Core
 {
@@ -108,7 +109,7 @@ namespace Krotoboom.Core
             int left = 0, right = 0; float ex = 0;
             foreach (var m in _w.Moles) if (m.Alive && m.Team != _me.Team) { ex += m.X; if (m.X < _me.X + 40) left++; if (m.X > _me.X - 40) right++; }
             int from = right > 0 ? -24 : 26, to = left > 0 ? 84 : 34;      // steps of 3 degrees
-            foreach (var flight in Flights) Lobs(flight, from, to);
+            Lobs(from, to);
             foreach (var foe in _w.Moles) if (foe.Alive && foe.Team != _me.Team) { Aim(foe); Sky(foe); }
             foreach (var p in _piles) if (p.Worth > 20f) Shoot(p);
             Rats();
@@ -128,30 +129,64 @@ namespace Krotoboom.Core
             return _best;
         }
 
-        /// <summary>Everything that flies in an arc: a coarse fan first, then closer round the best shot.</summary>
-        void Lobs(Pick[] flight, int from, int to)
+        struct Shot { public float Score, Angle, Power, X, Y; }
+
+        /// <summary>
+        /// Everything that flies in an arc: a coarse fan first, then closer round the best shot. That is thousands of
+        /// flights, so they are shared out over the threads; nothing is written to the world on the way.
+        /// </summary>
+        void Lobs(int from, int to)
         {
-            bool any = false; foreach (var pick in flight) any |= _taste[(int)pick.Weapon] > 0;
-            if (!any) return;
-            float ba = 0, bp = 0, bs = float.MinValue;
-            void Try(float angle, float power)
+            var kinds = new List<int>();
+            for (int f = 0; f < Flights.Length; f++) foreach (var pick in Flights[f]) if (_taste[(int)pick.Weapon] > 0) { kinds.Add(f); break; }
+            int rows = to - from + 1;
+            var fan = new Shot[kinds.Count * rows][];
+            Share(fan.Length, i =>
             {
-                if (!_w.SimulateShot(_me, flight[0].Weapon, angle, power, 3, out float x, out float y, out var p)) return;
-                if (flight[0].Weapon == WeaponType.Drill) { x += p.VX * World.DrillTime; y += p.VY * World.DrillTime; if (y < _w.WaterY) return; } // goes off inside
-                foreach (var pick in flight)
+                var best = fan[i] = Nothing(Flights[kinds[i / rows]]);
+                for (int p = 0; p < 9; p++) Try(kinds[i / rows], (from + i % rows) * (float)Math.PI / 60f, 0.28f + p * 0.09f, best);
+            });
+            var near = new Shot[kinds.Count][];
+            Share(near.Length, k =>
+            {
+                var best = near[k] = Nothing(Flights[kinds[k]]);
+                var top = new Shot { Score = 4f };
+                for (int i = k * rows; i < (k + 1) * rows; i++)
+                    for (int n = 0; n < best.Length; n++)
+                    {
+                        if (fan[i][n].Score > best[n].Score) best[n] = fan[i][n];
+                        if (fan[i][n].Score > top.Score) top = fan[i][n];
+                    }
+                if (top.Power <= 0) return;
+                for (int a = -2; a <= 2; a++)
+                    for (int p = -2; p <= 2; p++) if (a != 0 || p != 0) Try(kinds[k], top.Angle + a * 0.018f, Math.Min(1f, top.Power + p * 0.03f), best);
+            });
+            for (int k = 0; k < near.Length; k++)
+                for (int n = 0; n < near[k].Length; n++)
                 {
-                    float s = Score(x, y, pick.Radius, pick.Damage);
-                    Offer(pick.Weapon, s, angle, power, x, y);
-                    if (s > bs) { bs = s; ba = angle; bp = power; }
+                    var s = near[k][n];
+                    if (s.Score > float.MinValue) Offer(Flights[kinds[k]][n].Weapon, s.Score, s.Angle, s.Power, s.X, s.Y);
                 }
-            }
-            for (int a = from; a <= to; a++)
-                for (int p = 0; p < 9; p++) Try(a * (float)Math.PI / 60f, 0.28f + p * 0.09f);
-            if (bs < 4f) return;
-            float ca = ba, cp = bp;
-            for (int i = -2; i <= 2; i++)
-                for (int k = -2; k <= 2; k++) if (i != 0 || k != 0) Try(ca + i * 0.018f, Math.Min(1f, cp + k * 0.03f));
         }
+
+        static Shot[] Nothing(Pick[] flight) { var s = new Shot[flight.Length]; for (int i = 0; i < s.Length; i++) s[i].Score = float.MinValue; return s; }
+
+        /// <summary>One shot, scored for every weapon that flies like this; the best for each stays in the list.</summary>
+        void Try(int kind, float angle, float power, Shot[] best)
+        {
+            var flight = Flights[kind];
+            if (!_w.SimulateShot(_me, flight[0].Weapon, angle, power, 3, out float x, out float y, out var p)) return;
+            if (flight[0].Weapon == WeaponType.Drill) { x += p.VX * World.DrillTime; y += p.VY * World.DrillTime; if (y < _w.WaterY) return; } // goes off inside
+            for (int n = 0; n < flight.Length; n++)
+            {
+                float s = Score(x, y, flight[n].Radius, flight[n].Damage);
+                if (s > best[n].Score) best[n] = new Shot { Score = s, Angle = angle, Power = power, X = x, Y = y };
+            }
+        }
+
+        /// <summary>Runs small jobs side by side; two cores are left to the picture.</summary>
+        static void Share(int count, Action<int> job) =>
+            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount - 2)) }, job);
 
         /// <summary>Guns and other things that go straight at somebody.</summary>
         void Aim(Mole foe)

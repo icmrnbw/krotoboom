@@ -1,0 +1,71 @@
+"""Pictures for the page in a store, out of raw shots of the real game.
+
+1. Take the shots:   KROTO_SHOTS=<raw> KROTO_SCENES=store, run the PlayMode test PictureTest (needs a display).
+2. Finish them:      python3 store.py <raw> <out>
+
+icon-512.png, feature-1024x500.png and shot1.png ... shot8.png (1920 x 1080) with a word in the box of a comic narrator.
+"""
+import os
+import sys
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FONT = os.path.join(HERE, '..', '..', 'Assets', 'Resources', 'Fonts', 'Rubik-Black.ttf')
+INK, CREAM, RED = (13, 11, 12), (251, 240, 210), (210, 52, 42)
+
+# raw shot, words, where the box goes (a corner or the middle of an edge)
+SHOTS = [
+    ('towers4', 'Каждый взрыв тут праздник', 'tl'),
+    ('page0', None, None),
+    ('volcano6', 'Вулкан играет сам за себя', 'tl'),
+    ('arsenal0', None, None),
+    ('fair8', 'Ярмарка, салют и порох', 'tl'),
+    ('moon6', 'На Луне всё летит втрое дальше', 'tl'),
+    ('aim0', 'Тяни, целься, отпускай', 'b'),
+    ('frigate4', 'Крепость против фрегата', 'tl'),
+]
+
+
+def box(text, size=58):
+    """The narrator's box: ink on cream with a red edge that slips out below, a little askew."""
+    k = 3
+    f = ImageFont.truetype(FONT, size * k)
+    l, t, r, b = f.getbbox(text)
+    px, py = 34 * k, 22 * k
+    w, h = r - l + 2 * px, b - t + 2 * py
+    m = 26 * k
+    im = Image.new('RGBA', (w + 2 * m, h + 2 * m), INK + (0,))
+    d = ImageDraw.Draw(im)
+    e = 7 * k
+    d.rectangle((m + 10 * k - e, m + 11 * k - e, m + w + 10 * k + e, m + h + 11 * k + e), fill=INK)
+    d.rectangle((m + 10 * k, m + 11 * k, m + w + 10 * k, m + h + 11 * k), fill=RED)
+    d.rectangle((m - e, m - e, m + w + e, m + h + e), fill=INK)
+    d.rectangle((m, m, m + w, m + h), fill=CREAM)
+    d.text((m + px - l, m + py - t), text, font=f, fill=INK)
+    im = im.rotate(1.6, resample=Image.BICUBIC, expand=True)
+    return im.resize((im.width // k, im.height // k), Image.LANCZOS)
+
+
+def main():
+    raw, out = sys.argv[1:3]
+    os.makedirs(out, exist_ok=True)
+    Image.open(os.path.join(HERE, '..', '..', 'Assets', 'Icon', 'full.png')).convert('RGB').resize((512, 512), Image.LANCZOS).save(os.path.join(out, 'icon-512.png'), optimize=True)
+    t = os.path.join(raw, 'store_title3.png')
+    if os.path.exists(t):
+        Image.open(t).convert('RGB').resize((1024, 500), Image.LANCZOS).save(os.path.join(out, 'feature-1024x500.png'), optimize=True)
+    for i, (name, text, at) in enumerate(SHOTS, 1):
+        p = os.path.join(raw, f'store_{name}.png')
+        if not os.path.exists(p):
+            print('no', p)
+            continue
+        im = Image.open(p).convert('RGBA')
+        if text:
+            b = box(text)
+            x = 34 if at == 'tl' else (im.width - b.width) // 2
+            y = 30 if at == 'tl' else im.height - b.height - 40
+            im.alpha_composite(b, (x, y))
+        im.convert('RGB').save(os.path.join(out, f'shot{i}.png'), optimize=True)
+
+
+if __name__ == '__main__':
+    main()

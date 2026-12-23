@@ -4,6 +4,7 @@ Assets/Icon/  fore.png, back.png, mono.png   layers of the Android icon (432 = 1
               full.png                       the whole icon as one square, for old launchers and the store
               splash.png                     the logo on ink for the first second of the start
 """
+import json
 import math
 import os
 import random
@@ -96,8 +97,21 @@ def square(n, seed=1):
     return im[:n, :n]
 
 
+def splash():
+    """The very page the game opens with (Hud.BuildLoading), so that the start has no seam: the logo on ink, 1100 of 2400 wide."""
+    d = os.path.join(OUT, '..', 'Resources', 'Comic')
+    s = next(q for a in json.load(open(os.path.join(d, 'atlas.json')))['atlases'] for q in a['sprites'] if q['n'] == 'logo')
+    t = Image.open(os.path.join(d, 'title.png'))
+    top = t.height - s['y'] - s['h']
+    logo = t.crop((s['x'], top, s['x'] + s['w'], top + s['h'])).resize((1100, 436), Image.LANCZOS)
+    im = Image.new('RGBA', (2400, 1080), (13, 11, 12, 255))
+    im.alpha_composite(logo, (650, 540 - 60 - 218))
+    im.convert('RGB').save(os.path.join(OUT, 'splash.png'), optimize=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    splash()
     N = 432
     b = square(N * 2)
     f = head(N * 2, 108 / 72 * 107, **LOOK)
