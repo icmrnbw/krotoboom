@@ -48,6 +48,7 @@ namespace Krotoboom.Tests
                         var b = w.Blocks[i]; var s = specs[i];
                         if (b.Broken) { bad.Add($"seed {seed} {when}: {b.Mat} #{i} at {s.X:0},{s.Y:0} is gone"); continue; }
                         float d = Math.Max(Math.Abs(b.X - s.X), Math.Abs(b.Y - s.Y) * (s.Loose ? .2f : .5f));
+                        if (!s.Loose && when == "at once" && Math.Abs(b.Y - s.Y) > 6.5f) bad.Add($"seed {seed}: #{i} mat {s.Mat} at {s.X:0},{s.Y:0} had to be lifted by {b.Y - s.Y:0}: something is in its way");
                         if (!s.Loose && d > shift) { shift = d; which = i; }
                     }
                 }

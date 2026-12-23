@@ -251,8 +251,8 @@ namespace Krotoboom.Core
             // The store in the middle: brick below, glass above, powder everywhere.
             var store = k.Build(1190, 1610, y, B(Brick, Glass), B(Concrete, Wood), true, 0, 0, false, true);
             k.Saw(Wood, 1182, 1618, (int)store.Top, 60, 4, true);
-            k.Kegs(1255, store.FloorY(0), 2, 2); k.Kegs(1535, store.FloorY(0), 2, 1); k.Kegs(1500, store.FloorY(1), 3, 2);
-            k.Kegs(640, ours.FloorY(0), 1); k.Kegs(2160, theirs.FloorY(0), 1); k.Kegs(2420, theirs.FloorY(1), 2);
+            k.Kegs(1255, store.FloorY(0), 2, 2); k.Kegs(1492, store.FloorY(0), 2, 1); k.Kegs(1500, store.FloorY(1), 3, 2);  // (never under the foot of the stairs)
+            k.Kegs(604, ours.FloorY(0), 1); k.Kegs(2196, theirs.FloorY(0), 1); k.Kegs(2420, theirs.FloorY(1), 2);
             // Chimneys fall in one piece, whichever way they are told to.
             foreach (float x in new[] { 930f, 1870f })
             {
@@ -320,6 +320,7 @@ namespace Krotoboom.Core
             k.Fill(1160, 960, 1240, day + 40, Mat.Air);                     // the shaft
             var ours = k.Build(645, 1031, 330, B(Wood, Wood, Wood), B(Wood), true, 0, 0, true, true);
             var theirs = k.Build(1369, 1755, 330, B(Wood, Wood, Wood), B(Wood), false, 0, 0, true, true);
+            foreach (float q in new[] { 667f, 1733f }) k.Box(Stone, q - 20, ours.Top, q + 20, ours.Top + 38);   // the stairs hang on the other end of that floor
             k.Rope(1058, 330, 1342, 330);
             // Props in the galleries.
             foreach (var (x, y) in new[] { (250f, 502f), (390f, 502f), (524f, 502f), (300f, 802f), (598f, 802f) })
@@ -452,7 +453,7 @@ namespace Krotoboom.Core
             {
                 float x = s == 0 ? 112 : 2688, d = s == 0 ? 1 : -1;
                 k.Boulder(x, up + 48, 47);
-                k.Poly(Wood, (x + d * 24, up), (x + d * 78, up), (x + d * 46, up + 44)); // a wedge holds it
+                k.Poly(Wood, (x + d * 31, up), (x + d * 85, up), (x + d * 53, up + 44)); // a wedge holds it
             }
             Team(k, 0, l.Reds, (ours.Spot(1, 80), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (505, ours.Top));
             Team(k, 1, l.Blues, (theirs.Spot(1, 80), theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (2295, theirs.Top));
@@ -627,7 +628,7 @@ namespace Krotoboom.Core
             var keep = k.Build(2320, 2720, b, B(Rc, Steel, Rc), B(Rc, Steel, Rc), false, 0, 0);
             k.Merlons(Rc, keep, 36, 36);
             Crates(k, 760, a, 2, 2); Crates(k, 2240, b, 2, 2);
-            k.Kegs(600, ours.FloorY(0), 1); k.Kegs(2400, keep.FloorY(2), 1);
+            k.Kegs(600, ours.FloorY(0), 1); k.Kegs(2424, keep.FloorY(2), 1);
             foreach (float x in new[] { 1230f, 1770f }) { float s = x < 1500 ? -1 : 1; k.Boulder(x, SlopeTop(k, x, 40) + 41, 40); k.Poly(Wood, (x + s * 20, k.Floor(x + s * 20)), (x + s * 66, k.Floor(x + s * 66)), (x + s * 40, k.Floor(x + s * 20) + 34)); }
             Team(k, 0, l.Reds, (ours.Spot(1, 90), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X1 - 60, ours.FloorY(1)));
             Team(k, 1, l.Blues, (keep.Spot(1), keep.FloorY(1)), (keep.Spot(0), keep.FloorY(0)), (2665, keep.Top));
