@@ -1,0 +1,181 @@
+using System.Collections;
+using System.Collections.Generic;
+using Krotoboom.Core;
+using Krotoboom.Game;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Phase = UnityEngine.InputSystem.TouchPhase;
+
+namespace Krotoboom.Tests
+{
+    /// <summary>
+    /// Fingers on a touch screen (the other tests press nothing, a mouse has only one finger): first the moves a player
+    /// makes, then many seconds of up to four fingers anywhere, the Back key and calls that push the game aside.
+    /// </summary>
+    public class FingersTest
+    {
+        Touchscreen _glass; Keyboard _keys; GameManager _gm; int _next = 1;
+        InputSettings.BackgroundBehavior _was;
+#if UNITY_EDITOR
+        InputSettings.EditorInputBehaviorInPlayMode _wasEditor;
+#endif
+
+        IEnumerator Open()
+        {
+            Time.captureFramerate = 60;
+            for (int i = 0; i < 600 && (_gm == null || !_gm.IsReady); i++) { _gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            Assert.That(_gm != null && _gm.IsReady, "the game has started");
+            _gm.Cam.enabled = false;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            _was = InputSystem.settings.backgroundBehavior; InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            _wasEditor = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            _glass = InputSystem.AddDevice<Touchscreen>(); _keys = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+        }
+
+        [TearDown] public void Close()
+        {
+            if (_glass != null) InputSystem.RemoveDevice(_glass); if (_keys != null) InputSystem.RemoveDevice(_keys);
+            _glass = null; _keys = null;
+            InputSystem.settings.backgroundBehavior = _was;
+#if UNITY_EDITOR
+            InputSystem.settings.editorInputBehaviorInPlayMode = _wasEditor;
+#endif
+            Time.captureFramerate = 0; Time.timeScale = 1;
+            if (_gm != null) _gm.Cam.enabled = true;
+        }
+
+        void Send(int id, Phase phase, Vector2 at) => InputSystem.QueueStateEvent(_glass, new TouchState { touchId = id, phase = phase, position = at, pressure = 1 });
+        int Down(Vector2 at) { int id = _next++; Send(id, Phase.Began, at); return id; }
+        void Move(int id, Vector2 at) => Send(id, Phase.Moved, at);
+        void Up(int id, Vector2 at) => Send(id, Phase.Ended, at);
+        static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+        static Vector2 Of(RectTransform r) => RectTransformUtility.WorldToScreenPoint(Ui.HitCamera, r.TransformPoint(r.rect.center));
+        static Vector2 Of(Btn b) => Of(b.Rt);
+        Vector2 OfMole() => _gm.Cam.WorldToScreenPoint(new Vector3(_gm.ActiveMole.X, _gm.ActiveMole.Y + World.HandY, 0));
+        IEnumerator Tap(Vector2 at) { int id = Down(at); yield return Frames(4); Up(id, at); yield return Frames(3); }
+        void Back(bool down) => InputSystem.QueueStateEvent(_keys, down ? new KeyboardState(Key.Escape) : new KeyboardState());
+
+        /// <summary>A match for two, the curtain lifted, the first mole ready to act.</summary>
+        IEnumerator Match(int seed)
+        {
+            _gm.DebugMatch(null, false, seed); yield return Frames(20);
+            for (int i = 0; i < 400 && _gm.PhaseName != "Play"; i++) { if (_gm.PhaseName is "Intro" or "Curtain" && i % 30 == 0) yield return Tap(new Vector2(Screen.width * .5f, Screen.height * .5f)); yield return null; }
+            Assert.That(_gm.PhaseName, Is.EqualTo("Play"), "a tap lifts the curtain");
+            yield return Frames(40);
+        }
+
+        [UnityTest, Timeout(600000)]
+        public IEnumerator EveryMoveOfTheFingers()
+        {
+            yield return Open(); yield return Match(3);
+            var hud = _gm.HudView; var me = _gm.ActiveMole; int dir = me.Team == 0 ? 1 : -1;
+
+            // One finger walks, another jumps at the same time.
+            float x = me.X; int walk = Down(Of(dir > 0 ? hud.BtnRight : hud.BtnLeft)); yield return Frames(30);
+            Assert.That((me.X - x) * dir, Is.GreaterThan(8), "a held arrow walks");
+            var jump = Of(hud.BtnJump); int second = Down(jump); bool air = false;
+            for (int i = 0; i < 12; i++) { yield return null; air |= !me.Grounded; }
+            Assert.That(air, "a second finger jumps while the first one walks");
+            Up(second, jump); yield return Frames(20);
+            x = me.X; yield return Frames(20); Assert.That(Mathf.Abs(me.X - x), Is.GreaterThan(3), "still walking after the jump");
+            // The finger slips off the arrow: the mole stops.
+            Move(walk, new Vector2(Screen.width * .5f, Screen.height * .7f)); yield return Frames(90);
+            x = me.X; yield return Frames(20); Assert.That(Mathf.Abs(me.X - x), Is.LessThan(3), "no finger on the arrow, no walking");
+            Up(walk, new Vector2(Screen.width * .5f, Screen.height * .7f)); yield return Frames(5);
+
+            // A tap shorter than one frame still counts (slow phones).
+            var w = Of(hud.BtnWeapon); int quick = Down(w); Up(quick, w); yield return Frames(4);
+            Assert.That(hud.WeaponMenuGo.activeSelf, "a very short tap opens the arsenal");
+            yield return Tap(new Vector2(Screen.width * .5f, Screen.height * .97f));
+            if (hud.WeaponMenuGo.activeSelf) yield return Tap(w);
+            Assert.That(!hud.WeaponMenuGo.activeSelf, "and it closes again");
+
+            // Two fingers apart: closer; together: further.
+            _gm.DebugWeapon(WeaponType.Rocket, false); yield return Frames(40);
+            Vector2 mid = new Vector2(Screen.width * .5f, Screen.height * .8f), off = new Vector2(Screen.width * .05f, 0);
+            float size = _gm.Cam.orthographicSize; int a = Down(mid - off), b = Down(mid + off); yield return Frames(3);
+            for (int i = 1; i <= 20; i++) { Move(a, mid - off * (1 + i * .1f)); Move(b, mid + off * (1 + i * .1f)); yield return null; }
+            yield return Frames(3);
+            Assert.That(_gm.Cam.orthographicSize, Is.LessThan(size * .75f), "two fingers apart bring the picture closer");
+            Up(a, mid - off * 3); Up(b, mid + off * 3); yield return Frames(5);
+            _gm.DebugFollow(); yield return Frames(60);
+
+            // The slingshot. The phone takes the finger away: no shot. Then in earnest, with another finger on the glass.
+            float pull = Screen.height * .3f; var aim = new Vector2(-dir * .95f, -.3f).normalized * pull;
+            int f = Down(OfMole()); yield return Frames(2);
+            for (int i = 1; i <= 10; i++) { Move(f, OfMole() + aim * i / 10f); yield return null; }
+            Assert.That(_gm.IsAiming, "pulling back from the mole aims");
+            Send(f, Phase.Canceled, OfMole() + aim); yield return Frames(4);
+            Assert.That(!_gm.IsAiming && !_gm.ShotFired, "a finger that the phone took away does not shoot");
+            f = Down(OfMole()); yield return Frames(2);
+            for (int i = 1; i <= 10; i++) { Move(f, OfMole() + aim * i / 10f); yield return null; }
+            int other = Down(mid); yield return Frames(3); Assert.That(_gm.IsAiming, "another finger does not disturb the aim");
+            Up(other, mid); yield return Frames(3); Assert.That(_gm.IsAiming && !_gm.ShotFired, "nor does lifting it");
+            Up(f, OfMole() + aim); yield return Frames(4);
+            Assert.That(_gm.ShotFired, "letting go shoots");
+            yield return Frames(60);
+            Assert.That(_gm.SimWorld.Moles.Count, Is.EqualTo(6));
+        }
+
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator FingersAnywhere([Values(1, 2, 3, 4)] int seed)
+        {
+            yield return Open();
+            var rnd = new System.Random(seed); float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            Vector2 Any() => new Vector2(R(0, Screen.width), R(0, Screen.height));
+            var graphics = new List<Graphic>();
+            Vector2 Somewhere()
+            {
+                double k = rnd.NextDouble();
+                if (k < .25 && _gm.ActiveMole != null) return OfMole() + new Vector2(R(-20, 20), R(-20, 20));
+                if (k > .7) return Any();
+                graphics.Clear(); foreach (var g in Object.FindObjectsByType<Graphic>(FindObjectsSortMode.None)) if (g.isActiveAndEnabled) graphics.Add(g);
+                return graphics.Count == 0 ? Any() : Of(graphics[rnd.Next(graphics.Count)].rectTransform);
+            }
+
+            var fingers = new List<(int id, Vector2 at, Vector2 step, int left)>();
+            var seen = new HashSet<string>(); int away = 0, shots = 0; bool fired = false;
+            for (int part = 0; part < 4; part++)
+            {
+                if (part == 0) _gm.DebugMenu();
+                else if (part == 1) _gm.DebugFree(Campaign.Days[rnd.Next(Campaign.Days.Length)], true, seed);
+                else if (part == 2) _gm.DebugFree(Campaign.Days[rnd.Next(Campaign.Days.Length)], false, seed + 10);
+                else _gm.DebugMatch(Campaign.Days[rnd.Next(Campaign.Days.Length)], true, seed + 20);
+                yield return Frames(10);
+                for (int n = 0; n < 1500; n++)
+                {
+                    for (int i = fingers.Count - 1; i >= 0; i--)
+                    {
+                        var (id, at, step, left) = fingers[i]; at += step; left--;
+                        if (left <= 0) { Send(id, rnd.Next(10) == 0 ? Phase.Canceled : Phase.Ended, at); fingers.RemoveAt(i); }
+                        else { Move(id, at); fingers[i] = (id, at, step, left); }
+                    }
+                    if (fingers.Count < 4 && rnd.Next(fingers.Count == 0 ? 6 : 40) == 0)
+                    {
+                        var at = Somewhere(); int left = rnd.Next(3) == 0 ? rnd.Next(1, 4) : rnd.Next(4, 60);
+                        var step = rnd.Next(2) == 0 ? Vector2.zero : new Vector2(R(-1, 1), R(-1, 1)) * Screen.height * .02f;
+                        fingers.Add((Down(at), at, step, left));
+                    }
+                    if (n % 397 == 200) Back(true); if (n % 397 == 203) Back(false);
+                    if (n % 611 == 400) { _gm.SendMessage("OnApplicationPause", true); away++; } if (n % 611 == 420) _gm.SendMessage("OnApplicationPause", false);
+                    yield return null;
+                    if (_gm.ShotFired && !fired) shots++; fired = _gm.ShotFired; seen.Add(_gm.PhaseName);
+                }
+            }
+            foreach (var f in fingers) Up(f.id, f.at);
+            yield return Frames(5);
+            Time.timeScale = 1; _gm.DebugMenu(); yield return Frames(30);
+            Assert.That(_gm.MenuView.Open, "the menu still opens after all that");
+            Debug.Log($"[fingers] seed {seed}: {_next - 1} touches, {shots} shots, sent away {away} times, phases {string.Join(", ", seen)}");
+            Assert.That(shots, Is.GreaterThan(0), "somebody has fired");
+        }
+    }
+}

@@ -9,7 +9,8 @@ namespace Krotoboom.Game
     /// <summary>Fingers, mouse and keys: aiming like a slingshot, moving the camera, pressing plates.</summary>
     public sealed partial class GameManager
     {
-        struct Ptr { public int Id; public Vector2 Pos; public bool Began, Ended; }
+        /// <summary>Lost = the phone took the finger away (a call, the bar with notices, a swipe back): nothing it was about to do is done.</summary>
+        struct Ptr { public int Id; public Vector2 Pos; public bool Began, Ended, Lost; }
         readonly List<Ptr> _ptrs = new List<Ptr>(), _free = new List<Ptr>();
         readonly HashSet<int> _uiPointers = new HashSet<int>();
         int _aimPointer = int.MinValue, _panPointer = int.MinValue, _tapPointer = int.MinValue;
@@ -29,7 +30,8 @@ namespace Krotoboom.Game
                 {
                     Id = t.touchId, Pos = t.screenPosition,
                     Began = ph == UnityEngine.InputSystem.TouchPhase.Began,
-                    Ended = ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled
+                    Ended = ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled,
+                    Lost = ph == UnityEngine.InputSystem.TouchPhase.Canceled
                 });
             }
             if (_ptrs.Count == 0 && Mouse.current != null)
@@ -115,7 +117,7 @@ namespace Krotoboom.Game
                     if (p.Ended)
                     {
                         _aimPointer = int.MinValue;
-                        bool shoot = _aiming && _aimPower > .06f && _phase == Phase.Play;
+                        bool shoot = _aiming && !p.Lost && _aimPower > .06f && _phase == Phase.Play;
                         _aiming = false;
                         if (shoot) { Fire(); Teach(Coach.Step.Aim); Coach.Shot(); }
                     }
@@ -129,7 +131,7 @@ namespace Krotoboom.Game
                 if (p.Ended && p.Id == _tapPointer)
                 {
                     _tapPointer = int.MinValue;
-                    if (Vector2.Distance(p.Pos, _tapStart) < Screen.height * .03f && Time.unscaledTime - _tapStartTime < .5f) OnMapTap(p.Pos, canAct);
+                    if (!p.Lost && Vector2.Distance(p.Pos, _tapStart) < Screen.height * .03f && Time.unscaledTime - _tapStartTime < .5f) OnMapTap(p.Pos, canAct);
                 }
                 if (p.Ended)
                 {
