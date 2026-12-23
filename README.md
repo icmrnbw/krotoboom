@@ -23,7 +23,7 @@
 
     unity run . -- -nographics -buildTarget Android -executeMethod Krotoboom.EditorTools.BuildScript.BuildAndroidApk
 
-`BuildAndroidBundle` делает `.aab` для Google Play, `BuildAndroidBoth` оба файла сразу, `BuildLinux` версию для компьютера, собранную как телефонная (для неё добавьте на время пакеты `com.unity.sdk.linux-x86_64` и `com.unity.toolchain.linux-x86_64-linux` 1.1.1).
+`BuildAndroidBundle` делает `.aab` для Google Play, `BuildAndroidBoth` оба файла сразу, `BuildLinux` версию для компьютера, собранную как телефонная (для неё добавьте на время пакеты `com.unity.sdk.linux-x86_64` и `com.unity.toolchain.linux-x86_64-linux` 1.1.1). С ключом `-force-vulkan` она рисует тем же способом, что телефоны; на машине без видеокарты нужны ещё `-force-device-index 0` и пакет `mesa-vulkan-drivers`.
 Куда сложить: переменная `KROTO_OUTPUT`. Подпись: `KROTO_KEYSTORE`, `KROTO_KEYSTORE_PASS`, `KROTO_KEY_ALIAS`, `KROTO_KEY_PASS` (без них ключ отладочный).
 Версия и её номер стоят в `Assets/Editor/ProjectSetup.cs`; номер (`VersionCode`) растёт с каждой сборкой, которая куда-то уходит.
 

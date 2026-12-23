@@ -11,7 +11,8 @@ namespace Krotoboom.EditorTools
     /// Headless builds.
     /// unity run . -- -nographics -buildTarget Android -executeMethod Krotoboom.EditorTools.BuildScript.BuildAndroidApk
     /// BuildAndroidBundle makes the .aab for Google Play, BuildAndroidBoth one after the other, BuildLinux a player that
-    /// is put together like the phone's (IL2CPP, stripped) to try out on a computer.
+    /// is put together like the phone's (IL2CPP, stripped) to try out on a computer. Started with -force-vulkan it also draws
+    /// the way phones do.
     /// Signing comes from env vars KROTO_KEYSTORE, KROTO_KEYSTORE_PASS, KROTO_KEY_ALIAS, KROTO_KEY_PASS.
     /// Without them the APK is signed with the debug key. Output path: KROTO_OUTPUT (default Builds/Android/Krotoboom.apk).
     /// </summary>
@@ -27,7 +28,7 @@ namespace Krotoboom.EditorTools
             ProjectSetup.Common(linux);
             PlayerSettings.SetScriptingBackend(linux, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
-            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLCore });
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLCore, UnityEngine.Rendering.GraphicsDeviceType.Vulkan });
             string output = Environment.GetEnvironmentVariable("KROTO_OUTPUT");
             if (string.IsNullOrEmpty(output)) output = "Builds/Linux/Krotoboom.x86_64";
             Build(output, BuildTarget.StandaloneLinux64, false);
