@@ -189,9 +189,10 @@ namespace Krotoboom.Game
             if (k != _weatherWas) { _weatherWas = k; _weather.sprite = Comic.Get(WeatherIcon(k)).Sprite; }
         }
         int _turnWas = -1, _ofWas = -1;
-        /// <param name="of">The turns to win a star, 0 = nobody counts.</param>
+        /// <param name="of">The turns to win a star, 0 = nobody counts. Once they are gone nobody counts any more.</param>
         public void SetTurn(int n, int of)
         {
+            if (n > of) of = 0;
             if (n == _turnWas && of == _ofWas) return;
             _turnWas = n; _ofWas = of; _turn.text = of > 0 ? $"ХОД {n}/{of}" : $"ХОД {n}";
         }
@@ -400,6 +401,7 @@ namespace Krotoboom.Game
             _news.gameObject.SetActive(true); TickNews(0);
         }
 
+        public bool NewsOn => _news.gameObject.activeSelf;
         void TickNews(float dt)
         {
             if (!_news.gameObject.activeSelf) return;

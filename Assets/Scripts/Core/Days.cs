@@ -47,7 +47,7 @@ namespace Krotoboom.Core
             {
                 Day = 6, Title = "Шахта", Story = "Авиация сюда не долетит. Зато долетит всё, что висит под потолком.",
                 Won = "Свет в конце туннеля оказался взрывом.",
-                Build = Maps.Mine, Look = "Iron", BlueHp = 90, Turns = 8, BotError = .045f, Hour = .3f, HourStep = .03f,
+                Build = Maps.Mine, Look = "Iron", BlueHp = 75, Turns = 8, BotError = .045f, Hour = .3f, HourStep = .02f, Darkness = .5f,
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef
@@ -59,9 +59,9 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 8, Title = "Две башни", Story = "Классика. Шесть этажей у них, шесть у нас. К вечеру будет меньше.",
+                Day = 8, Title = "Две башни", Story = "Классика. Шесть этажей у них, шесть у нас, и порох на складе. К вечеру этажей будет меньше.",
                 Won = "Осталась одна башня. Ну, почти.",
-                Build = (seed, l) => Maps.TwoTowers(seed, 3), Look = "City", BlueHp = 100, Turns = 9, BotError = .038f, Hour = .15f, HourStep = .07f,
+                Build = Maps.OldTowers, Look = "City", RedHp = 85, BlueHp = 80, Turns = 10, BotError = .038f, Hour = .15f, HourStep = .07f,
             },
             new LevelDef
             {
@@ -95,7 +95,7 @@ namespace Krotoboom.Core
             {
                 Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, совести тоже. Снаряды летят втрое дальше, кроты тоже.",
                 Won = "Маленький шаг для крота, большой бабах для Луны.",
-                Build = Maps.Moon, Look = "Moon", BlueHp = 110, Turns = 9, BotError = .025f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
+                Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 9, BotError = .025f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,
             },
             new LevelDef
@@ -338,10 +338,10 @@ namespace Krotoboom.Core
             // A winding tower over the shaft.
             int foot = k.Strut(Wood, 1110, day, 1172, day + 210, 16, 12), other = k.Bolt(k.Strut(Wood, 1290, day, 1228, day + 210, 16, 12), foot);
             k.Bolt(k.Pole(Wood, 1150, day + 206, 1250, day + 222), foot); k.Bolt(k.Pole(Wood, 1132, day + 90, 1268, day + 102), other);
-            k.Cart(520, k.Floor(520, 560), 2); k.Cart(1880, k.Floor(1880, 560), 2);
+            k.Cart(262, k.Floor(262, 860), 2); k.Cart(2138, k.Floor(2138, 860), 2);
             k.Kegs(990, ours.FloorY(1), 1); k.Kegs(1410, theirs.FloorY(1), 1); k.Kegs(1700, theirs.FloorY(0), 2);
-            Team(k, 0, l.Reds, (740, ours.Top), (330, k.Floor(330, 560)), (420, k.Floor(420, 860)));
-            Team(k, 1, l.Blues, (1660, theirs.Top), (2070, k.Floor(2070, 560)), (1980, k.Floor(1980, 860)));
+            Team(k, 0, l.Reds, (740, ours.Top), (600, k.Floor(600, 860)), (430, k.Floor(430, 560)));
+            Team(k, 1, l.Blues, (1660, theirs.Top), (1800, k.Floor(1800, 860)), (1970, k.Floor(1970, 560)));
             return k.Map;
         }
 
@@ -381,6 +381,22 @@ namespace Krotoboom.Core
             for (int i = 0; i < 3; i++) k.Loose(k.Keg(1300 + (i - 1) * 29, raft.Deck + 35));
             k.Trim(raft);
             return k.Map;
+        }
+
+        // ---------------- 8. the two towers ----------------
+
+        /// <summary>The towers of the free match, with powder stored on some of the floors.</summary>
+        public static GameMap OldTowers(int seed, LevelDef l)
+        {
+            var map = TwoTowers(seed, l.Reds);
+            float first = map.Ground + TwoTowersMap.Slab;
+            void Keg(int floor, float fromEnemy)            // counted from the side that looks at the other tower
+            {
+                float y = first + floor * TwoTowersMap.FloorHeight + 17.5f, x = 330 + TwoTowersMap.TowerWidth - fromEnemy;
+                map.Mask.BlockSpecs.Add(World.Keg(x, y)); map.Mask.BlockSpecs.Add(World.Keg(TwoTowersMap.Width - x, y));
+            }
+            Keg(5, 46); Keg(5, 75); Keg(3, 46); Keg(2, 380); Keg(2, 351); Keg(1, 46);
+            return map;
         }
 
         // ---------------- 9. ice floes ----------------

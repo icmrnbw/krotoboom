@@ -54,18 +54,19 @@ namespace Krotoboom.Game
         }
 
         static readonly Palette Dusk = Make("dd7434", "471428", "f5b45a", "93383a", "401624", "180d14");
-        static readonly Palette Night = Make("33406b", "10121f", "dfe3d6", "262f4e", "151a2c", "0a0b12", "b9bdd6", "a8b4dc", .15f);
+        /// <summary>Moonlight: blue, but light enough to see who stands where.</summary>
+        static readonly Palette Night = Make("6680cc", "26336e", "eef1e2", "42528c", "2b3768", "161a30", "d2d8f2", "bccaf0", .15f);
 
         /// <summary>Every place looks different in the evening, at night, in rain, snow and fog.</summary>
         public static Palette At(in Palette day, float dusk, float night, float rain, float fog, float snow)
         {
             if (day.Space) return day;
             var p = Lerp(day, Dusk, dusk * .72f);
-            var n = Night; n.Low = Color.Lerp(n.Low, day.High, .18f); n.City0 = Color.Lerp(n.City0, day.City1, .2f);
+            var n = Night; n.Low = Color.Lerp(n.Low, day.High, .14f); n.City0 = Color.Lerp(n.City0, day.City1, .16f);
             p = Lerp(p, n, night);
             p.Moon = Mathf.Clamp01(night * 2 - .6f);
-            float dark = 1 - .55f * night;
-            Color grey = new Color(.40f * dark, .37f * dark, .37f * dark), greyHigh = new Color(.15f * dark, .135f * dark, .145f * dark);
+            Color dark = Color.Lerp(Color.white, new Color(.70f, .80f, 1.18f), night); // clouds, fog and snow are blue at night
+            Color grey = new Color(.40f, .37f, .37f) * dark, greyHigh = new Color(.15f, .135f, .145f) * dark;
             p.Low = Color.Lerp(p.Low, grey, rain * .72f); p.High = Color.Lerp(p.High, greyHigh, rain * .8f);
             p.City0 = Color.Lerp(p.City0, grey * .72f, rain * .7f); p.City1 = Color.Lerp(p.City1, greyHigh * .95f, rain * .6f);
             p.DiscA *= 1 - Mathf.Clamp01(rain * 1.5f);

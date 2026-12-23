@@ -40,11 +40,13 @@ namespace Krotoboom.Game
         public void Flash(Vector2 p, float radius, Color c, float seconds, float intensity = 1f) =>
             _timed.Add(new L { P = p, R = radius, C = c, I = intensity, Life = seconds, Max = seconds });
 
-        public bool On => Night * .95f + Dusk * .22f + Gloom * .4f > .03f;
+        /// <summary>How thick the ink lies. Even at midnight everybody has to be seen: the moon is always out in this war.</summary>
+        float Dark => Mathf.Clamp01(Night * .66f + Dusk * .18f + Gloom * .3f * (1 - Night * .5f));
+        public bool On => Dark > .03f;
 
         public void Update(float dt, Camera cam)
         {
-            float dark = Mathf.Clamp01(Night * .95f + Dusk * .22f + Gloom * .4f);
+            float dark = Dark;
             _r.enabled = dark > .03f;
             if (_r.enabled) Draw(cam, dark);
             _frame.Clear();
@@ -89,7 +91,7 @@ namespace Krotoboom.Game
             }
             _tex.SetPixels32(_px);
             _tex.Apply(false, false);
-            Color c = Color.Lerp(new Color(.17f, .04f, .06f), new Color(.045f, .055f, .14f), Mathf.Clamp01(Night * 1.6f));
+            Color c = Color.Lerp(new Color(.17f, .04f, .06f), new Color(.06f, .08f, .22f), Mathf.Clamp01(Night * 1.6f));
             c = Color.Lerp(c, new Color(.06f, .06f, .08f), Gloom * (1 - Night) * .8f);
             _mat.SetColor("_Dark", c);
             _mat.SetVector("_Shape", new Vector4(dark, 118, cam.aspect, Mathf.Clamp01(Night * 1.5f)));

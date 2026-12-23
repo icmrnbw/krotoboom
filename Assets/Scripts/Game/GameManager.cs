@@ -401,7 +401,7 @@ namespace Krotoboom.Game
                 _settleTime = _world.IsSettled(_settleTotal) ? _settleTime + dt : 0;
                 _settleTotal += dt;
                 // Let the player take in the damage before the next turn, but never let a turn hang.
-                if (_settleTime > 1.4f || _settleTotal > 16f) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
+                if (_settleTime > 1.4f && !_hud.NewsOn || _settleTotal > 16f) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
             }
             if (_phase == Phase.GameOver) UpdateOver();
 

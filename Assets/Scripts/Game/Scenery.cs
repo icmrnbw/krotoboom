@@ -19,6 +19,7 @@ namespace Krotoboom.Game
         readonly SpriteMesh _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs;
         readonly Spr _disc = Comic.Get("disc"), _ember = Comic.Get("ember");
         readonly float _ground;
+        Vector2 _drift;
         readonly bool _noCity;
         readonly GameMap _map;
         bool Fair => _map.Horizon == "front_fair";
@@ -134,10 +135,11 @@ namespace Krotoboom.Game
             if (Fair) Salute(dt, at, ay, s);
             Airship(at, ay, t, s);
 
-            // Ash drifts down in front of the city.
+            // Ash drifts down in front of the city; it stays fine when the camera comes close.
             _specks.Clear();
-            float u0 = (_view.xMin - at.x * .4f - t * _w.Wind * 5f) / 512f, v0 = (_view.yMin - at.y * .4f + t * 9f) / 512f;
-            if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / 512f, v0 + _view.height / 512f, White);
+            _drift += dt * new Vector2(-_w.Wind * 5f, 9f) / 512f;
+            float grain = 512f * Mathf.Clamp(h / 300f, .62f, 1.5f), u0 = (at.x * .6f) / 512f + _drift.x - _view.width * .5f / grain, v0 = (at.y * .6f) / 512f + _drift.y - _view.height * .5f / grain;
+            if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / grain, v0 + _view.height / grain, Color.Lerp(new Color(1, 1, 1, _noCity ? .7f : 1), new Color(.62f, .68f, .92f, _noCity ? .5f : .75f), Night));
             _specks.Flush();
 
             Water(t);

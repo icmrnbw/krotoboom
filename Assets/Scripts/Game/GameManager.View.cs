@@ -224,13 +224,27 @@ namespace Krotoboom.Game
             float f = 1f - Mathf.Exp(-dt * .7f);
             _night = Mathf.Lerp(_night, nT, f); _dusk = Mathf.Lerp(_dusk, dT, f);
             if (!_light.On) return;
-            if (_scenery.Moon.z > 0) _light.Add(_scenery.Moon, _scenery.Moon.z * 1.5f, new Color(.80f, .84f, .92f), 3f * _night);
+            if (_scenery.Moon.z > 0 && MoonShows(_scenery.Moon) is var open && open > 0) _light.Add(_scenery.Moon, _scenery.Moon.z * 1.5f, new Color(.80f, .84f, .92f), 3f * _night * open);
             foreach (var p in _scenery.Lamps) _light.Add(p, 165f, Warm, 1.15f);
             foreach (var g in _scenery.Glows) _light.Add(g.At, g.R, g.C, g.I);
             foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, FireC, 1f + .15f * Mathf.Sin(Time.time * 13f + b.Id));
             foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 78f, FireC, .9f);
             foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
-            foreach (var m in _world.Moles) if (m.Alive && !m.Drowned) _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 125f : 74f, new Color(1f, .95f, .75f), m == _active ? 1f : .7f);
+            foreach (var m in _world.Moles) if (m.Alive && !m.Drowned) _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 130f : 92f, new Color(1f, .95f, .75f), m == _active ? 1.25f : 1.1f);
+        }
+
+        /// <summary>How much of the moon looks over the ground, 0..1: it does not shine through a hill or into a mine.</summary>
+        float MoonShows(Vector3 moon)
+        {
+            int open = 0;
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * .785f, r = i == 8 ? 0 : moon.z * .75f, x = moon.x + Mathf.Cos(a) * r, y = moon.y + Mathf.Sin(a) * r;
+                if (_map.Mask.Solid((int)x, (int)y)) continue;
+                if (_map.Back != null && x >= 0 && x < _map.Back.Length && y < _map.Back[(int)x]) continue;
+                open++;
+            }
+            return open / 9f;
         }
 
         // ---------------- camera ----------------

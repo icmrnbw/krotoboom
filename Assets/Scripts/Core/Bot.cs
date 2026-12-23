@@ -59,9 +59,10 @@ namespace Krotoboom.Core
         /// <param name="recent">What it has used in its last turns: it likes a change.</param>
         /// <param name="day">Day of the campaign; the later, the more weapons it knows.</param>
         public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99)
-            => new Bot(w, me, rng, day, recent).Think(aimError, allowWalk);
+            => new Bot(w, me, rng, day, recent, aimError).Think(aimError, allowWalk);
 
         readonly World _w; readonly Mole _me; readonly Random _rng;
+        readonly float _error;                             // how badly it aims: it knows that a rifle far away is a lottery
         readonly float[] _taste = new float[64]; // likes something else every turn; 0 = cannot use it
         readonly BotPlan _best;
         /// <summary>Kegs that go up together and what that would be worth.</summary>
@@ -70,9 +71,9 @@ namespace Krotoboom.Core
         readonly List<Block> _hulls = new List<Block>();   // of the ships and floes the other side stands on
         readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
 
-        Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent)
+        Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent, float error)
         {
-            _w = w; _me = me; _rng = rng;
+            _w = w; _me = me; _rng = rng; _error = error;
             _best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Facing > 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
             bool wild = rng.NextDouble() < 0.22;             // does not reach for the biggest things every time
             for (int i = 0; i < _taste.Length; i++)
@@ -123,7 +124,7 @@ namespace Krotoboom.Core
             if (Weapons.Straight(_best.Weapon)) aimError *= 1.3f;
             _best.Angle += (float)((_rng.NextDouble() * 2 - 1) * aimError);
             _best.TargetX += (float)(_rng.NextDouble() * 2 - 1) * aimError * 1000f;                                // (jumps are planned before and stay exact)
-            _best.Power = Math.Min(1f, Math.Max(0.1f, _best.Power * (1f + (float)((_rng.NextDouble() * 2 - 1) * aimError))));
+            _best.Power = Math.Min(1f, Math.Max(0.1f, _best.Power * (1f + (float)((_rng.NextDouble() * 2 - 1) * aimError * .7))));
             return _best;
         }
 
@@ -159,15 +160,16 @@ namespace Krotoboom.Core
             float cost = _w.LineCost(_me, tx, ty, 100f, out float angle, out float dist);
             int away = foe.X > _me.X ? 1 : 0;                              // the side it would fly to when pushed
             float wetAway = _drowns[foe.Id, away] ? 45f : 0, wetHere = _drowns[foe.Id, 1 - away] ? 45f : 0;
-            void Gun(WeaponType t, float energy, float damage, float reach, float extra = 0)
+            void Gun(WeaponType t, float energy, float damage, float reach, float extra = 0, float wide = 24f)
             {
                 if (dist > reach || cost >= energy) return;
                 damage *= Math.Min(1f, 1.25f - cost / energy);
-                Offer(t, damage + extra + (damage >= foe.Hp ? 40f : 0f), angle, 1f, tx, ty);
+                float sure = Math.Min(1f, wide / (1.3f * _error * dist + 1f));
+                Offer(t, (damage + extra + (damage >= foe.Hp ? 40f : 0f)) * (.3f + .7f * sure), angle, 1f, tx, ty);
             }
             Gun(WeaponType.Rifle, 14f, 34f, 2600f);
-            Gun(WeaponType.MachineGun, 5.5f, 34f, 1500f);
-            Gun(WeaponType.AntiTank, 75f, 42f, 2600f);
+            Gun(WeaponType.MachineGun, 5.5f, 34f, 1500f, 0, 34f);
+            Gun(WeaponType.AntiTank, 75f, 42f, 2600f, 0, 46f);
             Gun(WeaponType.Blaster, 100f, 42f, 2600f);
             Gun(WeaponType.Shotgun, 5f, 52f, 200f, wetAway);
             Gun(WeaponType.Flamethrower, 2f, 44f, 190f);
