@@ -344,7 +344,6 @@ namespace Krotoboom.Game
                     if (px > x1 || Wall(x, y1 + 12, s.W * .5f)) continue;
                     _items.Add(new Item { S = s, B = b, X = x - b.X, Y = y1 - b.Y - 1, KX = _rnd.Next(2) * 2 - 1 });
                 }
-                if (!attic && _rnd.Next(5) < 2) _items.Add(new Item { S = Comic.Get("prop_poster" + _rnd.Next(2)), B = b, X = Rnd(x0 + 30, x1 - 30) - b.X, Y = y1 - b.Y + 74, A = 0, Phase = Rnd(-5, 5) });
                 // A lamp under the ceiling, unless there is only ground below.
                 if (w > 90 && y0 - Top((int)b.X) > 70 && _rnd.Next(3) > 0)
                     _items.Add(new Item { S = Comic.Get("prop_lamp"), B = b, X = Rnd(x0 + 36, x1 - 36) - b.X, Y = y0 - b.Y + 1, Hangs = true, Phase = Rnd(0, 6) });
@@ -384,6 +383,8 @@ namespace Krotoboom.Game
             if (left > 0 == right > 0) return;                  // stands alone or in the middle
             float dir = right > 0 ? 1 : -1;
             _items.Add(new Item { S = Comic.Get("shade"), B = b, X = (dir > 0 ? x1 - 2 : x0 + 2) - b.X, Y = y0 - b.Y - 1, KX = dir, KY = (y1 - y0 + 2) / 128f, Wedge = true });
+            // Posters hang only where there is a dark back wall to hang them on.
+            if (_rnd.Next(5) < 2) _items.Add(new Item { S = Comic.Get("prop_poster" + _rnd.Next(2)), B = b, X = (dir > 0 ? x1 : x0) + dir * Rnd(34, 62) - b.X, Y = Rnd(2, 22), Phase = Rnd(-6, 6) });
         }
 
         /// <summary>A blast sets the lamps swinging and the grass bowing.</summary>

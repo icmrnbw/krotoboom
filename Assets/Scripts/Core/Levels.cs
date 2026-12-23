@@ -22,6 +22,8 @@ namespace Krotoboom.Core
         public string Title, Story;
         /// <summary>Name of the set of colours, see Palette.</summary>
         public string Look = "City";
+        /// <summary>Music of the day: battle, carnival or night.</summary>
+        public string Music = "battle";
         public Func<int, LevelDef, GameMap> Build;
         public int Reds = 3, Blues = 3, RedHp = 100, BlueHp = 100;
         /// <summary>Third star: win in this many turns of one's own.</summary>

@@ -347,7 +347,7 @@ namespace Krotoboom.Game
                     {
                         float t = _t - .55f - i * .38f;
                         if (!_res.Star[i] || t < 0) continue;
-                        if (_popped <= i) { _popped = i + 1; _resStar[i].sprite = Comic.Get("ic_star1").Sprite; Sound.Ui("star"); Sound.Vibrate(); }
+                        if (_popped <= i) { _popped = i + 1; _resStar[i].sprite = Comic.Get("ic_star1").Sprite; Sound.Ui("star", 1, 1 + i * .122f); Sound.Vibrate(); }
                         float k = t < .12f ? Mathf.Lerp(2.1f, .88f, t / .12f) : t < .24f ? Mathf.Lerp(.88f, 1, (t - .12f) / .12f) : 1;
                         _resStar[i].rectTransform.localScale = new Vector3(k, k, 1);
                     }

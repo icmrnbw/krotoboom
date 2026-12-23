@@ -12,7 +12,23 @@ namespace Krotoboom.EditorTools
     {
         const string Dir = "Assets/Resources/Comic/";
 
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
+
+        /// <summary>Music stays packed in memory (a minute and a half would take 16 MB unpacked), effects are ready to play at once.</summary>
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/Resources/Audio/")) return;
+            var a = (AudioImporter)assetImporter;
+            bool music = assetPath.Contains("/Music/"), loop = assetPath.Contains("_loop");
+            var s = a.defaultSampleSettings;
+            s.loadType = music ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+            s.compressionFormat = AudioCompressionFormat.Vorbis;
+            s.quality = music ? .55f : loop ? .5f : .7f;
+            s.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+            s.preloadAudioData = true;
+            a.defaultSampleSettings = s;
+            a.forceToMono = false; a.loadInBackground = music;
+        }
 
         void OnPreprocessTexture()
         {

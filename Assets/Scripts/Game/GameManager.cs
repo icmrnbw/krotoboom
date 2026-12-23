@@ -43,6 +43,7 @@ namespace Krotoboom.Game
         // --- the match ---
         MatchSetup _setup = new MatchSetup();
         LevelDef Level => _setup.Level;
+        string _dayTune = "battle";
         GameMap _map;
         World _world;
         BlockPhysics _physics;
@@ -119,6 +120,7 @@ namespace Krotoboom.Game
             BuildViews();
 
             _team = lv != null ? 0 : _rng.Next(2);
+            _dayTune = lv != null ? lv.Music : _rng.Next(3) == 0 ? "carnival" : "battle";
             _winner = -1;
             _nextMole[0] = _nextMole[1] = _turns[0] = _turns[1] = 0;
             _weaponOf[0] = _weaponOf[1] = _weapon = WeaponType.Rocket;
@@ -173,7 +175,8 @@ namespace Krotoboom.Game
             _hud.ShowTurn(_team, _team == 0 ? "ХОД КРАСНЫХ" : "ХОД СИНИХ", _views[_active].Who, _active.Name, sky, wait && !BotTurn);
             _curtainAuto = wait && !BotTurn ? 1e9f : BotTurn ? 1.15f : 1.5f;
             Sound.Ui("turn");
-            Sound.I?.PlayMusic("battle");
+            DayTargets(_dayClock, out float dark, out _);
+            Sound.I?.PlayMusic(Level == null && dark > .6f ? "night" : _dayTune);
             _botStage = 0; _botWalks = 0; _botWashed = false; _botTask = null;
         }
 
@@ -222,7 +225,8 @@ namespace Krotoboom.Game
             _hud.WeaponMenuGo.SetActive(false);
             _overT = 0; _overShown = false; _followUser = false;
             SlowMo(.5f);
-            Sound.Ui("victory");
+            bool lost = _setup.VsBot && _winner != 0;
+            Sound.I?.PlayMusic("menu", lost ? 5.2f : 4.6f); Sound.Ui(lost ? "defeat" : "victory");
         }
 
         float _overT; bool _overShown;
@@ -234,7 +238,6 @@ namespace Krotoboom.Game
             if (_overShown || _overT < 2.2f) return;
             _overShown = true;
             _menu.ShowResult(BuildResult());
-            Sound.I?.PlayMusic("menu");
         }
 
         MatchResult BuildResult()

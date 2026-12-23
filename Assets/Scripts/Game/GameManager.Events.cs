@@ -45,7 +45,7 @@ namespace Krotoboom.Game
                 Seen(e.X, e.Y);
                 _vfx.Explosion(e.X, e.Y, e.Radius, DirtAt(e.X, e.Y - e.Radius * .8f - 4));
                 _scenery.Blast(e.X, e.Y, e.Radius);
-                Sound.At(e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big", new Vector2(e.X, e.Y), 1f, .1f, .06f);
+                Sound.At(e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big", new Vector2(e.X, e.Y), 1f, .1f, .06f); Sound.Duck(e.Radius < 45 ? .75f : e.Radius < 120 ? .5f : .3f, e.Radius < 120 ? .35f : .9f);
                 _light.Flash(new Vector2(e.X, e.Y), e.Radius * 3.4f + 90f, new Color(1f, .74f, .38f), .7f, 1.5f);
                 if (e.Radius >= 90) { Sound.Vibrate(); SlowMo(e.Radius >= 200 ? .55f : .22f); _hud.Flash(e.Radius >= 200 ? .7f : .3f); }
             }
