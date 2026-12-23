@@ -406,7 +406,12 @@ namespace Krotoboom.Core
             // Shelves for the boulders.
             int up = k.Flat(20, 170, 700, 60); k.Flat(2630, 2780, 700, 60);
             k.Paint(60);
-            for (int i = 0; i < 13; i++) k.Box(i % 3 == 1 ? Stone : Rc, 740 + i * 108, y, 768 + i * 108, y + 236);
+            // The slabs taper towards the foot and are lighter than they look: any good hit sends the row down.
+            for (int i = 0; i < 13; i++)
+            {
+                float x = 740 + i * 108;
+                k.Loose(k.Poly(i % 3 == 1 ? Stone : Rc, (x + 6, y), (x + 22, y), (x + 28, y + 236), (x, y + 236)), 1.4f);
+            }
             var ours = k.Build(350, 660, y, B(Concrete, Concrete), B(Rc), true, 0, 0, false);
             var theirs = k.Build(2140, 2450, y, B(Concrete, Concrete), B(Rc), false, 0, 0, false);
             k.Merlons(Concrete, ours, 34, 34); k.Merlons(Concrete, theirs, 34, 34);

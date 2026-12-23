@@ -29,13 +29,14 @@ namespace Krotoboom.Game
         public void DebugDismissCurtain()
         {
             if (_phase == Phase.Menu) { _setup.VsBot = false; _menu.Hide(); BeginTurn(); JumpCamera(); }
-            LiftCurtain();
+            EndIntro(); LiftCurtain();
         }
+        public void DebugEndIntro() => EndIntro();
         public void DebugSkip() { if (_phase == Phase.Play) Settle(); }
         public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; if (_active != null) Face(angle); }
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; if (_active != null) Face(angle); Fire(); }
         public void DebugCall(WeaponType w, float x, float y) { _weapon = w; _aiming = false; CallAt(x, y); }
-        public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; if (menu) _hud.OpenArsenal(AllowedWeapon, Weapons.Def(w).Hint); else _hud.WeaponMenuGo.SetActive(false); }
+        public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; if (menu) _hud.OpenArsenal(LeftOf, Weapons.Def(w).Hint); else _hud.WeaponMenuGo.SetActive(false); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _at = at; }
         public void DebugFollow(float zoom = 185) { _followUser = false; _zoom = zoom; }
         public void DebugSettings(bool open) { if (open) OpenSettings(false); else _hud.SettingsGo.SetActive(false); }

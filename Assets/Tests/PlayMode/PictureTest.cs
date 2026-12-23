@@ -51,6 +51,8 @@ namespace Krotoboom.Tests
                     case "ui": yield return Panels(); break;
                     case "perf": yield return Perf(); break;
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
+                    case "page": yield return Page(); break;
+                    case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
             }
             Time.captureFramerate = 0; _gm.Cam.targetTexture = null; _gm.Cam.enabled = true;
@@ -77,8 +79,33 @@ namespace Krotoboom.Tests
             _gm.DebugMenu();
             yield return Wait(.1f); Shot("menu_0"); yield return Wait(2.6f); Shot("menu_1");
             yield return Wait(2.2f); Shot("menu_2");
-            _gm.MenuView.ShowDays(); yield return Wait(1.3f); Shot("menu_days");
-            _gm.MenuView.ShowCard(Campaign.Days[0]); yield return Wait(.2f); Shot("menu_card");
+        }
+
+        /// <summary>The page with the days, fresh and half way through, a card, the opening of a day, the results and the next lock coming off.</summary>
+        IEnumerator Page()
+        {
+            var kept = new Dictionary<int, int>();
+            foreach (var l in Campaign.Days) { kept[l.Day] = Progress.Mask(l.Day); PlayerPrefs.DeleteKey("day" + l.Day); }
+            _gm.DebugMenu(); yield return Wait(.3f);
+            _gm.MenuView.ShowDays(); yield return Wait(1.6f); Shot("page_new");
+            int[] mask = { 7, 7, 3, 5, 1, 7 };
+            for (int i = 0; i < mask.Length; i++) PlayerPrefs.SetInt("day" + (i + 1), mask[i]);
+            _gm.MenuView.ShowDays(); yield return Wait(.25f); Shot("page_pop"); yield return Wait(1.5f); Shot("page_half");
+            foreach (int d in new[] { 1, 7, 13, 14 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Wait(.5f); Shot($"page_card{d:00}"); }
+            foreach (int d in new[] { 14, 2 })
+            {
+                _gm.DebugMatch(Campaign.Days[d - 1], true, 3); yield return Wait(.2f); Shot($"page_intro{d}a"); yield return Wait(.9f); Shot($"page_intro{d}b"); yield return Wait(1.7f); Shot($"page_intro{d}c");
+                _gm.DebugEndIntro(); yield return Wait(.12f); Shot($"page_intro{d}d"); yield return Wait(.7f); Shot($"page_intro{d}e");
+            }
+            _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot("page_arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
+            var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5, First = true }; r.Star[0] = r.Star[2] = true;
+            PlayerPrefs.SetInt("day7", 5);
+            _gm.DebugResult(r); yield return Wait(2.2f); Shot("page_result");
+            _gm.MenuView.ShowNext(8);
+            foreach (float t in new[] { .8f, .25f, .15f, .5f, .9f }) { yield return Wait(t); Shot($"page_next{(int)(t * 100)}"); }
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[6], Turns = 5 }); yield return Wait(2f); Shot("page_lost");
+            foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+            _gm.DebugMenu(); yield return null;
         }
 
         IEnumerator Begin()
@@ -211,6 +238,37 @@ namespace Krotoboom.Tests
                 if (l.Event == DayEvent.None) continue;
                 _gm.DebugEvent(); _gm.DebugFollow(300); yield return Wait(.7f); Shot(n + "g");
                 yield return Wait(1.5f); Shot(n + "h"); yield return Wait(1f); Shot(n + "i"); yield return Wait(1.4f); Shot(n + "j");
+            }
+        }
+
+        /// <summary>Raw pictures for the page with the days: each place as a whole, then close with something going on. Tools/art/panels.py cuts them.</summary>
+        IEnumerator Postcards(string only)
+        {
+            // Where to look (middle and half the height) and what blows up there.
+            var views = new (float x, float y, float h, float bx, float by, int r)[]
+            {
+                (1100, 560, 270, 1010, 392, 46), (1200, 450, 340, 1160, 575, 50), (830, 505, 250, 0, 0, 0), (1150, 670, 370, 1300, 430, 50), (1020, 430, 280, 0, 0, 0),
+                (1200, 640, 380, 1200, 790, 50), (620, 560, 330, 745, 505, 50), (555, 1290, 560, 735, 1450, 85), (520, 440, 240, 670, 420, 46), (930, 500, 290, 718, 560, 60),
+                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
+            };
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                string n = $"card{l.Day:00}_";
+                _gm.DebugMatch(l, false, 7); _gm.DebugEndIntro(); _gm.HudCanvas.enabled = false;
+                _gm.DebugWeather(l.Day == 5 ? WeatherKind.Fog : l.Day == 9 ? WeatherKind.Snow : l.Day == 12 ? WeatherKind.Rain : WeatherKind.Clear);
+                float W = _gm.Map.Mask.Width, size = W * .5f / _gm.Cam.aspect, g = _gm.Map.Ground;
+                _gm.DebugZoom(size, new Vector3(W * .5f, l.Day == 8 ? 1290 : l.Day == 6 ? 700 : g + size * .38f)); yield return Wait(1.6f); Shot(n + "w");
+                var v = views[l.Day - 1]; var w = _gm.SimWorld;
+                _gm.DebugZoom(v.h, new Vector3(v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
+                if (l.Day == 3) { w.DropKeg(700, 700); w.DropKeg(925, 640); }
+                else if (l.Day == 12) { w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); _gm.DebugStrike(1500); }
+                else if (l.Event != DayEvent.None) w.Happen(l.Event, _gm.Map, 4);
+                else if (v.r > 0) w.Explode(v.bx, v.by, v.r, 50, 1f, 3f);
+                if (l.Day == 5) { yield return Wait(2.6f); w.Explode(1075, 330, 40, 20, 1f, 2f); }
+                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 13 => 90, 15 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 13 => 14, 15 => 14, _ => 5 };
+                for (int f = 0, i = 1; i <= 15; f++) { if (f == first + step * (i - 1)) Shot(n + i++); yield return null; }
+                _gm.HudCanvas.enabled = true;
             }
         }
 

@@ -31,6 +31,17 @@ def plate(fill, alpha, edge, size=72, cut=15, line=3.2, ink=2.4, dots=None):
     return (np.clip(np.dstack([rgb, al]), 0, 1) * 255 + .5).astype(np.uint8)
 
 
+def frame(edge, size=84, cut=17, line=3.6, ink=5):
+    """9-slice border of a comic panel: ink with a coloured line in it, open in the middle; ink fills the cut corners."""
+    d = octagon(size, size, cut)
+    cov = lambda t: np.clip((d - t) * PPU + .5, 0, 1)
+    a1, a2, a3 = cov(ink), cov(ink + line), cov(ink + line + 2.2)
+    rgb = np.zeros(d.shape + (3,), np.float32) + H(INK)
+    rgb = rgb * (1 - a1[..., None]) + H(edge) * a1[..., None]
+    rgb = rgb * (1 - a2[..., None]) + H(INK) * a2[..., None]
+    return (np.clip(np.dstack([rgb, 1 - a3]), 0, 1) * 255 + .5).astype(np.uint8)
+
+
 def bars():
     """Health bar fill: flat with a dotted lower edge; tiles along x every 12 px."""
     k = PPU

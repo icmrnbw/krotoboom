@@ -246,7 +246,19 @@ namespace Krotoboom.Game
             _at = _active != null ? new Vector2(_active.X, _active.Y + 60) : new Vector2(_map.Mask.Width * .5f, _map.Ground + 200);
             _cam.orthographicSize = InMenu ? 430 : 260;
             if (InMenu) _at = new Vector2(_map.Mask.Width * .5f, _map.Ground + 230);
+            if (_phase == Phase.Intro) LookAtAll();
             _cam.transform.position = new Vector3(_at.x, _at.y, -10);
+        }
+
+        /// <summary>The whole place in one picture, coming slowly closer.</summary>
+        void LookAtAll()
+        {
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            foreach (var s in _map.Mask.BlockSpecs) { x0 = Mathf.Min(x0, s.X); x1 = Mathf.Max(x1, s.X); if (s.Y > _map.Water - 40) y0 = Mathf.Min(y0, s.Y); y1 = Mathf.Max(y1, s.Y); }
+            foreach (var m in _world.Moles) { x0 = Mathf.Min(x0, m.X); x1 = Mathf.Max(x1, m.X); y0 = Mathf.Min(y0, m.Y); y1 = Mathf.Max(y1, m.Y + 60); }
+            float size = Mathf.Max((x1 - x0 + 420) * .5f / _cam.aspect, (y1 - y0) * .5f + 190);
+            _cam.orthographicSize = size * (1.04f - .05f * Mathf.SmoothStep(0, 1, _introT / IntroTime));
+            _at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f + size * .02f);
         }
 
         void UpdateCamera(float dt)
@@ -259,6 +271,7 @@ namespace Krotoboom.Game
                 _cam.orthographicSize = 430; _cam.transform.position = new Vector3(_at.x, _at.y, -10);
                 return;
             }
+            if (_phase == Phase.Intro) { LookAtAll(); ClampCamera(); _cam.transform.position = new Vector3(_at.x, _at.y, -10); return; }
             float want = _zoom;
             if (!_followUser)
             {
@@ -327,7 +340,7 @@ namespace Krotoboom.Game
 
         void UpdateHud(float dt)
         {
-            bool match = _phase is not (Phase.Menu or Phase.Loading) && !(_phase == Phase.GameOver && _overShown);
+            bool match = _phase is not (Phase.Menu or Phase.Loading or Phase.Intro) && !(_phase == Phase.GameOver && _overShown);
             if (_hud.Match.gameObject.activeSelf != match) _hud.Match.gameObject.SetActive(match);
             bool mine = !BotTurn && _phase is Phase.Play or Phase.Retreat && !BotTurn;
             _hud.ShowControls(mine, Time.unscaledDeltaTime);
@@ -358,7 +371,7 @@ namespace Krotoboom.Game
         string Hint()
         {
             if (Time.time < _saidUntil) return _said;
-            if (_menu.Open || _phase is Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
+            if (_menu.Open || _phase is Phase.Intro or Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
             if (_phase == Phase.Retreat) return BotTurn ? null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";

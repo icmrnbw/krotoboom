@@ -89,6 +89,7 @@ def jobs():
     j += [('words', 'word_' + n, 'word', (n,)) for n in fx.WORDS]
     j += [('ui', 'plate', 'plate', ('#17100f', .87, ui.CREAM)), ('ui', 'plate_red', 'plate', ('#a3271f', .97, ui.CREAM)), ('ui', 'plate_dim', 'plate', ('#17100f', .8, '#7a6a55')),
           ('ui', 'plate_bone', 'plate', ('#e9d8ae', 1.0, '#0d0b0c')), ('ui', 'plate_blue', 'plate', ('#235c9c', .97, ui.CREAM)), ('ui', 'tag', 'tag', ()), ('ui', 'bar', 'bar', ())]
+    j += [('ui', 'frame', 'frame', (ui.CREAM,)), ('ui', 'frame_red', 'frame', ('#e2392c',)), ('ui', 'frame_dim', 'frame', ('#6d5f4d',))]
     j += [('ui', 'ic_' + n, 'icon', (n,)) for n in ui.ICONS] + [('ui', 'wp_' + n, 'weapon', (n,)) for n in gear.ICONS]
     j += [('title', 'logo', 'logo', ())]
     return j
@@ -179,6 +180,10 @@ def render(job):
     elif what == 'plate':
         w = ui.plate(*a)
         q = int(24 * ui.PPU)
+        return atlas, name, w, (w.shape[1] / 2, w.shape[0] / 2), 100 * ui.PPU, (q, q, q, q)
+    elif what == 'frame':
+        w = ui.frame(*a)
+        q = int(30 * ui.PPU)
         return atlas, name, w, (w.shape[1] / 2, w.shape[0] / 2), 100 * ui.PPU, (q, q, q, q)
     elif what == 'tag':
         w = ui.plate('#0d0b0c', .8, '#0d0b0c', size=40, cut=7, line=0, ink=0)

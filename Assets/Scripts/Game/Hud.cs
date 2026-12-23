@@ -59,7 +59,7 @@ namespace Krotoboom.Game
             Root = go.GetComponent<RectTransform>();
             _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
             Match = Ui.Fill(Root, "Match"); Controls = Ui.Fill(Match, "Controls");
-            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain(); BuildNews();
+            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain(); BuildNews(); BuildTitle();
             _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
             Menus = Ui.Fill(Root, "Menus");
             Frame();
@@ -115,7 +115,7 @@ namespace Krotoboom.Game
             _windArrow = Ui.Pic(w, "ic_wind", new Vector2(0, .5f), new Vector2(112, 0), new Vector2(62, 44));
             _wind = Ui.Label(w, "0", 34, new Vector2(1, .5f), new Vector2(-34, 1), new Vector2(60, 50), Comic.Cream);
             var u = Ui.Pic(Match, "plate", top, new Vector2(161, -34), new Vector2(138, 76), new Color(1, 1, 1, .93f), top).transform;
-            _turn = Ui.Label(u, "", 28, Ui.Mid, new Vector2(0, 1), new Vector2(130, 50), Comic.Cream);
+            _turn = Ui.Fit(Ui.Label(u, "", 28, Ui.Mid, new Vector2(0, 1), new Vector2(118, 50), Comic.Cream), 18);
             BtnPause = Ui.Button(Match, top, new Vector2(280, -72), new Vector2(88, 76), icon: "ic_pause", iconSize: .56f, alpha: .93f);
 
             _centerPlate = Ui.Pic(Match, "tag", top, new Vector2(0, -186), new Vector2(700, 54), new Color(1, 1, 1, .88f));
@@ -224,8 +224,8 @@ namespace Krotoboom.Game
 
         // ---------------- arsenal ----------------
 
-        System.Func<WeaponType, bool> _allowed;
-        readonly Text[] _cellName = new Text[MenuWeapons.Length];
+        System.Func<WeaponType, int> _left;
+        readonly Text[] _cellName = new Text[MenuWeapons.Length], _cellLeft = new Text[MenuWeapons.Length];
         RectTransform _arsenal;
         void BuildArsenal()
         {
@@ -237,6 +237,7 @@ namespace Krotoboom.Game
                 var b = BtnWeapons[i] = Ui.Button(_arsenal, new Vector2(.5f, 1), Vector2.zero, new Vector2(100, 100), plate: "plate_dim");
                 b.Icon = Ui.Pic(b.Rt, Icon(MenuWeapons[i]), Ui.Mid, new Vector2(0, 19), new Vector2(118, 64));
                 _cellName[i] = Ui.Fit(Ui.Label(b.Rt, Weapons.Name(MenuWeapons[i]), 23, new Vector2(.5f, 0), new Vector2(0, 29), new Vector2(100, 44), Comic.Cream), 14);
+                _cellLeft[i] = Ui.Label(b.Rt, "", 27, new Vector2(1, 1), new Vector2(-14, -24), new Vector2(80, 36), Comic.Yellow, TextAnchor.MiddleRight, true, 2, new Vector2(1, .5f));
             }
             WeaponMenuGo = _arsenal.gameObject; WeaponMenuGo.SetActive(false);
         }
@@ -259,16 +260,18 @@ namespace Krotoboom.Game
 
         void Cell(int i)
         {
-            bool sel = MenuWeapons[i] == _shownWeapon, ok = _allowed == null || _allowed(MenuWeapons[i]);
+            int left = _left?.Invoke(MenuWeapons[i]) ?? -1;
+            bool sel = MenuWeapons[i] == _shownWeapon, ok = left != 0;
+            _cellLeft[i].text = left > 0 ? "×" + left : "";
             BtnWeapons[i].Plate.sprite = Comic.Get(sel ? "plate_red" : "plate_dim").Sprite;
             BtnWeapons[i].Icon.color = ok ? Color.white : new Color(.12f, .10f, .10f, .85f);
             _cellName[i].color = ok ? Comic.Cream : new Color(.45f, .41f, .38f);
         }
 
-        /// <summary>Opens the arsenal; weapons that are not allowed yet are dark.</summary>
-        public void OpenArsenal(System.Func<WeaponType, bool> allowed, string note)
+        /// <summary>Opens the arsenal: counted weapons show how many shots are left, those that have run out are dark.</summary>
+        public void OpenArsenal(System.Func<WeaponType, int> left, string note)
         {
-            _allowed = allowed; _menuHint.text = note;
+            _left = left; _menuHint.text = note;
             for (int i = 0; i < BtnWeapons.Length; i++) Cell(i);
             WeaponMenuGo.SetActive(true);
         }
@@ -358,7 +361,7 @@ namespace Krotoboom.Game
                 p.T.rectTransform.anchoredPosition += new Vector2(p.X * u * 2, 74 * Mathf.Sqrt(u));
                 p.T.rectTransform.localScale = new Vector3(s, s, 1);
             }
-            TickCurtain(un); TickNews(un);
+            TickCurtain(un); TickNews(un); TickTitle(un);
         }
 
         // ---------------- what the place is up to ----------------
@@ -388,6 +391,44 @@ namespace Krotoboom.Game
             _news.anchoredPosition = new Vector2(2700 * (1 - a) * (1 - a) * (1 - a) - 2700 * b * b, 210);
             _newsText.rectTransform.anchoredPosition = new Vector2(500 * Mathf.Pow(1 - Mathf.Clamp01((_newsT - .06f) / .3f), 3) - 14 * _newsT, 2);
             if (b >= 1) _news.gameObject.SetActive(false);
+        }
+
+        // ---------------- the title of a day ----------------
+
+        RectTransform _titleRoot, _titleBox, _barA, _barB; Text _titleDay, _titleName; Image _titleLine; float _titleT; bool _titleOut;
+        void BuildTitle()
+        {
+            _titleRoot = Ui.Fill(Root, "Title");
+            _barA = Ui.Pic(_titleRoot, null, new Vector2(.5f, 1), Vector2.zero, new Vector2(3600, 400), Comic.Ink, new Vector2(.5f, 0)).rectTransform; _barB = Ui.Pic(_titleRoot, null, new Vector2(.5f, 0), Vector2.zero, new Vector2(3600, 400), Comic.Ink, new Vector2(.5f, 1)).rectTransform;
+            _titleBox = Ui.Node(_titleRoot, "Box", new Vector2(0, 0), new Vector2(0, 0), new Vector2(10, 10));
+            var left = new Vector2(0, .5f);
+            var tag = Ui.Pic(_titleBox, "plate_bone", Ui.Mid, new Vector2(110, 350), new Vector2(236, 88), Comic.Yellow, left).rectTransform;
+            tag.localRotation = Quaternion.Euler(0, 0, 2.2f);
+            _titleDay = Ui.Label(tag, "", 48, Ui.Mid, new Vector2(0, 1), new Vector2(230, 70), Comic.Ink, TextAnchor.MiddleCenter, true);
+            _titleName = Ui.Label(_titleBox, "", 150, Ui.Mid, new Vector2(104, 226), new Vector2(1900, 180), Comic.Cream, TextAnchor.MiddleLeft, true, 7, left);
+            _titleName.rectTransform.localRotation = Quaternion.Euler(0, 0, 1.2f);
+            _titleLine = Ui.Pic(_titleBox, null, Ui.Mid, new Vector2(112, 136), new Vector2(900, 12), Comic.Red, left);
+            _titleLine.rectTransform.localRotation = Quaternion.Euler(0, 0, 1.2f);
+            _titleRoot.gameObject.SetActive(false);
+        }
+
+        public void ShowTitle(string day, string name)
+        {
+            _titleDay.text = day; _titleName.text = name; _titleT = 0; _titleOut = false;
+            _titleLine.rectTransform.sizeDelta = new Vector2(_titleName.preferredWidth + 10, 12);
+            _titleRoot.gameObject.SetActive(true); TickTitle(0);
+        }
+        public void HideTitle(bool now = false) { if (now) _titleRoot.gameObject.SetActive(false); else if (!_titleOut) { _titleOut = true; _titleT = 0; } }
+
+        void TickTitle(float dt)
+        {
+            if (!_titleRoot.gameObject.activeSelf) return;
+            _titleT += dt;
+            float Ease(float at, float len) { float q = 1 - Mathf.Clamp01((_titleT - at) / len); return 1 - q * q * q; }
+            float a = _titleOut ? 1 - Ease(0, .28f) : Ease(0, .45f), b = _titleOut ? a : Ease(.18f, .4f);
+            _barA.anchoredPosition = new Vector2(0, -84 * a); _barB.anchoredPosition = new Vector2(0, 84 * a);
+            _titleBox.anchoredPosition = new Vector2(-2200 * (1 - b) + (_titleOut ? 0 : 7 * _titleT), 0);
+            if (_titleOut && _titleT > .3f) _titleRoot.gameObject.SetActive(false);
         }
 
         // ---------------- whose turn ----------------

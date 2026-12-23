@@ -23,7 +23,7 @@ namespace Krotoboom.Game
     /// </summary>
     public sealed partial class GameManager : MonoBehaviour
     {
-        enum Phase { Loading, Menu, Curtain, Play, Retreat, Settle, GameOver }
+        enum Phase { Loading, Menu, Intro, Curtain, Play, Retreat, Settle, GameOver }
 
         const int MolesPerTeam = 3;
         const float TurnTime = 45f, RetreatTime = 3f;
@@ -129,8 +129,25 @@ namespace Krotoboom.Game
             _active = _world.Moles.Find(m => m.Team == _team);
             _hud.LoadingGo.SetActive(false);
             if (showMenu) ShowMenu();
-            else { _menu.Hide(); BeginTurn(); }
+            else { _menu.Hide(); if (lv != null) Introduce(); else BeginTurn(); }
             JumpCamera();
+        }
+
+        float _introT;
+        const float IntroTime = 3.1f;
+
+        /// <summary>A day opens with a look at the whole place and its name; a tap goes on.</summary>
+        void Introduce()
+        {
+            _phase = Phase.Intro; _introT = 0;
+            _hud.ShowTitle($"ДЕНЬ {Level.Day}", Level.Title.ToUpper());
+            Sound.Ui("whoosh"); Sound.I?.PlayMusic(_dayTune);
+        }
+
+        void EndIntro()
+        {
+            if (_phase != Phase.Intro) return;
+            _hud.HideTitle(); BeginTurn();
         }
 
         void CloseMatch()
@@ -139,7 +156,7 @@ namespace Krotoboom.Game
             _physics?.Dispose(); _physics = null;
             DropViews();
             if (_root != null) Destroy(_root.gameObject);
-            _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.WeaponMenuGo.SetActive(false);
+            _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.WeaponMenuGo.SetActive(false);
             _acc = 0; _settleTime = _settleTotal = 0; _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }
@@ -170,10 +187,12 @@ namespace Krotoboom.Game
             _phase = Phase.Curtain;
             _views[_active].Rig.Reload();
             if (_turns[0] + _turns[1] > 1) _dayClock = (_dayClock + (Level?.HourStep ?? 1f / 14f)) % 1f;
+            bool first = _turns[0] + _turns[1] == 1, steady = Level?.Weather != null && Level.Weather.Length == 1;
             string sky = TimeOfDayName(_dayClock);
-            sky += _world.Weather != before ? $". Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $". {World.WeatherName(_world.Weather)}";
-            if (!BotTurn) sky += $". Дальше {World.WeatherName(_world.Forecast).ToLower()}";
-            bool wait = !_setup.VsBot || _turns[0] + _turns[1] == 1;
+            sky += _world.Weather != before && !first ? $". Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $". {World.WeatherName(_world.Weather)}";
+            if (!BotTurn && !steady) sky += $". Дальше {World.WeatherName(_world.Forecast).ToLower()}";
+            if (_map.Space) sky = "Луна. Ни ветра, ни совести";
+            bool wait = !_setup.VsBot || first;
             _hud.ShowTurn(_team, _team == 0 ? "ХОД КРАСНЫХ" : "ХОД СИНИХ", _views[_active].Who, _active.Name, sky, wait && !BotTurn);
             _curtainAuto = wait && !BotTurn ? 1e9f : BotTurn ? 1.15f : 1.5f;
             Sound.Ui("turn");
@@ -271,6 +290,7 @@ namespace Krotoboom.Game
                 r.Star[0] = _winner == 0;
                 r.Star[1] = _winner == 0 && lost <= (Level.MayLoseOne ? 1 : 0);
                 r.Star[2] = _winner == 0 && _turns[0] <= Level.Turns;
+                r.First = _winner == 0 && !Progress.Won(Level.Day);
                 r.Best = Progress.Save(Level.Day, r.Star);
             }
             return r;
@@ -343,6 +363,7 @@ namespace Krotoboom.Game
             HandleInput();
             if (_phase == Phase.Loading) return;
             if (Time.time < _debugWalkUntil) _walkDir = _debugWalk;
+            if (_phase == Phase.Intro) { _introT += dt; if (_introT > IntroTime) EndIntro(); }
             if (_phase == Phase.Curtain) { _curtainAuto -= dt; if (_curtainAuto <= 0) LiftCurtain(); }
             if (_phase == Phase.Play && BotTurn && !_shotFired) BotUpdate(dt);
 

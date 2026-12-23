@@ -10,6 +10,8 @@ namespace Krotoboom.Game
     {
         public int Winner, Turns, Lost, Best;
         public bool VsBot;
+        /// <summary>The first victory on this day: the next one opens.</summary>
+        public bool First;
         public LevelDef Level;
         public readonly bool[] Star = new bool[3];
     }
@@ -150,70 +152,128 @@ namespace Krotoboom.Game
             Stage.Add("hvost", w - d * 1.75f, 84, -1); Stage.Add("yamka", w - d * .72f, 78, -1); Stage.Add("lopuh", w - d * 2.75f, 74, -1);
         }
 
-        // ---------------- the days ----------------
+        // ---------------- the days: a page of a comic ----------------
 
-        sealed class Cell { public Btn B; public Text Number, Name; public Image Lock; public readonly Image[] Star = new Image[3]; public LevelDef Level; }
+        sealed class Cell { public Btn B; public RawImage Photo; public Image Frame, Lock, Badge; public Text Number, Name; public readonly Image[] Star = new Image[3]; public LevelDef Level; public float Tilt; }
         readonly List<Cell> _cells = new List<Cell>();
         Text _daysTotal;
+        const float CellW = 334, CellH = 284;
 
         void BuildDays()
         {
-            Ui.Cover(_days, "Paper", new Color(.075f, .05f, .05f, .80f));
-            Ui.Label(_days, "ДНИ КАРНАВАЛА", 76, new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(1200, 100), Comic.Yellow, TextAnchor.MiddleCenter, true, 4);
-            _daysBack = Ui.Button(_days, new Vector2(0, 1), new Vector2(98, -92), new Vector2(124, 108), icon: "ic_left", iconSize: .5f);
-            Ui.Pic(_days, "ic_star1", new Vector2(1, 1), new Vector2(-232, -88), new Vector2(76, 76));
-            _daysTotal = Ui.Label(_days, "", 44, new Vector2(1, 1), new Vector2(-116, -92), new Vector2(160, 60), Comic.Cream, TextAnchor.MiddleCenter, true);
-            const int cols = 5; const float w = 300, h = 262, gx = 24, gy = 22;
+            Ui.Cover(_days, "Paper", new Color(.06f, .042f, .045f, .86f));
+            Ui.Label(_days, "ДНИ КАРНАВАЛА", 76, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1200, 100), Comic.Yellow, TextAnchor.MiddleCenter, true, 4);
+            _daysBack = Ui.Button(_days, new Vector2(0, 1), new Vector2(98, -80), new Vector2(124, 104), icon: "ic_left", iconSize: .5f);
+            Ui.Pic(_days, "ic_star1", new Vector2(1, 1), new Vector2(-232, -76), new Vector2(76, 76));
+            _daysTotal = Ui.Label(_days, "", 44, new Vector2(1, 1), new Vector2(-116, -80), new Vector2(160, 60), Comic.Cream, TextAnchor.MiddleCenter, true);
+            const int cols = 5; const float w = CellW, h = CellH, gx = 20, gy = 16;
             for (int i = 0; i < Campaign.Days.Length; i++)
             {
                 int c = i % cols, r = i / cols;
-                var cell = new Cell { Level = Campaign.Days[i] };
-                cell.B = Ui.Button(_days, Ui.Mid, new Vector2((c - (cols - 1) * .5f) * (w + gx), 210 - r * (h + gy)), new Vector2(w, h));
-                cell.Number = Ui.Label(cell.B.Rt, (i + 1).ToString(), 116, Ui.Mid, new Vector2(0, 42), new Vector2(w, 130), Comic.Cream, TextAnchor.MiddleCenter, true);
-                cell.Name = Ui.Fit(Ui.Label(cell.B.Rt, cell.Level.Title, 27, Ui.Mid, new Vector2(0, -38), new Vector2(w - 34, 40), Comic.Bone), 16);
-                cell.Lock = Ui.Pic(cell.B.Rt, "ic_lock", Ui.Mid, new Vector2(0, 40), new Vector2(110, 110));
-                for (int s = 0; s < 3; s++) cell.Star[s] = Ui.Pic(cell.B.Rt, "ic_star0", Ui.Mid, new Vector2((s - 1) * 66, -88 + (s == 1 ? -4 : 2)), new Vector2(62, 62));
+                var cell = new Cell { Level = Campaign.Days[i], Tilt = ((i * 7 + r) % 5 - 2) * .28f };
+                cell.B = Ui.Button(_days, Ui.Mid, new Vector2((c - (cols - 1) * .5f) * (w + gx), 236 - r * (h + gy)), new Vector2(w, h), plate: null);
+                cell.B.Plate.color = Comic.Ink; cell.B.Rt.localRotation = Quaternion.Euler(0, 0, cell.Tilt);
+                cell.Photo = Ui.Photo(cell.B.Rt, null, Ui.Mid, Vector2.zero, new Vector2(w - 14, h - 14));
+                Ui.Pic(cell.B.Rt, null, new Vector2(.5f, 0), new Vector2(0, 33), new Vector2(w - 16, 46), new Color(.05f, .04f, .045f, .84f));
+                cell.Frame = Ui.Pic(cell.B.Rt, "frame", Ui.Mid, Vector2.zero, new Vector2(w, h));
+                cell.Name = Ui.Fit(Ui.Label(cell.B.Rt, cell.Level.Title, 27, new Vector2(.5f, 0), new Vector2(0, 32), new Vector2(w - 44, 40), Comic.Cream), 16);
+                cell.Badge = Ui.Pic(cell.B.Rt, "plate_bone", new Vector2(0, 1), new Vector2(43, -37), new Vector2(82, 66));
+                cell.Number = Ui.Label(cell.Badge.rectTransform, (i + 1).ToString(), 43, Ui.Mid, new Vector2(0, 1), new Vector2(80, 60), Comic.Ink, TextAnchor.MiddleCenter, true);
+                cell.Lock = Ui.Pic(cell.B.Rt, "ic_lock", Ui.Mid, new Vector2(0, 12), new Vector2(122, 122));
+                for (int s = 0; s < 3; s++) cell.Star[s] = Ui.Pic(cell.B.Rt, "ic_star0", new Vector2(.5f, 0), new Vector2((s - 1) * 66, 78 + (s == 1 ? -4 : 2)), new Vector2(66, 66));
                 _cells.Add(cell);
             }
         }
 
-        public void ShowDays()
+        int _fresh; float _freshT;      // the day that has just been opened: its lock comes off before one's eyes
+        LevelDef _now;
+
+        /// <param name="fresh">The day that has just been won open, 0 = none; its card comes up by itself.</param>
+        public void ShowDays(int fresh = 0)
         {
-            Hide(); _t = 0;
+            Hide(); _t = 0; _now = null;
             _days.gameObject.SetActive(true);
             _daysTotal.text = $"{Progress.Total}/{Campaign.Days.Length * 3}";
-            bool next = false;
+            _fresh = fresh; _freshT = 0;
             foreach (var c in _cells)
             {
-                bool open = Progress.Open(c.Level.Day), won = Progress.Won(c.Level.Day), now = open && !won && !next;
-                if (now) next = true;
-                c.B.Plate.sprite = Comic.Get(now ? "plate_red" : open ? "plate" : "plate_dim").Sprite;
-                c.Number.enabled = open; c.Lock.enabled = !open;
-                c.Name.color = open ? Comic.Bone : Comic.Hex("776a5c");
-                int m = Progress.Mask(c.Level.Day), n = Progress.Stars(c.Level.Day);
-                for (int s = 0; s < 3; s++) { c.Star[s].enabled = open; c.Star[s].sprite = Comic.Get(s < n ? "ic_star1" : "ic_star0").Sprite; }
+                int day = c.Level.Day;
+                bool open = Progress.Open(day);
+                if (c.Photo.texture == null) { c.Photo.texture = Comic.Tex($"day{day:00}"); c.Photo.enabled = c.Photo.texture != null; }
+                if (open && !Progress.Won(day) && _now == null) _now = c.Level;
+                Dress(c, open && day != fresh);
             }
+        }
+
+        /// <summary>The day after a victory: opens before one's eyes if it was closed until now, else its card comes up at once.</summary>
+        public void ShowNext(int day)
+        {
+            bool fresh = !Progress.Won(day) && _res != null && _res.First;
+            ShowDays(fresh ? day : 0);
+            if (!fresh) ShowCard(Campaign.Days[day - 1]);
+        }
+
+        void Dress(Cell c, bool open)
+        {
+            bool now = open && c.Level == _now;
+            c.Frame.sprite = Comic.Get(now ? "frame_red" : open ? "frame" : "frame_dim").Sprite;
+            c.Photo.color = open ? Color.white : new Color(.24f, .215f, .21f);
+            c.Badge.color = now ? Comic.Yellow : open ? Color.white : new Color(.42f, .38f, .33f);
+            c.Name.color = open ? Comic.Cream : Comic.Hex("776a5c");
+            c.Lock.enabled = !open; c.Lock.color = Color.white; c.Lock.rectTransform.localScale = Vector3.one; c.Lock.rectTransform.localRotation = Quaternion.identity;
+            int n = Progress.Stars(c.Level.Day);
+            for (int s = 0; s < 3; s++) { c.Star[s].enabled = open; c.Star[s].sprite = Comic.Get(s < n ? "ic_star1" : "ic_star0").Sprite; }
+        }
+
+        void TickDays(float dt)
+        {
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                var c = _cells[i]; float s = 1;
+                if (_t < 1.2f) s = Bounce(_t - i * .022f);
+                else if (c.Level == _now && _fresh == 0) s = 1 + .018f * Mathf.Max(0, Mathf.Sin(_t * 4.2f));
+                else if (c.B.Press > 0) continue;       // springs under the finger
+                c.B.Rt.localScale = new Vector3(s, s, 1);
+            }
+            if (_fresh == 0) return;
+            var f = _cells[_fresh - 1]; float was = _freshT; _freshT += dt;
+            const float shake = .55f, off = .95f, card = 1.75f;
+            var lk = f.Lock.rectTransform;
+            if (_freshT < shake) return;
+            if (was < shake) Sound.Ui("clang", .7f);
+            if (_freshT < off) { lk.localRotation = Quaternion.Euler(0, 0, 16 * Mathf.Sin(_freshT * 52)); return; }
+            if (was < off) { Dress(f, true); f.Lock.enabled = true; Sound.Ui("explosion_small", .8f); Sound.Ui("star", .8f); Sound.Vibrate(); }
+            float u = Mathf.Clamp01((_freshT - off) / .4f), k = 1 + 1.5f * u;
+            lk.localScale = new Vector3(k, k, 1); lk.localRotation = Quaternion.Euler(0, 0, -40 * u); f.Lock.color = new Color(1, 1, 1, 1 - u);
+            float pop = 1 + .10f * Mathf.Sin(Mathf.Clamp01((_freshT - off) / .3f) * Mathf.PI); f.B.Rt.localScale = new Vector3(pop, pop, 1);
+            if (_freshT > card) { _fresh = 0; f.Lock.enabled = false; ShowCard(f.Level); Sound.Ui("pop"); }
         }
 
         // ---------------- the card of a day ----------------
 
-        Text _cardDay, _cardTitle, _cardStory; readonly Text[] _goal = new Text[3]; readonly Image[] _goalStar = new Image[3];
+        Text _cardDay, _cardTitle, _cardStory; readonly Text[] _goal = new Text[3]; readonly Image[] _goalStar = new Image[3]; RawImage _cardPhoto; RectTransform _cardBox;
 
         void BuildCard()
         {
-            Ui.Cover(_card, "Dim", new Color(.05f, .04f, .045f, .74f));
-            var c = Ui.Pic(_card, "plate", Ui.Mid, new Vector2(0, 0), new Vector2(1120, 860)).rectTransform;
-            _cardDay = Ui.Label(c, "", 40, new Vector2(.5f, 1), new Vector2(0, -66), new Vector2(900, 60), Comic.Bone);
-            _cardTitle = Ui.Label(c, "", 82, new Vector2(.5f, 1), new Vector2(0, -146), new Vector2(1060, 100), Comic.Yellow, TextAnchor.MiddleCenter, true);
-            _cardStory = Ui.Label(c, "", 34, new Vector2(.5f, 1), new Vector2(0, -268), new Vector2(940, 130), Comic.Cream);
-            _cardStory.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Ui.Cover(_card, "Dim", new Color(.05f, .04f, .045f, .78f));
+            var c = _cardBox = Ui.Pic(_card, null, Ui.Mid, Vector2.zero, new Vector2(1200, 1000), Comic.Hex("171011")).rectTransform;
+            var top = new Vector2(.5f, 1);
+            _cardPhoto = Ui.Photo(c, null, top, new Vector2(0, -224), new Vector2(1184, 432));
+            Ui.Pic(c, "frame", Ui.Mid, Vector2.zero, new Vector2(1212, 1012));
+            Ui.Pic(c, null, top, new Vector2(0, -442), new Vector2(1186, 7), Comic.Ink); Ui.Pic(c, null, top, new Vector2(0, -447), new Vector2(1186, 4), Comic.Cream);
+            var tag = Ui.Pic(c, "plate_bone", new Vector2(0, 1), new Vector2(136, -58), new Vector2(214, 78), Comic.Yellow).rectTransform;
+            _cardDay = Ui.Label(tag, "", 42, Ui.Mid, new Vector2(0, 1), new Vector2(210, 60), Comic.Ink, TextAnchor.MiddleCenter, true);
+            _cardTitle = Ui.Label(c, "", 92, top, new Vector2(0, -432), new Vector2(1160, 120), Comic.Yellow, TextAnchor.MiddleCenter, true, 5);
+            _cardStory = Ui.Label(c, "", 35, top, new Vector2(0, -548), new Vector2(1080, 110), Comic.Cream);
+            _cardStory.horizontalOverflow = HorizontalWrapMode.Wrap; _cardStory.lineSpacing = .95f;
             for (int i = 0; i < 3; i++)
             {
-                _goalStar[i] = Ui.Pic(c, "ic_star0", new Vector2(0, 1), new Vector2(190, -404 - i * 88), new Vector2(76, 76));
-                _goal[i] = Ui.Label(c, "", 37, new Vector2(0, 1), new Vector2(256, -406 - i * 88), new Vector2(760, 70), Comic.Cream, TextAnchor.MiddleLeft, pivot: new Vector2(0, .5f));
+                float x = (i - 1) * 366;
+                _goalStar[i] = Ui.Pic(c, "ic_star0", top, new Vector2(x, -668), new Vector2(100, 100));
+                _goal[i] = Ui.Fit(Ui.Label(c, "", 30, top, new Vector2(x, -762), new Vector2(340, 84), Comic.Bone), 20);
             }
-            _cardBack = Ui.Button(c, new Vector2(.5f, 0), new Vector2(-270, 92), new Vector2(280, 112), "Назад", 38, plate: "plate_dim");
-            _cardGo = Ui.Button(c, new Vector2(.5f, 0), new Vector2(150, 92), new Vector2(500, 124), "В БОЙ!", 58, plate: "plate_red"); _cardGo.Label.font = Comic.Black;
+            _cardBack = Ui.Button(c, new Vector2(.5f, 0), new Vector2(-290, 100), new Vector2(280, 118), "Назад", 38, plate: "plate_dim");
+            _cardGo = Ui.Button(c, new Vector2(.5f, 0), new Vector2(150, 100), new Vector2(520, 130), "В БОЙ!", 62, plate: "plate_red"); _cardGo.Label.font = Comic.Black;
         }
 
         public static string[] Goals(LevelDef l) => new[]
@@ -228,13 +288,23 @@ namespace Krotoboom.Game
             return a >= 11 && a <= 14 ? many : b == 1 ? one : b >= 2 && b <= 4 ? few : many;
         }
 
+        float _cardT;
         public void ShowCard(LevelDef l)
         {
-            Picked = l; _t = 0;
+            Picked = l; _cardT = 0;
             _card.gameObject.SetActive(true);
+            _cardPhoto.texture = Comic.Tex($"day{l.Day:00}w"); _cardPhoto.enabled = _cardPhoto.texture != null;
             _cardDay.text = $"ДЕНЬ {l.Day}"; _cardTitle.text = l.Title.ToUpper(); _cardStory.text = l.Story;
             var g = Goals(l); int m = Progress.Mask(l.Day);
             for (int i = 0; i < 3; i++) { _goal[i].text = g[i]; _goalStar[i].sprite = Comic.Get((m >> i & 1) != 0 ? "ic_star1" : "ic_star0").Sprite; }
+            TickCard(0);
+        }
+
+        void TickCard(float dt)
+        {
+            _cardT += dt;
+            float s = Bounce(_cardT); _cardBox.localScale = new Vector3(s, s, 1);
+            if (_cardT > .4f) { float k = 1 + .02f * Mathf.Max(0, Mathf.Sin(_cardT * 4)); if (_cardGo.Press <= 0) _cardGo.Rt.localScale = new Vector3(k, k, 1); }
         }
 
         // ---------------- results ----------------
@@ -265,7 +335,7 @@ namespace Krotoboom.Game
             _resTitle.text = r.Winner < 0 ? "НИЧЬЯ" : level || r.VsBot ? won ? "ПОБЕДА!" : "РАЗГРОМ" : won ? "ПОБЕДИЛИ КРАСНЫЕ" : "ПОБЕДИЛИ СИНИЕ";
             _resTitle.fontSize = r.Winner >= 0 && !level && !r.VsBot ? 66 : 88;
             _resTitle.color = r.Winner < 0 ? Comic.Cream : won || !level && !r.VsBot ? Comic.Yellow : Comic.Hex("ff6a4a");
-            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}" : $"Ходов сыграно: {r.Turns}";
+            _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}" : $"Ходов сыграно: {r.Turns}";
             for (int i = 0; i < 3; i++)
             {
                 _resStar[i].gameObject.SetActive(level); _resGoal[i].gameObject.SetActive(level);
@@ -294,6 +364,7 @@ namespace Krotoboom.Game
             if (_card.gameObject.activeSelf) { if (_cardGo.Tap(p)) return MenuAct.Play; if (_cardBack.Tap(p)) { _card.gameObject.SetActive(false); Sound.Ui("click"); } return MenuAct.None; }
             if (_days.gameObject.activeSelf)
             {
+                if (_fresh > 0) { var l = _cells[_fresh - 1]; _fresh = 0; Dress(l, true); ShowCard(l.Level); Sound.Ui("pop"); return MenuAct.None; }
                 if (_daysBack.Tap(p)) return MenuAct.Home;
                 foreach (var c in _cells)
                     if (c.B.Tap(p)) { if (Progress.Open(c.Level.Day)) { ShowCard(c.Level); Sound.Ui("pop"); } else Sound.Ui("deny"); break; }
@@ -337,8 +408,8 @@ namespace Krotoboom.Game
                 float s = Bounce(_t) * (1 + .012f * Mathf.Sin(_t * 2.1f));
                 _logo.localScale = new Vector3(s, s, 1); _logo.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(_t * 1.3f) * .8f);
             }
-            if (_days.gameObject.activeSelf && !_card.gameObject.activeSelf)
-                for (int i = 0; i < _cells.Count; i++) if (_t < 1.2f) { float s = Bounce(_t - i * .022f); _cells[i].B.Rt.localScale = new Vector3(s, s, 1); }
+            if (_card.gameObject.activeSelf) TickCard(un);
+            else if (_days.gameObject.activeSelf) TickDays(un);
             if (_result.gameObject.activeSelf)
             {
                 float s = Bounce(_t); _resBox.localScale = new Vector3(s, s, 1);

@@ -51,6 +51,13 @@ namespace Krotoboom.Game
             if (HandlePanels(back)) return;
             if (_menu.Open) { HandleMenu(back); return; }
             if (_phase == Phase.GameOver) return;
+            if (_phase == Phase.Intro)
+            {
+                bool on = back || kb != null && kb.spaceKey.wasPressedThisFrame;
+                foreach (var p in _ptrs) if (p.Began) on = true;
+                if (on && _introT > .35f) { EndIntro(); Sound.Ui("click", .6f); }
+                return;
+            }
             if (back) { SetPaused(true); return; }
 
             if (_phase == Phase.Curtain)
@@ -193,7 +200,7 @@ namespace Krotoboom.Game
             if (canAct) { _hud.BtnLeft.Tap(s); _hud.BtnRight.Tap(s); }
             if (CanFire && _hud.BtnWeapon.Tap(s))
             {
-                if (_hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false); else _hud.OpenArsenal(AllowedWeapon, Weapons.Def(_weapon).Hint);
+                if (_hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false); else _hud.OpenArsenal(LeftOf, Weapons.Def(_weapon).Hint);
                 Sound.Ui("pop"); return;
             }
             if (_phase == Phase.Play && _hud.BtnFuse.Tap(s)) { _fuse = _fuse % 5 + 1; Sound.Ui("click"); }
@@ -201,6 +208,8 @@ namespace Krotoboom.Game
         }
 
         bool AllowedWeapon(WeaponType w) => _world.Has(_team, w);
+        /// <summary>Shots left, -1 = as many as one likes.</summary>
+        int LeftOf(WeaponType w) => _world.Left(_team, w);
 
         bool NearActive(Vector2 screen)
         {
@@ -247,7 +256,7 @@ namespace Krotoboom.Game
                 case MenuAct.HotSeat: Open(new MatchSetup { VsBot = false, Seed = seed }, false); break;
                 case MenuAct.Play: Open(new MatchSetup { VsBot = true, Seed = seed, Level = _menu.Picked }, false); break;
                 case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Seed = seed, Level = Level }, false); break;
-                case MenuAct.Next: _menu.ShowDays(); _menu.ShowCard(Campaign.Days[Level.Day]); break;
+                case MenuAct.Next: _menu.ShowNext(Level.Day + 1); break;
                 case MenuAct.Home: if (_phase == Phase.Menu) _menu.ShowMain(); else Open(new MatchSetup { VsBot = true, Seed = seed }, true); break;
             }
         }

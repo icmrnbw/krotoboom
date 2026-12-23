@@ -59,7 +59,7 @@ namespace Krotoboom.Game
         {
             var img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = false; img.color = c;
-            if (sprite != null)
+            if (!string.IsNullOrEmpty(sprite))
             {
                 var s = Comic.Get(sprite);
                 img.sprite = s.Sprite;
@@ -72,6 +72,13 @@ namespace Krotoboom.Game
         /// <summary>A picture from the interface atlas; null = a plain rectangle.</summary>
         public static Image Pic(Transform parent, string sprite, Vector2 anchor, Vector2 pos, Vector2 size, Color? c = null, Vector2? pivot = null) =>
             Paint(Node(parent, sprite ?? "Rect", anchor, pos, size, pivot), sprite, c ?? Color.white);
+        /// <summary>A picture that is a file of its own; null = nothing to show yet.</summary>
+        public static RawImage Photo(Transform parent, Texture tex, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            var img = Node(parent, "Photo", anchor, pos, size).gameObject.AddComponent<RawImage>();
+            img.raycastTarget = false; img.texture = tex; img.enabled = tex != null;
+            return img;
+        }
         public static Image Cover(Transform parent, string name, Color c) => Paint(Fill(parent, name), null, c);
 
         public static Text Label(Transform parent, string s, int size, Vector2 anchor, Vector2 pos, Vector2 box, Color c, TextAnchor align = TextAnchor.MiddleCenter, bool black = false, float outline = 0, Vector2? pivot = null)

@@ -71,6 +71,28 @@ namespace Krotoboom.Tests
             Assert.That(bad, Is.Empty, string.Join("\n", bad));
         }
 
+        /// <summary>Day ten: one push has to bring down the whole row.</summary>
+        [Test]
+        public void DominoesKnockEachOtherOver()
+        {
+            var said = new List<string>(); int worst = 99;
+            foreach (var (h, r) in new[] { (215f, 60), (150f, 60), (90f, 60), (20f, 60), (215f, 32) })
+            {
+                var w = Open(10, 1, out var map, out _, new List<BlockSpec>());
+                for (int t = 0; t < 60; t++) w.Step(null, 0, false, false);
+                var row = w.Blocks.Where(b => b.Y > 400 && b.Verts.Length <= 8 && b.X > 730 && b.X < 2070).OrderBy(b => b.X).ToList();
+                float x0 = row[0].X, foot = row[0].Y - 118;
+                w.Explode(x0 - 20, foot + h, r, r == 32 ? 17 : 50, 1f, 2.2f);
+                int t2 = 0;
+                for (; t2 < 60 * 12; t2++) { w.Step(null, 0, false, false); if (t2 > 120 && w.IsSettled()) break; }
+                int down = row.Count(b => b.Broken || Math.Abs(b.Angle) > .5f);
+                if (r > 40) worst = Math.Min(worst, down);
+                said.Add($"hit {h:0} above the foot, r {r}: {down} of {row.Count} down in {t2 / 60f:0.0} s, {row.Count(b => b.Broken)} broken");
+            }
+            TestContext.Out.WriteLine(string.Join("; ", said));
+            Assert.That(worst, Is.GreaterThanOrEqualTo(10));
+        }
+
         /// <summary>The computer plays both sides to the end, events of the place included.</summary>
         [Test, Timeout(900000)]
         public void BotsFinishEveryDay([ValueSource(nameof(All))] int day)
