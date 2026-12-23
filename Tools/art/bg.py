@@ -137,6 +137,106 @@ def front(W, Hh, px, seed, base):
     return f
 
 
+def moon(W, Hh, px, seed, base):
+    """The horizon of the moon: rims of craters, boulders, a lander and a flag somebody left behind."""
+    f = Flat(W, Hh, px)
+    r = random.Random(seed)
+    ph = [r.uniform(0, 6.28) for _ in range(4)]
+    level = lambda x: max(0, 1 - max(0, abs(x - 610) - 70) / 60, 1 - max(0, abs(x - 2030) - 150) / 60)    # room for what stands there
+    rims = [(r.uniform(0, W), r.uniform(70, 190), r.uniform(26, 74)) for _ in range(13)]
+    def y(x):
+        t = x / W * 6.2832
+        h = base + 20 * math.sin(2 * t + ph[0]) + 9 * math.sin(5 * t + ph[1]) + 2 * math.sin(17 * t + ph[2])
+        for c, w, q in rims:        # two humps with a hollow between them
+            d = (x - c + W / 2) % W - W / 2
+            for e in (-w, w):
+                h = max(h, base - 14 + q * math.exp(-((d - e) / (w * .36)) ** 2) * (1.15 if e < 0 else .85) * (1 - level(x)))
+        return h
+    f.solid((0, -5), *[(W * i / 400, y(W * i / 400)) for i in range(401)], (W, -5))
+    for _ in range(38):             # boulders
+        a, q = r.uniform(0, W), r.uniform(4, 15)
+        if level(a) > .2:
+            continue
+        f.solid(*[(a + q * r.uniform(.8, 1.15) * math.cos(b * .7854), y(a) + q * .5 + q * .8 * r.uniform(.8, 1.15) * math.sin(b * .7854)) for b in range(8)])
+    a = 610; b = y(a)               # the lander
+    for s in (-1, 1):
+        f.line(4, (a + 15 * s, b + 40), (a + 44 * s, b + 2)); f.line(3, (a + 34 * s, b), (a + 54 * s, b)); f.line(2.4, (a + 20 * s, b + 24), (a + 36 * s, b + 12))
+    f.solid((a - 28, b + 26), (a + 28, b + 26), (a + 32, b + 40), (a + 28, b + 50), (a - 28, b + 50), (a - 32, b + 40))
+    f.solid((a - 20, b + 50), (a + 20, b + 50), (a + 25, b + 66), (a + 14, b + 84), (a - 14, b + 84), (a - 25, b + 66))
+    f.solid((a - 9, b + 26), (a + 9, b + 26), (a + 14, b + 14), (a - 14, b + 14)); f.line(2, (a + 8, b + 84), (a + 16, b + 106)); f.solid((a + 8, b + 104), (a + 26, b + 114), (a + 22, b + 100))
+    f.window((a - 13, b + 62), (a - 3, b + 60), (a - 4, b + 73), (a - 12, b + 73)); f.window((a + 4, b + 60), (a + 14, b + 62), (a + 12, b + 73), (a + 4, b + 73))
+    a = 1930; b = y(a)              # the flag and a rover
+    f.line(3, (a, b - 6), (a + 4, b + 74)); f.solid((a + 4, b + 74), (a + 48, b + 70), (a + 44, b + 60), (a + 49, b + 46), (a + 3, b + 48))
+    a = 2080; b = y(a)
+    for q in (0, 34, 68):
+        f.solid(*[(a + q + 12 * math.cos(t), b + 11 + 12 * math.sin(t)) for t in np.linspace(0, 6.28, 16)])
+    f.line(5, (a - 6, b + 22), (a + 78, b + 24)); f.line(4, (a + 8, b + 22), (a + 2, b + 48)); f.line(4, (a + 22, b + 23), (a + 40, b + 40))
+    f.line(2, (a + 66, b + 24), (a + 68, b + 62)); f.solid(*[(a + 60 + 17 * math.cos(t), b + 68 + 17 * math.sin(t)) for t in np.linspace(2.5, 5.3, 12)])
+    return f
+
+
+def fair(W, Hh, px, seed, base):
+    """The fair behind the fight: tents, a helter-skelter, a merry-go-round, a far wheel, strings of bulbs."""
+    f = Flat(W, Hh, px)
+    r = random.Random(seed)
+    ph = [r.uniform(0, 6.28) for _ in range(4)]
+    y = lambda x: base + 8 * math.sin(3 * x / W * 6.2832 + ph[0]) + 3 * math.sin(11 * x / W * 6.2832 + ph[1])
+    f.solid((0, -5), *[(W * i / 200, y(W * i / 200)) for i in range(201)], (W, -5))
+    bulb = lambda a, b, q=2.4: (f.solid(*[(a + q * 1.5 * math.cos(t), b + q * 1.5 * math.sin(t)) for t in np.linspace(0, 6.28, 10)]), f.window(*[(a + q * math.cos(t), b + q * math.sin(t)) for t in np.linspace(0, 6.28, 10)]))
+    def pennant(a, b, h=26):
+        f.line(2.4, (a, b), (a, b + h)); f.solid((a, b + h), (a + 20, b + h - 6), (a, b + h - 13))
+    def tent(a, w, h):
+        b = y(a + w / 2) - 6
+        wall = h * .42
+        f.solid((a + 6, b), (a, b + wall), (a + w * .24, b + h * .62), (a + w * .5, b + h), (a + w * .76, b + h * .62), (a + w, b + wall), (a + w - 6, b))
+        n = 9
+        for i in range(n):          # scallops along the eaves
+            c = a + w * (i + .5) / n
+            f.solid(*[(c + w / n * .52 * math.cos(t), b + wall + 2 + 7 * math.sin(t)) for t in np.linspace(math.pi, 6.283, 9)])
+        f.window((a + w * .43, b + 8), (a + w * .57, b + 8), (a + w * .53, b + wall * .8), (a + w * .47, b + wall * .8))
+        pennant(a + w * .5, b + h - 3)
+        for i in range(8):
+            q = (i + .5) / 8
+            bulb(a + w * q, b + wall + (h - wall) * (1 - abs(2 * q - 1)) ** 1.35 + 3, 1.9)
+        return (a, b + wall), (a + w, b + wall)
+    def garland(p, q, sag=22):
+        n = max(3, int((q[0] - p[0]) / 16))
+        c = [(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n - sag * 4 * (i / n) * (1 - i / n)) for i in range(n + 1)]
+        f.line(1.3, *c)
+        for a in c[1:-1]:
+            bulb(a[0], a[1] - 3, 2.1)
+    ends = []
+    for a, w, h in ((40, 190, 128), (330, 130, 92), (760, 230, 160), (1290, 150, 104), (1700, 200, 140), (2230, 150, 100)):
+        ends.append(tent(a, w, h))
+    for (_, p), (q, _) in zip(ends[:-1], ends[1:]):
+        m = ((p[0] + q[0]) / 2, y((p[0] + q[0]) / 2) + 96)
+        f.line(4, (m[0], m[1] - 104), m); pennant(m[0], m[1] - 2, 18)
+        garland(p, m); garland(m, q)
+    # A wheel far away.
+    a = 1560; b = y(a) + 112; R = 86
+    f.line(5, (a, b), (a - 48, b - 118)); f.line(5, (a, b), (a + 48, b - 118))
+    for i in range(12):
+        t, u = i * math.pi / 6, (i + 1) * math.pi / 6
+        f.line(3.4, (a + R * math.cos(t), b + R * math.sin(t)), (a + R * math.cos(u), b + R * math.sin(u))); f.line(1.8, (a, b), (a + R * math.cos(t), b + R * math.sin(t)))
+        bulb(a + R * math.cos(t), b + R * math.sin(t), 2.6)
+        f.solid((a + R * math.cos(t) - 7, b + R * math.sin(t) - 15), (a + R * math.cos(t) + 7, b + R * math.sin(t) - 15), (a + R * math.cos(t) + 8, b + R * math.sin(t) - 5), (a + R * math.cos(t) - 8, b + R * math.sin(t) - 5))
+    # The slide tower.
+    a = 1130; b = y(a) - 6
+    f.solid((a - 26, b), (a - 15, b + 150), (a + 15, b + 150), (a + 26, b)); f.solid((a - 24, b + 148), (a, b + 190), (a + 24, b + 148)); pennant(a, b + 186)
+    for i in range(4):
+        c = b + 22 + i * 34; w = 34 - i * 3
+        f.line(6, (a - w, c + 12), (a + w, c - 4)); f.window((a - 5, c + 14), (a + 5, c + 12), (a + 5, c + 22), (a - 5, c + 24))
+    # A merry-go-round.
+    a = 2060; b = y(a) - 4
+    f.solid((a - 74, b), (a + 74, b), (a + 74, b + 9), (a - 74, b + 9)); f.solid((a - 82, b + 66), (a, b + 108), (a + 82, b + 66), (a + 78, b + 56), (a - 78, b + 56)); f.line(7, (a, b), (a, b + 80)); pennant(a, b + 104)
+    for i in range(5):
+        c = a - 60 + i * 30; q = b + 24 + 9 * (i % 2)
+        f.line(1.8, (c, b), (c, b + 62)); f.solid((c - 11, q), (c - 8, q + 10), (c + 6, q + 9), (c + 11, q + 19), (c + 15, q + 13), (c + 9, q + 4), (c + 8, q - 9), (c + 5, q - 9), (c + 4, q), (c - 6, q), (c - 8, q - 9), (c - 11, q - 9))
+    for i in range(9):
+        bulb(a - 76 + i * 19, b + 60, 2.1)
+    return f
+
+
 def airship(px):
     """Sharp-nosed patrol airship heading left; pivot in the middle."""
     f = Flat(230, 90, px)

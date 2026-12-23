@@ -15,7 +15,7 @@ namespace Krotoboom.Game
 
         readonly World _w;
         readonly Vfx _vfx;
-        readonly SpriteMesh _things, _fire, _aim, _plane, _low;
+        readonly SpriteMesh _things, _fire, _aim, _plane, _low, _mist;
         readonly Dictionary<Projectile, Shown> _shown = new Dictionary<Projectile, Shown>();
         readonly List<Projectile> _gone = new List<Projectile>();
         /// <summary>Where a mole's weapon ends right now; shots start there.</summary>
@@ -25,26 +25,27 @@ namespace Krotoboom.Game
         readonly Spr _foamInk = Comic.Get("foam_ink"), _drop = Comic.Get("drop"), _pool = Comic.Get("acidpool"), _bubble = Comic.Get("bubble"), _mine = Comic.Get("shot_mine"), _harpoon = Comic.Get("shot_harpoon"),
             _white = Comic.Get("white"), _disc = Comic.Get("disc"), _ember = Comic.Get("ember"), _dot = Comic.Get("aimdot"), _marker = Comic.Get("marker"), _ring = Comic.Get("ring"), _lines = Comic.Get("lines"),
             _planeSpr = Comic.Get("wp_plane"), _sat = Comic.Get("wp_satellite");
-        static readonly Color32 White = SpriteMesh.White, Ink = Comic.Ink, Pale = Comic.Hex("f4e6c4"), AcidC = Comic.Hex("a6e03f"), GasC = Comic.Hex("a7ad3a"), Steam = Comic.Hex("cdbfa6"), Soot = Comic.Hex("6f6257");
+        static readonly Color32 White = SpriteMesh.White, Ink = Comic.Ink, Pale = Comic.Hex("f4e6c4"), AcidC = Comic.Hex("a6e03f"), GasC = Comic.Hex("a7ad3a"), Steam = Comic.Hex("cdbfa6"), Soot = Comic.Hex("6f6257"), Wisp = Comic.Hex("e6ffb0");
 
         public ShotView(World w, Vfx vfx, Transform parent)
         {
             _w = w; _vfx = vfx;
             _low = new SpriteMesh("Pools", parent, Comic.Mat("world"), Order.PropsFront);
+            _mist = new SpriteMesh("Marsh gas", parent, Comic.Mat("fx"), Order.PropsFront + 1);
             _things = new SpriteMesh("Shots", parent, Comic.Mat("world"), Order.Shots);
             _fire = new SpriteMesh("Fire", parent, Comic.Mat("fx"), Order.Shots + 1);
             _aim = new SpriteMesh("Aim", parent, Comic.Mat("fx"), Order.Marks);
             _plane = new SpriteMesh("Plane", parent, Comic.Mat("ui"), Order.Marks + 1);
         }
 
-        public void Destroy() { _low.Destroy(); _things.Destroy(); _fire.Destroy(); _aim.Destroy(); _plane.Destroy(); }
+        public void Destroy() { _mist.Destroy(); _low.Destroy(); _things.Destroy(); _fire.Destroy(); _aim.Destroy(); _plane.Destroy(); }
 
         static Spr Picture(WeaponType t) => Comic.Get(t switch
         {
             WeaponType.Rocket => "shot_rocket", WeaponType.AirMissile or WeaponType.Shell => "shot_shell", WeaponType.Mortar => "shot_mshell", WeaponType.Salvo => "shot_minirocket", WeaponType.Homing => "shot_seeker",
             WeaponType.Drill => "shot_drill", WeaponType.MegaBomb => "shot_megabomb", WeaponType.Harpoon => "shot_harpoon", WeaponType.Cannonball => "shot_ball", WeaponType.Cluster => "shot_cluster",
             WeaponType.Bomblet => "shot_bomblet", WeaponType.Molotov => "shot_molotov", WeaponType.Acid => "shot_acid", WeaponType.AcidBarrel => "shot_acidbarrel", WeaponType.Sticky => "shot_sticky", WeaponType.Gas => "shot_gascan",
-            WeaponType.Vacuum => "shot_vacuum", WeaponType.Dynamite => "shot_dynamite", WeaponType.NapalmTank => "shot_napalm", WeaponType.Rat => "shot_rat0", _ => "shot_grenade",
+            WeaponType.Vacuum => "shot_vacuum", WeaponType.Dynamite => "shot_dynamite", WeaponType.NapalmTank => "shot_napalm", WeaponType.Rat => "shot_rat0", WeaponType.LavaBomb => "lava", WeaponType.Meteor => "meteor", _ => "shot_grenade",
         });
 
         static bool Powered(WeaponType t) => t is WeaponType.Rocket or WeaponType.Salvo or WeaponType.Homing or WeaponType.Drill or WeaponType.MegaBomb;
@@ -53,7 +54,7 @@ namespace Krotoboom.Game
         public void Update(float dt)
         {
             float t = Time.time;
-            _low.Clear(); _things.Clear(); _fire.Clear();
+            _low.Clear(); _things.Clear(); _fire.Clear(); _mist.Clear();
             Fires(t);
             Acid(dt, t);
             foreach (var n in _w.Mines)
@@ -70,7 +71,7 @@ namespace Krotoboom.Game
             Gas(t);
             Whirls(dt, t);
             DrawPlane(dt);
-            _low.Flush(); _things.Flush(); _fire.Flush();
+            _low.Flush(); _things.Flush(); _fire.Flush(); _mist.Flush();
         }
 
         void Projectile(Projectile p, float dt, float t)
@@ -113,6 +114,23 @@ namespace Krotoboom.Game
                     _things.Add(_rat[f], x, y, tilt, p.Dir * .82f, .82f, White);
                     if (s.Trail > .05f) { s.Trail = 0; _vfx.Sparks(x - p.Dir * 5, y + 19, 1, 90, 8); }
                     if (p.Running && (int)(s.T * 9) != (int)((s.T - dt) * 9)) _vfx.Puff(x - p.Dir * 12, y + 2, 7, Soot, -p.Dir * 20, 8, .35f);
+                    return;
+                }
+                case WeaponType.LavaBomb: case WeaponType.Meteor:
+                {
+                    // A glowing stone with its flames streaming off behind.
+                    bool star = p.Type == WeaponType.Meteor;
+                    float k = star ? .48f : .34f, r = 50 * k, back = Mathf.Atan2(-p.VY, -p.VX) * Mathf.Rad2Deg, dx = p.VX / Mathf.Max(1, speed), dy = p.VY / Mathf.Max(1, speed);
+                    s.Spin -= Mathf.Sign(p.VX) * (star ? 150 : 330) * dt;
+                    _things.Add(s.S, x, y, s.Spin, k, k, White);
+                    for (int i = -1; i <= 1; i++)
+                        _fire.Add(_flame[((int)(t * 17 + s.Spin) + i) & 3], x - dx * r * .62f - dy * r * .5f * i, y - dy * r * .62f + dx * r * .5f * i, back - 90 - i * 9, r * 1.5f,
+                            r * (i == 0 ? (star ? 4.4f : 3f) : (star ? 2.8f : 1.9f)) * (1 + .15f * Mathf.Sin(t * 33 + i * 2)), White);
+                    if (s.Trail > .032f)
+                    {
+                        s.Trail = 0;
+                        _vfx.Smoke(x - dx * r * 3, y - dy * r * 3, star ? 26 : 15, 0, 16, star ? 1.1f : .8f); _vfx.Embers(x - dx * r, y - dy * r, 1, r * .7f, 70, star ? 9 : 7);
+                    }
                     return;
                 }
                 case WeaponType.Dynamite:
@@ -262,6 +280,7 @@ namespace Krotoboom.Game
         {
             foreach (var g in _w.GasClouds)
             {
+                if (g.Marsh) { Marsh(g, t); continue; }
                 float end = Mathf.Clamp01(g.Life / .9f);
                 for (int i = 0; i < 11; i++)
                 {
@@ -272,6 +291,30 @@ namespace Krotoboom.Game
                 }
             }
         }
+
+        /// <summary>Marsh gas hangs low in wisps, with a will-o'-the-wisp in it now and then: it is waiting for a spark.</summary>
+        void Marsh(GasCloud g, float t)
+        {
+            int id = (int)(g.Y * 7);
+            // One outline round all the puffs, then the body, then the light side.
+            for (int pass = 0; pass < 3; pass++)
+                for (int i = 0; i < 9; i++)
+                {
+                    float h = Hash(id + i * 17), a = i * 2.39996f + t * (.12f + .1f * h) * (i % 2 == 0 ? 1 : -1), r = g.R * .74f * Mathf.Sqrt((i + .3f) / 9f), k = g.R * (.46f + .36f * h) * (1 + .09f * Mathf.Sin(t * 1.4f + i * 2));
+                    float x = g.X + Mathf.Cos(a) * r * 1.35f, y = g.Y + Mathf.Sin(a) * r * .62f + Mathf.Sin(t * .8f + i) * 4;
+                    if (pass == 0) _mist.Add(_disc, x, y, 0, k * 1.22f + 4.4f, k + 4.4f, Ink);
+                    else if (pass == 1) _mist.Add(_disc, x, y, 0, k * 1.22f, k, MarshDark);
+                    else _mist.Add(_disc, x - k * .10f, y + k * .12f, 0, k * .92f, k * .70f, i % 2 == 0 ? MarshMid : MarshLight);
+                }
+            for (int i = 0; i < 2; i++)
+            {
+                float u = t * .33f + Hash(id + i * 71), n = Mathf.Floor(u), f = u - n, h = Hash(id + (int)n * 13 + i);
+                if (h > .62f) continue;
+                float k = 17 * Mathf.Sin(f * Mathf.PI) * (1 + .15f * Mathf.Sin(t * 24));
+                _mist.Add(_flame[(int)(t * 9 + i * 2) & 3], g.X + (h * 3.2f - 1) * g.R * .6f + Mathf.Sin(t * 2 + i) * 7, g.Y + (Hash(id + (int)n * 29) - .5f) * g.R * .8f + f * 16, 0, k * .8f, k, Wisp);
+            }
+        }
+        static readonly Color32 MarshLight = Comic.Hex("a9ad55"), MarshMid = Comic.Hex("9da04c"), MarshDark = Comic.Hex("6f7236");
 
         void Whirls(float dt, float t)
         {

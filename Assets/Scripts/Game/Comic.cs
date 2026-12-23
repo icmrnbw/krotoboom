@@ -123,7 +123,7 @@ namespace Krotoboom.Game
     public static class Order
     {
         public const int Sky = -100, City0 = -96, Smoke = -95, Airship = -94, City1 = -93, Front = -92, Specks = -91,
-            Shade = -12, Posts = -10, PropsBack = -8, Stairs = -6, Grass = -1, Ground = 0, Walls = 2, Beams = 3, Foam = 4, PropsFront = 5,
+            Cave = -14, Shade = -12, Posts = -10, ThingsBack = -9, PropsBack = -8, Stairs = -6, Grass = -1, Ground = 0, Walls = 2, Beams = 3, Things = 4, Foam = 5, PropsFront = 6,
             Moles = 10, Active = 18, Shots = 20, FxBack = 24, FxMid = 30, Water = 34, FxFront = 36, Marks = 38, Rain = 40, Night = 50, FxTop = 54, Fog = 56, Words = 60, Flash = 70;
     }
 }

@@ -138,7 +138,7 @@ namespace Krotoboom.Core
             for (int r = 0; r < rows && bottom - r > 0; r++)
                 for (int i = 0; i < bottom - r; i++) Keg(x + (i - (bottom - r - 1) * 0.5f) * 29f, y + r * 35f);
         }
-        public int Crate(float x, float y, float size = 36f, byte mat = Mat.Wood) => Box(mat, x - size / 2, y, x + size / 2, y + size);
+        public int Crate(float x, float y, float size = 36f, byte mat = Mat.Wood) { int i = Box(mat, x - size / 2, y, x + size / 2, y + size); if (mat == Mat.Wood) Spec(i).Pic = "box"; return i; }
 
         /// <summary>Bolts one piece to another; if that one breaks, this one comes off with everything bolted to it.</summary>
         public int Bolt(int piece, int to) { var s = Spec(piece); s.JointTo = to; s.JointX = s.X; s.JointY = s.Y; return piece; }
@@ -371,6 +371,7 @@ namespace Krotoboom.Core
             {
                 float ax = x0 + dx * i, ay = y0 + dy * i;
                 int p = Loose(Beam(mat, ax + 1, ay + dy * 0.5f - 9, ax + dx - 1, ay + dy * 0.5f + 1), 0, 90);
+                Spec(p).Pic = "plank";
                 Pin(p, last, ax, ay - 4); last = p;
             }
             Pin(last, b, x1, y1 - 4);

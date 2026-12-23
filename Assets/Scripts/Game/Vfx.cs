@@ -26,6 +26,8 @@ namespace Krotoboom.Game
         /// <summary>Is there something solid here? Debris bounces off it.</summary>
         public Func<float, float, bool> Solid;
         public float Wind, WaterLevel = -1000;
+        /// <summary>The water here is lava.</summary>
+        public bool Lava;
         /// <summary>How hard the picture shakes, 0..1.</summary>
         public float Shake;
         /// <summary>What the camera sees; words stay inside it.</summary>
@@ -174,9 +176,10 @@ namespace Krotoboom.Game
         public void Splash(float x, float size)
         {
             float y = WaterLevel;
-            Color bone = Comic.Hex("d9cba6");
-            Later(0, () => Stamp(_crown[0], x, y - 4, 0, 62 * size, .1f, Color.white, Front, 1.25f));
-            Later(.1f, () => Stamp(_crown[1], x, y - 4, 0, 84 * size, .16f, Color.white, Front, .9f));
+            Color bone = Comic.Hex(Lava ? "ffa53a" : "d9cba6"), crown = Lava ? Comic.Hex("ff8a2a") : Color.white;
+            Later(0, () => Stamp(_crown[0], x, y - 4, 0, 62 * size, .1f, crown, Front, 1.25f));
+            Later(.1f, () => Stamp(_crown[1], x, y - 4, 0, 84 * size, .16f, crown, Front, .9f));
+            if (Lava) { Flames(x, y + 6, 5 + (int)(5 * size), 40 * size, 26 * size); Embers(x, y + 6, 12, 20, 260, 9); Smoke(x, y + 22, 60 * size, 0, 70, 1.6f); }
             for (int i = 0; i < 6 + 12 * size; i++)
             {
                 ref var p = ref New(_drop, x + R(-14, 14) * size, y + 4, R(.6f, 1.2f), R(7, 15) * Mathf.Sqrt(size), 0, Mode.Streak, Front, bone);

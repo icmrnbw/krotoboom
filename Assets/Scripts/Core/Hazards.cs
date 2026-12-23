@@ -39,12 +39,12 @@ namespace Krotoboom.Core
             for (int i = _chutes.Count - 1; i >= 0; i--) if (StepChute(_chutes[i])) _chutes.RemoveAt(i);
         }
 
-        /// <summary>Kegs that will blow up in a moment.</summary>
-        bool KegsLit()
+        /// <summary>A keg that will blow up in a moment or is still in the air; null when there is none.</summary>
+        string LitKeg()
         {
-            if (_powder.Count > 0) return true;
-            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute)) return true;
-            return false;
+            if (_powder.Count > 0) return "powder";
+            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute)) return $"keg {(b.Burning ? "burning" : "on its parachute")} at {b.X:0},{b.Y:0}";
+            return null;
         }
 
         /// <summary>The outline of a keg standing upright, 27 x 35 px.</summary>
@@ -74,7 +74,9 @@ namespace Krotoboom.Core
             if (b.Broken) return true;
             if (_physics != null) _physics.Impulse(b, (Wind * 6f - b.VX) * 0.04f, 0, (-b.Angle * 3f - b.W) * 0.1f);
             else { b.Y -= 150f * Dt; }
-            bool down = b.Y < WaterLevel + 14f || SolidUnder(b);
+            // Caught by its side on a slope or on another keg it is down, too.
+            b.Hanging = b.VX * b.VX + b.VY * b.VY < 20f * 20f ? b.Hanging + 1 : 0;
+            bool down = b.Y < WaterLevel + 14f || b.Hanging > 20 || SolidUnder(b);
             if (down) b.Chute = false;
             return down;
         }

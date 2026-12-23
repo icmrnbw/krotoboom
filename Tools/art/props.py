@@ -545,7 +545,25 @@ def earth(cv):
         cv.flat(EL(x, y, 1.6, 1.6), '#ffe9a8')
 
 
-PLACES = dict(wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
+def crack(cv, k):
+    """Cracks over a picture that has been hit, radius 50: a few, then many."""
+    r = random.Random(61 + k)
+    for i in range(3 if k == 0 else 6):
+        a = i * 6.2832 / (3 if k == 0 else 6) + r.uniform(-.4, .4)
+        x, y = r.uniform(-8, 8), r.uniform(-8, 8)
+        p = [(x, y)]
+        for j in range(4 if k == 0 else 5):
+            a += r.uniform(-.75, .75)
+            x += 10.5 * math.cos(a); y += 10.5 * math.sin(a)
+            p.append((x, y))
+            if j == 2:
+                b = a + r.choice((-1, 1)) * r.uniform(.7, 1.1)
+                cv.flat(LN(1.7, (x, y), (x + 9 * math.cos(b), y + 9 * math.sin(b)), (x + 15 * math.cos(b + .4), y + 15 * math.sin(b + .4))), INK)
+        for j in range(len(p) - 1):
+            cv.flat(LN(3.6 - .55 * j + .5 * k, p[j], p[j + 1]), INK)
+
+
+PLACES = dict(crack0=(lambda c: crack(c, 0), 56), crack1=(lambda c: crack(c, 1), 60), wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
               box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112))
 
 

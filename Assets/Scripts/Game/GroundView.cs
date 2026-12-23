@@ -37,7 +37,37 @@ namespace Krotoboom.Game
             _quad = Quad(Size, Size, 1f / Tex, 1f / Tex, (Tex - 1f) / Tex, (Tex - 1f) / Tex);
             _proto = NewMaterial(waterLevel, mud);
             for (int i = 0; i < _chunks.Length; i++) Draw(i);
+            Beyond(false); Beyond(true);
         }
+
+        /// <summary>
+        /// Beyond the sides of the map the ground goes on just as high as it is at the edge: one long
+        /// rectangle whose map of distances is a single column.
+        /// </summary>
+        void Beyond(bool right)
+        {
+            int H = _mask.Height, W = _mask.Width, x = right ? W - 1 : 0;
+            var d = new float[H]; float far = 99; bool any = false;
+            bool In(int y) => _mask.Solid(x, y);
+            for (int y = 0; y < H; y++) { bool s = In(y); any |= s; far = y > 0 && In(y - 1) != s ? .5f : far + 1; d[y] = far; }
+            if (!any) return;
+            far = 99;
+            for (int y = H - 1; y >= 0; y--) { bool s = In(y); far = y < H - 1 && In(y + 1) != s ? .5f : far + 1; d[y] = Mathf.Min(Mathf.Min(d[y], far), 12) * (s ? 1 : -1); }
+            var px = new Color32[H];
+            for (int y = 0; y < H; y++)
+            {
+                float g = (d[Mathf.Min(H - 1, y + 1)] - d[Mathf.Max(0, y - 1)]) * .5f, lit = Mathf.Exp(-d[y] * d[y] / 27f) * -.85f * g;
+                px[y] = new Color32((byte)Mathf.Clamp(127.5f + d[y] * 10.625f, 0, 255), 0, 0, (byte)Mathf.Clamp(127.5f + lit * 127f, 0, 255));
+            }
+            const float far1 = 3000;
+            var tex = NewField(1, H); tex.SetPixels32(px); tex.Apply(false, true);
+            var mat = new Material(_proto) { hideFlags = HideFlags.DontSave };
+            mat.SetTexture("_Field", tex); mat.SetVector("_Place", new Vector4(right ? W : -far1, 0, far1, H));
+            var r = Object(right ? "Ground beyond right" : "Ground beyond left", _root, Quad(far1, H, 0, 0, 1, 1), mat, Order.Ground);
+            r.transform.localPosition = new Vector3(right ? W : -far1, 0, 0);
+            _beyond.Add((tex, mat, r.GetComponent<MeshFilter>().sharedMesh));
+        }
+        readonly List<(Texture2D, Material, Mesh)> _beyond = new List<(Texture2D, Material, Mesh)>();
 
         static Material NewMaterial(float water, Color mud)
         {
@@ -48,6 +78,36 @@ namespace Krotoboom.Game
             m.SetVector("_Water", new Vector4(water, 1, 1, 1));
             m.SetColor("_Mud", mud);
             return m;
+        }
+
+        // ---------------- the back of caves ----------------
+
+        Mesh _wall; Material _wallMat; Texture2D _full; SpriteMesh _rim;
+
+        /// <summary>Dark earth behind caves, up to the height the ground had before anything was dug.</summary>
+        public void CaveWalls(float[] top)
+        {
+            const int step = 8;
+            int n = (top.Length - 1) / step + 2;
+            float W = _mask.Width, H = _mask.Height;
+            var v = new Vector3[n * 2]; var uv = new Vector2[n * 2]; var t = new int[(n - 1) * 6]; var line = new List<Vector2>();
+            for (int i = 0; i < n; i++)
+            {
+                int x = Mathf.Min(top.Length - 1, i * step); float y = top[x] - 7;
+                v[i * 2] = new Vector3(x, 0); v[i * 2 + 1] = new Vector3(x, y); uv[i * 2] = new Vector2(x / W, 0); uv[i * 2 + 1] = new Vector2(x / W, y / H);
+                if (i % 2 == 0 || i == n - 1) line.Add(new Vector2(x, y));
+                if (i == n - 1) break;
+                int a = i * 2, q = i * 6;
+                t[q] = a; t[q + 1] = a + 1; t[q + 2] = a + 2; t[q + 3] = a + 1; t[q + 4] = a + 3; t[q + 5] = a + 2;
+            }
+            _wall = new Mesh { hideFlags = HideFlags.DontSave, vertices = v, uv = uv, triangles = t };
+            _full = NewField(1, 1); _full.SetPixels32(new[] { new Color32(255, 0, 0, 128) }); _full.Apply(false, true);
+            _wallMat = NewMaterial(100000, _mud * .8f);
+            _wallMat.SetFloat("_Dim", .34f);
+            _wallMat.SetTexture("_Field", _full); _wallMat.SetVector("_Place", new Vector4(0, 0, W, H));
+            Object("Cave walls", _root, _wall, _wallMat, Order.Cave);
+            _rim = new SpriteMesh("Cave rim", _root, Comic.Mat("fx"), Order.Cave + 1);
+            _rim.Path(Comic.Get("white"), line, 4.5f, Comic.Ink); _rim.Flush();
         }
 
         static Mesh Quad(float w, float h, float u0, float v0, float u1, float v1, float ox = 0, float oy = 0)
@@ -278,6 +338,8 @@ namespace Krotoboom.Game
             foreach (var l in _lumps) Drop(l);
             foreach (var c in _chunks) if (c != null) { UnityEngine.Object.Destroy(c.Field); UnityEngine.Object.Destroy(c.Mat); }
             UnityEngine.Object.Destroy(_quad); UnityEngine.Object.Destroy(_proto);
+            foreach (var (t, m, q) in _beyond) { UnityEngine.Object.Destroy(t); UnityEngine.Object.Destroy(m); UnityEngine.Object.Destroy(q); }
+            if (_wall != null) { UnityEngine.Object.Destroy(_wall); UnityEngine.Object.Destroy(_wallMat); UnityEngine.Object.Destroy(_full); _rim.Destroy(); }
         }
     }
 }

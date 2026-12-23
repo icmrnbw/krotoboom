@@ -176,7 +176,8 @@ namespace Krotoboom.Core
             if (Projectiles.Count > 0) return "shots";
             if (Islands.Count > 0) return "falling ground";
             if (BlocksMoving(12f + 7f * Math.Max(0, waited - 3f))) return "blocks";
-            if (KegsLit()) return "kegs";
+            var lit = LitKeg();
+            if (lit != null) return lit;
             if (WaterMoving) return "water";
             if (_volley.Count > 0) return "volley";
             if (Bursts.Count > 0) return "bursts";
@@ -532,6 +533,7 @@ namespace Krotoboom.Core
         bool HitsTerrain(float x, float y, int r)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
+            xi = xi < 0 ? 0 : xi >= Mask.Width ? Mask.Width - 1 : xi;       // beyond the map the ground goes on as it is at its edge
             return Mask.Solid(xi, yi) || Mask.Solid(xi + r, yi) || Mask.Solid(xi - r, yi) || Mask.Solid(xi, yi + r) || Mask.Solid(xi, yi - r)
                 || BlockAt(x, y, r) != null;
         }

@@ -201,11 +201,16 @@ namespace Krotoboom.Tests
             foreach (var l in Campaign.Days)
             {
                 if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
-                _gm.DebugMatch(l, true, 7);
-                yield return Wait(.8f); Shot($"day{l.Day:00}_a");
-                _gm.DebugDismissCurtain(); yield return Wait(1.2f); Shot($"day{l.Day:00}_b");
-                float h = Mathf.Min(_gm.Map.Mask.Height * .5f, _gm.Map.Mask.Width * .5f / _gm.Cam.aspect);
-                _gm.DebugZoom(h, new Vector3(_gm.Map.Mask.Width * .5f, _gm.Map.Ground + h * .3f)); yield return Wait(.2f); Shot($"day{l.Day:00}_c");
+                string n = $"day{l.Day:00}_";
+                _gm.DebugMatch(l, false, 7);
+                yield return Wait(.8f); Shot(n + "a");
+                _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); yield return Wait(1.6f); Shot(n + "b");
+                float W = _gm.Map.Mask.Width, h = Mathf.Min(_gm.Map.Mask.Height * .5f, W * .5f / _gm.Cam.aspect), g = _gm.Map.Ground;
+                _gm.DebugZoom(h, new Vector3(W * .5f, g + h * .3f)); yield return Wait(.2f); Shot(n + "c");
+                foreach (var (q, x) in new[] { ("d", .22f), ("e", .5f), ("f", .78f) }) { _gm.DebugZoom(300, new Vector3(W * x, g + 190)); yield return Wait(.15f); Shot(n + q); }
+                if (l.Event == DayEvent.None) continue;
+                _gm.DebugEvent(); _gm.DebugFollow(300); yield return Wait(.7f); Shot(n + "g");
+                yield return Wait(1.5f); Shot(n + "h"); yield return Wait(1f); Shot(n + "i"); yield return Wait(1.4f); Shot(n + "j");
             }
         }
 

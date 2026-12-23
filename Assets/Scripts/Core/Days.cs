@@ -70,7 +70,7 @@ namespace Krotoboom.Core
             new LevelDef
             {
                 Day = 11, Title = "Чёртово колесо", Story = "Ночь, ярмарка, салют. Билет в один конец: колесо держится на одном болте.",
-                Build = Maps.Fair, Look = "Hills", BlueHp = 100, Turns = 8, BotError = .03f, Hour = .74f, HourStep = 0f, Music = "carnival",
+                Build = Maps.Fair, Look = "Hills", BlueHp = 100, Turns = 8, BotError = .03f, Hour = .74f, HourStep = 0f, Darkness = .62f, Music = "carnival",
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef
@@ -82,7 +82,7 @@ namespace Krotoboom.Core
             new LevelDef
             {
                 Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, совести тоже. Снаряды летят втрое дальше, кроты тоже.",
-                Build = Maps.Moon, Look = "Moon", BlueHp = 110, Turns = 9, BotError = .025f, Hour = .74f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
+                Build = Maps.Moon, Look = "Moon", BlueHp = 110, Turns = 9, BotError = .025f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,
             },
             new LevelDef
@@ -113,7 +113,7 @@ namespace Krotoboom.Core
         static void Bales(MapKit k, float x, float y, int bottom)
         {
             for (int r = 0; r < bottom; r++)
-                for (int i = 0; i < bottom - r; i++) { float cx = x + (i - (bottom - r - 1) * 0.5f) * 53f; k.Box(Straw, cx - 26, y + r * 36, cx + 26, y + r * 36 + 36); }
+                for (int i = 0; i < bottom - r; i++) { float cx = x + (i - (bottom - r - 1) * 0.5f) * 53f; k.Spec(k.Box(Straw, cx - 26, y + r * 36, cx + 26, y + r * 36 + 36)).Pic = "bale"; }
         }
 
         static void Crates(MapKit k, float x, float y, int bottom, int rows)
@@ -429,7 +429,7 @@ namespace Krotoboom.Core
             var k = new MapKit(seed, 2600, 1600, 60);
             k.Land(x => 330 + Rim(x, k.W, 220), 40, 10);
             int y = k.Flat(230, 2370, 340);
-            k.Paint(60);
+            k.Paint(60); k.Map.Horizon = "front_fair";
             const float R = 226; float cx = 1300, cy = y + R + 74;
             // Legs in depth, the hub on one bolt.
             int leg = k.Strut(Steel, cx - 170, y, cx, cy + 6, 24, 16), leg2 = k.Bolt(k.Strut(Steel, cx + 170, y, cx, cy + 6, 24, 16), leg);
@@ -501,7 +501,7 @@ namespace Krotoboom.Core
             }, 60, 16);
             int a = k.Flat(270, 740), b = k.Flat(2160, 2630), c = k.Flat(1395, 1485);
             k.Paint(110);
-            k.Map.Gravity = .42f;
+            k.Map.Gravity = .42f; k.Map.Space = true; k.Map.Horizon = "front_moon";
             foreach (int s in new[] { 0, 1 })
             {
                 bool ours = s == 0; int x0 = ours ? 300 : 2230, y = ours ? a : b;

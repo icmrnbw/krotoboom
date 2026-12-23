@@ -7,7 +7,8 @@ namespace Krotoboom.Game
 {
     /// <summary>
     /// Everything that is there for the looks: the printed sky, the ruined city in three layers, columns of
-    /// smoke, an airship, water, grass and wrecks on the ground, furniture, lamps and flags in the buildings.
+    /// smoke, an airship, water or lava, grass and wrecks on the ground, furniture, lamps and flags in the
+    /// buildings; the earth over the moon, bulbs and fireworks over the fair.
     /// </summary>
     public sealed class Scenery
     {
@@ -15,10 +16,12 @@ namespace Krotoboom.Game
         readonly Transform _root;
         readonly Material _skyMat;
         readonly Transform _sky;
-        readonly SpriteMesh _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore;
+        readonly SpriteMesh _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs;
         readonly Spr _disc = Comic.Get("disc"), _ember = Comic.Get("ember");
         readonly float _ground;
         readonly bool _noCity;
+        readonly GameMap _map;
+        bool Fair => _map.Horizon == "front_fair";
         static readonly Color32 White = SpriteMesh.White;
 
         /// <summary>Colours of the place by day.</summary>
@@ -31,10 +34,9 @@ namespace Krotoboom.Game
         /// <summary>Where the moon stands: x, y and radius in the world; radius 0 by day.</summary>
         public Vector3 Moon;
 
-        /// <param name="ground">Height of the ground the horizon lines up with.</param>
-        public Scenery(World w, Transform parent, float ground, Palette day, int seed, bool city = true)
+        public Scenery(World w, Transform parent, GameMap map, Palette day, int seed)
         {
-            _w = w; _ground = ground; Day = Now = day; _noCity = !city;
+            _w = w; _map = map; _ground = map.Ground; Day = Now = day; _noCity = !map.City;
             _root = new GameObject("Scenery").transform; _root.SetParent(parent, false);
             _skyMat = Comic.NewMaterial("ComicSky");
             _sky = ScreenQuad("Sky", _root, _skyMat, Order.Sky);
@@ -43,14 +45,18 @@ namespace Krotoboom.Game
             _smoke = New("Smoke columns", "fx", Order.Smoke);
             _ship = New("Airship", "airship", Order.Airship);
             _city1 = New("City near", "city1", Order.City1); _lit1 = New("Windows near", "city1_lit", Order.City1 + 0);
-            _front = New("Front line", "front", Order.Front);
+            _front = New("Horizon", map.Horizon, Order.Front);
+            if (Fair) _litFront = New("Bulbs far", "front_fair_lit", Order.Front + 0);
+            _globe = New("Earth", "world", Order.Sky + 2); _bulbs = New("Bulbs", "fx", Order.Things + 0);
             _specks = New("Ash", "specks", Order.Specks);
-            _waterBack = New("Water back", "water", Order.Shade - 2); _waterFront = New("Water front", "water", Order.Water);
+            string sea = map.Lava ? "water_lava" : "water";
+            _waterBack = New("Water back", sea, Order.Shade - 2); _waterFront = New("Water front", sea, Order.Water);
             _shade = New("Shade", "world", Order.Shade); _back = New("Furniture", "world", Order.PropsBack); _grass = New("Grass", "world", Order.Grass); _fore = New("Things in front", "world", Order.PropsFront);
             _rnd = new System.Random(seed);
             for (int i = 0; i < 90; i++) _starAt.Add(new Vector3((float)_rnd.NextDouble(), Mathf.Sqrt((float)_rnd.NextDouble()), (float)_rnd.NextDouble()));
             Plant();
             Furnish();
+            if (Fair) HangBulbs();
         }
 
         SpriteMesh New(string name, string tex, int order) => new SpriteMesh(name, _root, Comic.Mat(tex), order);
@@ -78,7 +84,7 @@ namespace Krotoboom.Game
 
         public void Destroy()
         {
-            foreach (var m in new[] { _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore }) m.Destroy();
+            foreach (var m in new[] { _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs }) m?.Destroy();
             UnityEngine.Object.Destroy(_skyMat);
         }
 
@@ -96,6 +102,7 @@ namespace Krotoboom.Game
             var cp = (Vector2)cam.transform.position;
             _view = new Rect(cp.x - w - 40, cp.y - h - 40, w * 2 + 80, h * 2 + 80);
             Now = Palette.At(Day, Dusk, Night, Rain, Fog, Snow);
+            Glows.Clear();
             if (Flash > 0)
             {
                 Now.Low = Color.Lerp(Now.Low, Comic.Cream, Flash); Now.High = Color.Lerp(Now.High, Comic.Cream, Flash * .9f);
@@ -114,26 +121,29 @@ namespace Krotoboom.Game
 
             Stars(cp, w, h, t);
             float s = Mathf.Pow(h / 383f, .6f), sf = Mathf.Pow(h / 383f, .75f);
-            _city0.Clear(); _city1.Clear(); _lit0.Clear(); _lit1.Clear(); _front.Clear();
+            _city0.Clear(); _city1.Clear(); _lit0.Clear(); _lit1.Clear(); _front.Clear(); _litFront?.Clear();
             if (!_noCity)
             {
                 Band(_city0, _lit0, at, ay, .86f, 12, s, 120, Now.City0);
                 Band(_city1, _lit1, at, ay, .72f, -10, s * .97f, 110, Now.City1);
             }
-            Band(_front, null, at, ay, .58f, -26, sf, 70, Now.Front);
-            _city0.Flush(); _city1.Flush(); _lit0.Flush(); _lit1.Flush(); _front.Flush();
+            Band(_front, _litFront, at, ay, .58f, -26, sf, 70, Now.Front);
+            _city0.Flush(); _city1.Flush(); _lit0.Flush(); _lit1.Flush(); _front.Flush(); _litFront?.Flush();
             Smoke(at, ay, t, s);
+            Globe(at, ay, w, h, t);
+            if (Fair) Salute(dt, at, ay, s);
             Airship(at, ay, t, s);
 
             // Ash drifts down in front of the city.
             _specks.Clear();
             float u0 = (_view.xMin - at.x * .4f - t * _w.Wind * 5f) / 512f, v0 = (_view.yMin - at.y * .4f + t * 9f) / 512f;
-            _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / 512f, v0 + _view.height / 512f, White);
+            if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / 512f, v0 + _view.height / 512f, White);
             _specks.Flush();
 
             Water(t);
             Ground(dt, t);
             Rooms(dt, t);
+            Bulbs(t);
         }
 
         /// <summary>One layer of the panorama: repeats sideways, solid below.</summary>
@@ -153,15 +163,15 @@ namespace Krotoboom.Game
         void Stars(Vector2 cp, float w, float h, float t)
         {
             _stars.Clear();
-            float a = Night * (1 - Rain) * (1 - Fog);
+            float a = _map.Space ? 1.15f : Night * (1 - Rain) * (1 - Fog);
             if (a > .05f)
                 for (int i = 0; i < _starAt.Count; i++)
                 {
                     var p = _starAt[i];
-                    float k = h * (.008f + .012f * p.z) * a * (.75f + .35f * Mathf.Sin(t * (1.3f + p.z * 3) + i));
-                    _stars.Add(_ember, cp.x + (p.x * 2 - 1) * w, cp.y + (p.y * 1.25f - .25f) * h, 45, k, k, Now.Disc);
+                    float k = h * (.008f + .012f * p.z) * a * (_map.Space ? 1 : .75f + .35f * Mathf.Sin(t * (1.3f + p.z * 3) + i));
+                    _stars.Add(_ember, cp.x + (p.x * 2 - 1) * w, cp.y + (p.y * 1.25f - .25f) * h, 45, k, k, _map.Space ? Comic.Cream : Now.Disc);
                 }
-            _stars.Flush();
+            if (!Fair) _stars.Flush();                  // the rockets come on top
         }
 
         static readonly float[][] Columns = { new[] { 180f, 1f, 1.1f }, new[] { 940f, .62f, -.5f }, new[] { 1380f, .85f, .7f }, new[] { 2080f, .7f, 1.4f } };
@@ -170,6 +180,7 @@ namespace Krotoboom.Game
         void Smoke(Vector2 at, float ay, float t, float s)
         {
             _smoke.Clear();
+            if (_map.CraterX > 0) Plume(t);
             if (_noCity) { _smoke.Flush(); return; }
             const float k = .86f, period = 2560f;
             float baseY = _ground + 12 + ay * k, off = at.x * k + 311;
@@ -192,10 +203,110 @@ namespace Krotoboom.Game
             _smoke.Flush();
         }
 
+        /// <summary>What the volcano breathes: a black column out of its mouth, red from below.</summary>
+        void Plume(float t)
+        {
+            float x = _map.CraterX, y = _map.CraterY - 34;
+            if (x < _view.xMin - 700 || x > _view.xMax + 700) return;
+            const int balls = 30;
+            Color32 ink = Color.Lerp(Comic.Ink, Now.High, .12f);
+            for (int i = balls - 1; i >= 0; i--)
+            {
+                float u = (i + (t * .55f) % 1f) / balls, up = 900 * Mathf.Pow(u, .9f), r = Mathf.Lerp(34, 150, Mathf.Pow(u, .8f)) * (u > .88f ? 1 - (u - .88f) * 8.3f : 1);
+                int id = i + balls * 64 - (int)(t * .55f);              // every ball keeps its own shape on the way up
+                float px = x + Mathf.Sin(u * 8 + t * .3f) * 26 * u + (30 + _w.Wind * 26) * u * u + Mathf.Sin(id * 2.4f) * r * .30f;
+                r *= .86f + .26f * Mathf.Abs(Mathf.Sin(id * 1.7f));
+                if (u < .22f) _smoke.Add(_disc, px, y + up - r * .10f, 0, r * 2.16f, r * 2.16f, Color.Lerp(LavaRed, ink, u / .22f));
+                _smoke.Add(_disc, px, y + up, 0, r * 2, r * 2, ink);
+            }
+            float g = 1 + .08f * Mathf.Sin(t * 5) + .05f * Mathf.Sin(t * 13);
+            _smoke.Add(_disc, x, y - 6, 0, 170 * g, 92 * g, LavaRed); _smoke.Add(_disc, x, y - 14, 0, 124 * g, 66 * g, LavaHot); _smoke.Add(_disc, x, y - 20, 0, 74 * g, 40 * g, Comic.Yellow);
+            Glows.Add(new Glow { At = new Vector2(x, y + 20), R = 330 * g, C = LavaHot, I = 1.4f });
+        }
+        static readonly Color LavaRed = Comic.Hex("c8361c"), LavaHot = Comic.Hex("f0972e");
+
+        // ---------------- the earth, the fireworks ----------------
+
+        /// <summary>A steady light of the place, for the night.</summary>
+        public struct Glow { public Vector2 At; public float R, I; public Color C; }
+        public readonly List<Glow> Glows = new List<Glow>();
+
+        void Globe(Vector2 at, float ay, float w, float h, float t)
+        {
+            _globe.Clear();
+            if (_map.Space)
+            {
+                float r = h * .30f / 50f, W = _w.Mask.Width;
+                var c = _view.center;
+                _globe.Add(_earth, c.x + w * (.50f - (at.x - W * .5f) / (W + 1500) * .7f), c.y + h * (.42f - ay / 4200f), -14 + t * .12f, r, r, White);
+            }
+            _globe.Flush();
+        }
+        readonly Spr _earth = Comic.Get("earth"), _spark = Comic.Get("spark"), _ring = Comic.Get("ring");
+
+        sealed class Rocket { public float X, Y, Y0, Rise, T, Size, Turn; public int Kind; public Color A, B; public bool Burst; }
+        readonly List<Rocket> _rockets = new List<Rocket>();
+        float _nextRocket = 1;
+        /// <summary>How loud each rocket was that has just burst.</summary>
+        public readonly List<float> Bangs = new List<float>();
+        static readonly Color[] Dyes = { Comic.Hex("ff5a4a"), Comic.Hex("ffd16e"), Comic.Hex("7fe07a"), Comic.Hex("6fc8ff"), Comic.Hex("d98cff"), Comic.Hex("ff9a3c"), Comic.Hex("f4e6c4") };
+
+        /// <summary>Rockets climb from behind the tents and burst into balls, palms and rings of sparks.</summary>
+        void Salute(float dt, Vector2 at, float ay, float s)
+        {
+            const float k = .66f;
+            float ox = at.x * k, oy = _ground + 60 + ay * k;
+            if ((_nextRocket -= dt) <= 0)
+            {
+                bool many = _rnd.Next(5) == 0;
+                _nextRocket = Rnd(.8f, 2.4f);
+                for (int i = many ? 4 : 1; i > 0; i--)
+                {
+                    int a = _rnd.Next(Dyes.Length);
+                    _rockets.Add(new Rocket { X = _view.center.x - ox + Rnd(-.5f, .5f) * _view.width, Y0 = 0, Rise = Rnd(330, 620) * s, T = many ? -Rnd(0, .7f) : 0, Size = Rnd(150, 270) * s, Turn = Rnd(0, 360), Kind = _rnd.Next(4), A = Dyes[a], B = Dyes[(a + 1 + _rnd.Next(Dyes.Length - 1)) % Dyes.Length] });
+                }
+            }
+            for (int n = _rockets.Count - 1; n >= 0; n--)
+            {
+                var r = _rockets[n]; r.T += dt;
+                if (r.T < 0) continue;
+                const float climb = 1.05f, glow = 1.9f;
+                float x = ox + r.X, top = oy + r.Rise;
+                if (r.T < climb)
+                {
+                    float u = r.T / climb, e = 1 - (1 - u) * (1 - u), y = oy + r.Rise * e, wob = Mathf.Sin(r.T * 21 + r.Turn) * 3;
+                    for (int i = 0; i < 7; i++) { float q = Mathf.Max(0, e - i * .022f), z = (9 - i) * .9f * s * (1 - u * .4f); _stars.Add(_ember, x + wob * q, oy + r.Rise * q, 45, z, z, i < 2 ? Comic.Cream : Comic.Orange); }
+                    continue;
+                }
+                if (!r.Burst) { r.Burst = true; Bangs.Add(r.Size / (170 * s)); }
+                float v = (r.T - climb) / glow;
+                if (v >= 1) { _rockets.RemoveAt(n); continue; }
+                float far = 1 - Mathf.Exp(-v * 5.5f), sag = 150 * s * v * v, end = v < .55f ? 1 : 1 - (v - .55f) / .45f;
+                Glows.Add(new Glow { At = new Vector2(x, top), R = r.Size * 2.4f, C = r.A, I = 1.1f * end * end });
+                if (v < .07f) _stars.Add(_disc, x, top, 0, r.Size * .7f, r.Size * .7f, Comic.Cream);
+                int rays = r.Kind == 1 ? 14 : 30;
+                for (int i = 0; i < rays; i++)
+                {
+                    float a = (r.Turn + i * 360f / rays) * Mathf.Deg2Rad, cx = Mathf.Cos(a), cy = Mathf.Sin(a) * (r.Kind == 2 ? .42f : 1);
+                    var c = i % 2 == 0 ? r.A : r.B;
+                    if (r.Kind == 1)            // a palm: thick arms that bend down
+                        for (int j = 0; j < 7; j++) { float q = far * (1 - j * .11f), z = (24 - j * 2.2f) * s * end; _stars.Add(_ember, x + cx * r.Size * 1.15f * q, top + cy * r.Size * q - sag * 1.6f * q * q, 45, z, z, j == 0 ? Comic.Cream : r.A); }
+                    else
+                        for (int j = r.Kind == 0 ? 1 : 0; j >= 0; j--)
+                        {
+                            float q = far * r.Size * (j == 0 ? 1 : .56f) * (r.Kind == 3 && i % 2 == 0 ? .7f : 1), z = (j == 0 ? 21 : 15) * s * end * (v > .4f ? .75f + .5f * Mathf.Sin(r.T * 40 + i * 5) : 1);
+                            _stars.Add(_spark, x + cx * q * .9f, top + cy * q * .9f - sag, a * Mathf.Rad2Deg, z * 2.6f * (1 - v * .7f), z * .8f, j == 0 ? c : r.B);
+                            _stars.Add(_ember, x + cx * q, top + cy * q - sag, 45, z, z, j == 0 ? c : Comic.Cream);
+                        }
+                }
+            }
+            _stars.Flush();
+        }
+
         void Airship(Vector2 at, float ay, float t, float s)
         {
             _ship.Clear();
-            if (!_noCity)
+            if (!_noCity || Fair)
             {
                 const float k = .9f;
                 float lap = 5200 * s, x = at.x * k + _w.Mask.Width * (1 - k) * .5f + ((t * 9 * s + 900) % lap) - lap * .5f, y = _ground + 330 * s + ay * k + Mathf.Sin(t * .3f) * 8;
@@ -209,21 +320,24 @@ namespace Krotoboom.Game
         void Water(float t)
         {
             _waterBack.Clear(); _waterFront.Clear();
+            Color tint = _map.Lava ? Color.Lerp(Color.white, Comic.Hex("ffd9a0"), .5f + .5f * Mathf.Sin(t * 1.7f)) : Now.Water;
             float L = _w.WaterLevel, y0 = L - 50 + Mathf.Sin(t * 1.2f) * 2.4f, x0 = _view.xMin, x1 = _view.xMax;
             if (L + 30 > _view.yMin)
             {
-                Color back = Color.Lerp(Now.Water, Now.Low, .25f);
-                float u = t * 13 / 256f;
+                Color back = _map.Lava ? Comic.Hex("b5a39c") : Color.Lerp(Now.Water, Now.Low, .25f);
+                float u = t * (_map.Lava ? 5 : 13) / 256f;
                 _waterBack.Rect(x0, y0 + 9 - Mathf.Sin(t * .9f) * 2, x1, y0 + 73 - Mathf.Sin(t * .9f) * 2, x0 / 256f - u * .7f + .37f, 0, x1 / 256f - u * .7f + .37f, 1, back);
-                _waterFront.Rect(x0, y0, x1, y0 + 64, x0 / 256f + u, 0, x1 / 256f + u, 1, Now.Water);
+                _waterFront.Rect(x0, y0, x1, y0 + 64, x0 / 256f + u, 0, x1 / 256f + u, 1, tint);
                 if (y0 > _view.yMin)
                 {
                     // Deeper down the same waves, slower and sparser, then plain black.
                     float d = Mathf.Min(y0 - _view.yMin, 50);
-                    _waterFront.Rect(x0, y0 - d, x1, y0 + .5f, x0 / 330f - u * .5f, .5f * (1 - d / 50f), x1 / 330f - u * .5f, .5f, Now.Water);
-                    if (y0 - d > _view.yMin) _waterFront.Rect(x0, _view.yMin - 10, x1, y0 - d + .5f, 0, .004f, 0, .004f, Now.Water);
+                    _waterFront.Rect(x0, y0 - d, x1, y0 + .5f, x0 / 330f - u * .5f, .5f * (1 - d / 50f), x1 / 330f - u * .5f, .5f, tint);
+                    if (y0 - d > _view.yMin) _waterFront.Rect(x0, _view.yMin - 10, x1, y0 - d + .5f, 0, .004f, 0, .004f, tint);
                 }
             }
+            if (_map.Lava && Night + Dusk > .05f && L > _view.yMin - 200)
+                for (float x = Mathf.Floor(x0 / 190) * 190; x < x1 + 190; x += 190) Glows.Add(new Glow { At = new Vector2(x, L - 10), R = 250, C = LavaHot, I = .8f + .1f * Mathf.Sin(t * 2 + x) });
             _waterBack.Flush(); _waterFront.Flush();
         }
 
@@ -247,14 +361,15 @@ namespace Krotoboom.Game
             var m = _w.Mask;
             var grass = Comic.Set("grass", 4);
             string[] wrecks = { "prop_tree1", "prop_tree2", "prop_tree3", "prop_hedgehog", "prop_hedgehog", "prop_wire", "prop_wire", "prop_coil", "prop_bags1", "prop_bags2", "prop_sign", "prop_bomb", "prop_barrel", "prop_crate" };
-            for (int x = 14; x < m.Width - 14; x += (int)Rnd(13, 44))
+            if (_map.Space) wrecks = new[] { "prop_hedgehog", "prop_barrel", "prop_crate", "prop_sign", "prop_bomb", "prop_radioset" };
+            for (int x = 14; x < m.Width - 14 && !_map.Space; x += (int)Rnd(13, 44))
             {
                 int y = Top(x);
                 if (y <= _w.WaterLevel + 5 || Mat.Type(m.Get(x, y)) != Mat.Dirt || Mathf.Abs(Top(x + 7) - Top(x - 7)) > 13 || Under(x, y)) continue;
                 _roots.Add(new Root { S = grass[_rnd.Next(4)], X = x, Y = y, K = Rnd(.8f, 1.35f), Flip = _rnd.Next(2) * 2 - 1, Phase = Rnd(0, 6.28f), Sway = 6, Tuft = true, Tilt = Slope(x) * .8f });
             }
             float last = -999;
-            for (int x = 40; x < m.Width - 40; x += (int)Rnd(46, 120))
+            for (int x = 40; x < m.Width - 40; x += (int)(Rnd(46, 120) * (_map.Space ? 2.4f : 1)))
             {
                 int y = Top(x);
                 float slope = Slope(x);
@@ -322,14 +437,18 @@ namespace Krotoboom.Game
         {
             string[] floor = { "prop_table", "prop_stool", "prop_bunk", "prop_stove", "prop_shelf", "prop_radioset", "prop_crate", "prop_ammo", "prop_barrel", "prop_crate" };
             var used = new Dictionary<string, int>();
-            Block[] roof = new Block[2]; float half = _w.Mask.Width * .5f;
+            // Each team flies its flag on the highest thing around it.
+            Block[] roof = new Block[2]; float[] home = new float[2]; var many = new int[2];
+            foreach (var m in _w.Moles) { home[m.Team] += m.X; many[m.Team]++; }
+            for (int i = 0; i < 2; i++) home[i] /= Mathf.Max(1, many[i]);
             foreach (var b in _w.Blocks)
             {
                 if (b.Broken || b.IsStairs || b.IsFoam) continue;
                 Bounds(b, out float x0, out float y0, out float x1, out float y1);
                 float w = x1 - x0, h = y1 - y0;
-                int side = b.X < half ? 0 : 1;
-                if (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f) roof[side] = b;
+                if (Fair && b.Loose) continue;       // the big wheel
+                int side = Mathf.Abs(b.X - home[0]) < Mathf.Abs(b.X - home[1]) ? 0 : 1;
+                if ((!b.Background || b.Loose) && Mathf.Abs(b.X - home[side]) < 480 && (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f)) roof[side] = b;
                 if (!b.Background && h >= 90 && w <= 44 && b.Verts.Length == 4) Wedge(b, x0, y0, x1, y1);
                 if (b.Layer != BlockLayer.Beam || w < h * 3 || w < 80 || b.Verts.Length != 4) continue;
                 bool attic = !Covered(b.X, y1 + 60);
@@ -344,8 +463,8 @@ namespace Krotoboom.Game
                     if (px > x1 || Wall(x, y1 + 12, s.W * .5f)) continue;
                     _items.Add(new Item { S = s, B = b, X = x - b.X, Y = y1 - b.Y - 1, KX = _rnd.Next(2) * 2 - 1 });
                 }
-                // A lamp under the ceiling, unless there is only ground below.
-                if (w > 90 && y0 - Top((int)b.X) > 70 && _rnd.Next(3) > 0)
+                // A lamp under the ceiling, if there is a room with a floor below.
+                if (w > 90 && y0 - Top((int)b.X) > 70 && FloorBelow(b.X + w * .2f, y0 - 60) && _rnd.Next(3) > 0)
                     _items.Add(new Item { S = Comic.Get("prop_lamp"), B = b, X = Rnd(x0 + 36, x1 - 36) - b.X, Y = y0 - b.Y + 1, Hangs = true, Phase = Rnd(0, 6) });
             }
             for (int i = 0; i < 2; i++)
@@ -366,6 +485,7 @@ namespace Krotoboom.Game
             x0 = y0 = float.MaxValue; x1 = y1 = float.MinValue;
             for (int i = 0; i < b.Verts.Length; i++) { b.World(i, out float x, out float y); x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x); y0 = Mathf.Min(y0, y); y1 = Mathf.Max(y1, y); }
         }
+        bool FloorBelow(float x, float y) { for (float q = y; q > y - 150 && q > _w.WaterLevel; q -= 8) if (_w.SolidAt(x, q)) return true; return false; }
         bool Covered(float x, float y) { for (float q = y; q < y + 130; q += 10) if (_w.SolidAt(x, q)) return true; return false; }
         bool Wall(float x, float y, float r) => _w.SolidAt(x - r, y) || _w.SolidAt(x + r, y) || _w.SolidAt(x, y);
 
@@ -422,6 +542,52 @@ namespace Krotoboom.Game
                 _back.Add(i.S, x, y, a + (i.Hangs ? i.A : 0) + (i.S.Name.StartsWith("prop_poster") ? i.Phase : 0), i.KX, i.KY, White);
             }
             _shade.Flush(); _back.Flush();
+        }
+
+        // ---------------- bulbs of the fair ----------------
+
+        struct Bulb { public Block B; public float X, Y; public int N; }
+        readonly List<Bulb> _bulbAt = new List<Bulb>();
+
+        /// <summary>Coloured bulbs along the slopes of every roof and around the big wheel.</summary>
+        void HangBulbs()
+        {
+            foreach (var b in _w.Blocks)
+            {
+                bool rim = b.Loose && b.Layer == BlockLayer.Front && b.Mat == Mat.Steel, roof = b.Mat == Mat.Straw && b.Verts.Length == 3;
+                if (!rim && !roof) continue;
+                // The longest side: the slope of a roof, the outer side of the rim.
+                int at = 0; float best = -1;
+                for (int i = 0; i < b.Verts.Length; i++)
+                {
+                    var p = b.Verts[i]; var q = b.Verts[(i + 1) % b.Verts.Length];
+                    float l = Mathf.Sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+                    if (rim) l += .02f * new Vector2(b.X + (p.x + q.x) / 2 - _w.Mask.Width * .5f, b.Y + (p.y + q.y) / 2 - _ground - 300).magnitude;
+                    if (l > best) { best = l; at = i; }
+                }
+                var u = b.Verts[at]; var v = b.Verts[(at + 1) % b.Verts.Length];
+                float len = Mathf.Sqrt((v.x - u.x) * (v.x - u.x) + (v.y - u.y) * (v.y - u.y)); int n = Mathf.Max(2, Mathf.RoundToInt(len / 27f));
+                for (int i = 0; i < n; i++) { float k = (i + .5f) / n; _bulbAt.Add(new Bulb { B = b, X = Mathf.Lerp(u.x, v.x, k), Y = Mathf.Lerp(u.y, v.y, k), N = _bulbAt.Count }); }
+            }
+        }
+
+        void Bulbs(float t)
+        {
+            if (_bulbAt.Count == 0) return;
+            _bulbs.Clear();
+            int beat = (int)(t * 3.2f);
+            for (int i = _bulbAt.Count - 1; i >= 0; i--)
+            {
+                var q = _bulbAt[i]; var b = q.B;
+                if (b.Broken || b.Charred > .4f) { _bulbAt.RemoveAt(i); continue; }
+                float x = b.X + q.X * b.C - q.Y * b.S, y = b.Y + q.X * b.S + q.Y * b.C;
+                bool on = (q.N + beat) % 3 != 0; var c = Dyes[q.N % 5];
+                if (on) Glows.Add(new Glow { At = new Vector2(x, y), R = 74, C = c, I = .62f });
+                if (x < _view.xMin || x > _view.xMax || y < _view.yMin || y > _view.yMax) continue;
+                _bulbs.Add(_disc, x, y, 0, 9.4f, 9.4f, Comic.Ink); _bulbs.Add(_disc, x, y, 0, 6.6f, 6.6f, on ? c : Color.Lerp(c, Comic.Ink, .62f));
+                if (on) _bulbs.Add(_disc, x - .9f, y + 1, 0, 2.6f, 2.6f, Comic.Cream);
+            }
+            _bulbs.Flush();
         }
 
         /// <summary>Places where furniture has just been lost with its floor.</summary>

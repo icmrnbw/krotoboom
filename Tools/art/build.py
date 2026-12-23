@@ -260,10 +260,17 @@ def backdrop(n):
         f = bg.city(2560, 420, k, 8, 110, (50, 150), (90, 190), .22, (26, 32))
     elif n == 'front':
         f = bg.front(2560, 420, k, 5, 70)
+    elif n == 'front_moon':
+        f = bg.moon(2560, 420, k, 5, 70)
+    elif n == 'front_fair':
+        f = bg.fair(2560, 420, k, 5, 70)
     else:
         f = bg.airship(4)
     a = f.out(G, L, 1.0 if n[:4] == 'city' or n == 'airship' else 0)
     Image.fromarray(a, 'RGBA').save(os.path.join(OUT, n + '.png'))
+    if n == 'front_fair':       # every bulb burns
+        w = cv2.resize(cv2.min(f.win, f.al), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
+        Image.fromarray(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), 'RGBA').save(os.path.join(OUT, n + '_lit.png'))
     if n[:4] == 'city':         # lit windows for the night: a third of the openings
         w = cv2.resize(cv2.min(f.win, f.al), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
         cnt, lab = cv2.connectedComponents((w > 90).astype(np.uint8))
@@ -293,6 +300,35 @@ def water():
     Image.fromarray(cv.out(3), 'RGBA').save(os.path.join(OUT, 'water.png'))
 
 
+def lava():
+    """The same strip for a sea of lava: plates of black crust drifting on fire. Tiles sideways."""
+    cv = Cv(256, 64, 6, 9)
+    x = np.linspace(-8, 264, 200)
+    top = 50 + 2.6 * np.sin(x / 256 * 6.2832 * 2) + 1.7 * np.sin(x / 256 * 6.2832 * 5 + 1)
+    pts = list(zip(x, top))
+    cv.flat(P(*pts, (270, -4), (-10, -4)), '#c8361c')
+    r = np.random.default_rng(5)
+    def wrap(draw):
+        for d in (-256, 0, 256):
+            draw(d)
+    for i in range(26):         # hotter veins
+        a, b, L = r.uniform(0, 256), r.uniform(3, 45), r.uniform(12, 34)
+        q = r.uniform(-3, 3, 4)
+        wrap(lambda d: cv.flat(LN(r.uniform(1.8, 1.9), *[(a + d + L * t / 3, b + q[t]) for t in range(4)]), '#f0972e' if i % 3 else '#ffd16e'))
+    for i in range(17):         # crust
+        a, b, w, h = r.uniform(0, 256), r.uniform(1, 38), r.uniform(8, 21), r.uniform(2.6, 5.6)
+        s = r.uniform(.72, 1.18, 9)
+        p = [(w * s[t] * math.cos(t * .698), h * s[(t * 4) % 9] * math.sin(t * .698)) for t in range(9)]
+        wrap(lambda d: (cv.flat(P(*[(a + d + u * 1.1, b + v * 1.18) for u, v in p]), '#6d140f'), cv.flat(P(*[(a + d + u, b + v) for u, v in p]), '#1d1112'),
+                        cv.flat(LN(1.0, (a + d - w * .45, b + h * .34), (a + d + w * .3, b + h * .42)), '#5a2a22')))
+    cv.flat(LN(4.6, *[(a, b + .6) for a, b in pts]), INK)
+    for i in range(11):
+        a = i * 23.3 + r.uniform(0, 7)
+        L = r.uniform(8, 17)
+        cv.flat(LN(2.0, *[(q, np.interp(q, x, top) - .6) for q in np.linspace(a, min(a + L, 262), 6)]), '#ffd16e' if i % 2 else '#f0972e')
+    Image.fromarray(cv.out(3), 'RGBA').save(os.path.join(OUT, 'water_lava.png'))
+
+
 def sky():
     """Paper specks over the sky, 512 x 512 units, tileable; and the disc's craters."""
     r = np.random.default_rng(12)
@@ -317,8 +353,8 @@ def main():
         if not only or 'tiles' in only:
             list(ex.map(tile, tiles.ALL))
         if not only or 'bg' in only:
-            list(ex.map(backdrop, ('city0', 'city1', 'front', 'airship')))
-            water(); sky(); tiles.marks(os.path.join(OUT, 'marks.png'))
+            list(ex.map(backdrop, ('city0', 'city1', 'front', 'front_moon', 'front_fair', 'airship')))
+            water(); lava(); sky(); tiles.marks(os.path.join(OUT, 'marks.png'))
     for at in sorted({q[0] for q in done}):
         A, sp = pack([q for q in done if q[0] == at], WIDTH[at])
         Image.fromarray(A, 'RGBA').save(os.path.join(OUT, at + '.png'), optimize=True)

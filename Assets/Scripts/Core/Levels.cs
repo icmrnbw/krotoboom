@@ -12,6 +12,10 @@ namespace Krotoboom.Core
         public float Ground;
         /// <summary>Is there a ruined city on the horizon?</summary>
         public bool City = true;
+        /// <summary>What stands on the near horizon: the front line, the moon or the fair.</summary>
+        public string Horizon = "front";
+        /// <summary>No air: a black sky with stars and the earth in it, nothing grows.</summary>
+        public bool Space;
         public readonly List<SpawnPoint> Spawns = new List<SpawnPoint>();
         /// <summary>Mines lying in wait from the start.</summary>
         public readonly List<(float x, float y)> Mines = new List<(float, float)>();
@@ -54,6 +58,8 @@ namespace Krotoboom.Core
         public bool MayLoseOne;
         /// <summary>Time of day at the start, 0..1 (0.1 morning, 0.52 sunset, 0.74 night), and how fast it goes on.</summary>
         public float Hour = .15f, HourStep = 1f / 14f;
+        /// <summary>How dark its night is; 1 = like any other.</summary>
+        public float Darkness = 1f;
         /// <summary>Weather that may come; null = anything.</summary>
         public WeatherKind[] Weather;
         /// <summary>How badly the other side aims, radians.</summary>

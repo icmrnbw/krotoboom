@@ -11,6 +11,7 @@ Shader "Comic/Ground"
         _Place ("World position of the corner, size", Vector) = (0, 0, 130, 130)
         _Water ("Water level, tint", Vector) = (-10000, 1, 1, 1)
         _Mud ("Colour of the mud", Color) = (1, 1, 1, 1)
+        _Dim ("Back wall of a cave: how dim", Float) = 0
     }
     SubShader
     {
@@ -34,6 +35,7 @@ Shader "Comic/Ground"
                 float4 _Place;
                 float4 _Water;
                 half4 _Mud;
+                float _Dim;
             CBUFFER_END
             struct A { float3 p : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 p : SV_POSITION; float2 uv : TEXCOORD0; float3 w : TEXCOORD1; };
@@ -70,7 +72,7 @@ Shader "Comic/Ground"
                 lean = lerp(lean, .56 + (marks.b - .5) * .3, band * up);
                 float v = .62 + (lean - .5) * 2;
                 if (lean < .02) v = 0;
-                float deep = saturate((_Water.x + 330 - i.w.z) / 330);
+                float deep = _Dim > 0 ? _Dim : saturate((_Water.x + 330 - i.w.z) / 330);
                 v -= saturate(deep * 1.15 - .2) * .62 * (slow.b * 1.3 + .25);
 
                 // Stone.
@@ -89,6 +91,7 @@ Shader "Comic/Ground"
                 v -= burnt * .36; col = lerp(col, half3(.22, .17, .145), burnt * .65);
 
                 half3 c = ComicTone(col, v, ComicDot(i.w.xy / 2.8284), 2.8284 * px);
+                c *= 1 - _Dim * 1.35;
                 c = lerp(INK, c, saturate(d * px + .5));
                 return half4(c, cover);
             }

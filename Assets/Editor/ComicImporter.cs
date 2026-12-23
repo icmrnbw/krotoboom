@@ -12,7 +12,7 @@ namespace Krotoboom.EditorTools
     {
         const string Dir = "Assets/Resources/Comic/";
 
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         /// <summary>Music stays packed in memory (a minute and a half would take 16 MB unpacked), effects are ready to play at once.</summary>
         void OnPreprocessAudio()
@@ -36,7 +36,7 @@ namespace Krotoboom.EditorTools
             var t = (TextureImporter)assetImporter;
             string n = Path.GetFileNameWithoutExtension(assetPath);
             bool sheet = n.StartsWith("sheet_"), data = n == "marks";
-            bool tiles = sheet || data || n == "specks", band = n.StartsWith("city") || n == "front" || n == "water";
+            bool tiles = sheet || data || n == "specks", band = n.StartsWith("city") || n.StartsWith("front") || n.StartsWith("water");
             t.textureType = TextureImporterType.Default;
             t.textureShape = TextureImporterShape.Texture2D;
             t.sRGBTexture = !data;

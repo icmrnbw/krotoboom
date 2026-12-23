@@ -113,6 +113,7 @@ namespace Krotoboom.Core
         public bool IsFoam;              // a bubble of building foam
         public bool Loose;               // swings, floats or rolls: not held in place
         public bool Chute;               // hangs on a parachute until it touches something
+        public int Hanging;              // ticks it has not come down any further
         public float Density;
         public float Wet;                // how much of it is under water, 0..1
         public string Pic;

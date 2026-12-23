@@ -25,18 +25,19 @@ namespace Krotoboom.Game
 
         static readonly Dictionary<string, Palette> Looks = new Dictionary<string, Palette>
         {
-            ["City"] = Palette.City, ["Powder"] = Palette.Powder, ["Sea"] = Palette.Sea, ["Swamp"] = Palette.Swamp, ["Hills"] = Palette.Hills, ["Iron"] = Palette.Iron, ["Frost"] = Palette.Frost, ["Blood"] = Palette.Blood,
+            ["City"] = Palette.City, ["Powder"] = Palette.Powder, ["Sea"] = Palette.Sea, ["Swamp"] = Palette.Swamp, ["Hills"] = Palette.Hills, ["Iron"] = Palette.Iron, ["Frost"] = Palette.Frost, ["Blood"] = Palette.Blood, ["Moon"] = Palette.Lunar,
         };
 
         void BuildViews()
         {
             var look = Looks[Level?.Look ?? "City"];
-            _scenery = new Scenery(_world, _root, _map.Ground, look, _setup.Seed, _map.City);
+            _scenery = new Scenery(_world, _root, _map, look, _setup.Seed);
             _blocks = new BlocksView(_root);
             foreach (var b in _world.Blocks) _blocks.Add(b);
             _ground = new GroundView(_map.Mask, _root, _map.Water, look.Mud);
+            if (_map.Back != null) _ground.CaveWalls(_map.Back);
             _world.Dirty = DirtyRect.Empty;
-            _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water };
+            _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water, Lava = _map.Lava };
             _shots = new ShotView(_world, _vfx, _root) { MuzzleOf = MuzzleOf };
             _light = new Lighting(_root);
             _weather = new WeatherView(_root, _map.Ground);
@@ -76,17 +77,32 @@ namespace Krotoboom.Game
             UpdateCamera(dt);
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
-            _vfx.Wind = _weather.Wind = _world.Wind;
+            _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _world.WaterLevel;
             _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
-            _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= 1 - _scenery.Flash * .8f;
+            _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= (1 - _scenery.Flash * .8f) * (Level?.Darkness ?? 1f);
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
             using (ShotTime.Auto()) _shots.Update(dt);
             UpdateDaylight(dt);
             using (FxTime.Auto()) _vfx.Update(dt);
             using (SceneTime.Auto()) { _scenery.Update(dt, _cam, _at); _weather.Update(dt, _cam); }
+            foreach (var b in _scenery.Bangs) Sound.Ui("explosion_small", b * .3f);
+            _scenery.Bangs.Clear();
+            if (_map.Lava) Seethe(dt);
             using (LightTime.Auto()) _light.Update(dt, _cam);
             if (_weather.Flash > .8f) _hud.Flash(_weather.Flash * .22f);
             _menu.Tick(dt, _cam);
+        }
+
+        /// <summary>Sparks and bubbles over the lava, a glow and a breath of smoke over the crater.</summary>
+        void Seethe(float dt)
+        {
+            float y = _world.WaterLevel; var v = _vfx.View;
+            if (y > v.yMin - 20 && y < v.yMax && Random.value < dt * 9)
+            {
+                float x = Random.Range(v.xMin, v.xMax);
+                if (!_map.Mask.Solid((int)x, (int)y - 6)) { _vfx.Embers(x, y - 4, 2, 8, 90, 7); if (Random.value < .35f) _vfx.Puff(x, y, 12, LavaC, 0, 24, .5f, Vfx.Front); }
+            }
+            if (_map.CraterX > v.xMin - 80 && _map.CraterX < v.xMax + 80 && Random.value < dt * 7) _vfx.Embers(_map.CraterX + Random.Range(-40f, 40f), _map.CraterY + 10, 1, 14, 170, 9);
         }
 
         // ---------------- moles ----------------
@@ -210,6 +226,7 @@ namespace Krotoboom.Game
             if (!_light.On) return;
             if (_scenery.Moon.z > 0) _light.Add(_scenery.Moon, _scenery.Moon.z * 1.5f, new Color(.80f, .84f, .92f), 3f * _night);
             foreach (var p in _scenery.Lamps) _light.Add(p, 165f, Warm, 1.15f);
+            foreach (var g in _scenery.Glows) _light.Add(g.At, g.R, g.C, g.I);
             foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, FireC, 1f + .15f * Mathf.Sin(Time.time * 13f + b.Id));
             foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 78f, FireC, .9f);
             foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);

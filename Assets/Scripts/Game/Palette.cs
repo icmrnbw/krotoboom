@@ -7,6 +7,8 @@ namespace Krotoboom.Game
     {
         public Color Low, High, Disc, City0, City1, Front, Mud, Water;
         public float DiscA, DiscR, Moon;
+        /// <summary>No air: always a black sky, whatever the hour.</summary>
+        public bool Space;
 
         static Color H(string s) => Comic.Hex(s);
 
@@ -41,12 +43,23 @@ namespace Krotoboom.Game
         /// <summary>The last day.</summary>
         public static readonly Palette Blood = Make("d23a22", "4d0d12", "ffd16e", "8f2018", "430f10", "160a0b", "f0dcd2", "ffd2c8", .27f);
 
+        /// <summary>Grey dust under a black sky.</summary>
+        public static readonly Palette Lunar = Airless("1b2030", "05060b", "4d515e", "c6d3e6");
+
+        static Palette Airless(string low, string high, string front, string water)
+        {
+            var p = Make(low, high, "000000", front, front, front, "ffffff", water);
+            p.Mud = new Color(1.02f, 1.17f, 1.45f); p.DiscA = 0; p.Space = true;
+            return p;
+        }
+
         static readonly Palette Dusk = Make("dd7434", "471428", "f5b45a", "93383a", "401624", "180d14");
         static readonly Palette Night = Make("33406b", "10121f", "dfe3d6", "262f4e", "151a2c", "0a0b12", "b9bdd6", "a8b4dc", .15f);
 
         /// <summary>Every place looks different in the evening, at night, in rain, snow and fog.</summary>
         public static Palette At(in Palette day, float dusk, float night, float rain, float fog, float snow)
         {
+            if (day.Space) return day;
             var p = Lerp(day, Dusk, dusk * .72f);
             var n = Night; n.Low = Color.Lerp(n.Low, day.High, .18f); n.City0 = Color.Lerp(n.City0, day.City1, .2f);
             p = Lerp(p, n, night);
