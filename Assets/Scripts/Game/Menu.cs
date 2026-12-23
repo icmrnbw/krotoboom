@@ -288,7 +288,7 @@ namespace Krotoboom.Game
             if (_freshT < shake) return;
             if (was < shake) Sound.Ui("clang", .7f);
             if (_freshT < off) { lk.localRotation = Quaternion.Euler(0, 0, 16 * Mathf.Sin(_freshT * 52)); return; }
-            if (was < off) { Dress(f, true); f.Lock.enabled = true; Sound.Ui("explosion_small", .8f); Sound.Ui("star", .8f); Sound.Vibrate(); }
+            if (was < off) { Dress(f, true); f.Lock.enabled = true; Sound.Ui("explosion_small", .8f); Sound.Ui("star", .8f); Sound.Vibrate(60, .7f); }
             float u = Mathf.Clamp01((_freshT - off) / .4f), k = 1 + 1.5f * u;
             lk.localScale = new Vector3(k, k, 1); lk.localRotation = Quaternion.Euler(0, 0, -40 * u); f.Lock.color = new Color(1, 1, 1, 1 - u);
             float pop = 1 + .10f * Mathf.Sin(Mathf.Clamp01((_freshT - off) / .3f) * Mathf.PI); f.B.Rt.localScale = new Vector3(pop, pop, 1);
@@ -490,7 +490,7 @@ namespace Krotoboom.Game
                     {
                         float t = _t - .55f - i * .38f;
                         if (!_res.Star[i] || t < 0) continue;
-                        if (_popped <= i) { _popped = i + 1; _resStar[i].sprite = Comic.Get("ic_star1").Sprite; Sound.Ui("star", 1, 1 + i * .122f); Sound.Vibrate(); }
+                        if (_popped <= i) { _popped = i + 1; _resStar[i].sprite = Comic.Get("ic_star1").Sprite; Sound.Ui("star", 1, 1 + i * .122f); Sound.Vibrate(30, .5f); }
                         float k = t < .12f ? Mathf.Lerp(2.1f, .88f, t / .12f) : t < .24f ? Mathf.Lerp(.88f, 1, (t - .12f) / .12f) : 1;
                         _resStar[i].rectTransform.localScale = new Vector3(k, k, 1);
                     }

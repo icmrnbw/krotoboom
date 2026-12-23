@@ -27,7 +27,7 @@ namespace Krotoboom.Game
         readonly Dictionary<string, int> _take = new Dictionary<string, int>();
         readonly List<AudioSource> _pool = new List<AudioSource>();
         readonly Dictionary<string, float> _last = new Dictionary<string, float>();
-        AudioSource _musicA, _musicB, _fire, _fuse, _rain, _wind;
+        AudioSource _musicA, _musicB, _fire, _fuse, _rain, _wind, _waves, _lava;
         string _track;
         float _fade = 1f, _wait, _duck = 1, _duckTo = 1, _duckUntil, _tape = 1;
         public Camera Cam;
@@ -44,7 +44,7 @@ namespace Krotoboom.Game
         void Awake()
         {
             _musicA = NewSource(true); _musicB = NewSource(true);
-            _fire = NewSource(true); _fuse = NewSource(true); _rain = NewSource(true); _wind = NewSource(true);
+            _fire = NewSource(true); _fuse = NewSource(true); _rain = NewSource(true); _wind = NewSource(true); _waves = NewSource(true); _lava = NewSource(true);
             for (int i = 0; i < 24; i++) _pool.Add(NewSource(false));
             Resources.LoadAll<AudioClip>("Audio/Sfx"); // all at once at the start, so that no shot stumbles over loading
         }
@@ -134,8 +134,8 @@ namespace Krotoboom.Game
         }
         AudioSource _from, _to; float _fromVol;
 
-        /// <summary>Crackling of fires, hiss of a fuse, rain and wind, while there are any.</summary>
-        public float FireLevel, FuseLevel, RainLevel, WindLevel;
+        /// <summary>Crackling of fires, hiss of a fuse, rain, wind, open water and lava, while there are any.</summary>
+        public float FireLevel, FuseLevel, RainLevel, WindLevel, WavesLevel, LavaLevel;
 
         void Update()
         {
@@ -162,6 +162,8 @@ namespace Krotoboom.Game
             Loop(_fuse, "fuse", Settings.Sfx ? FuseLevel * Settings.SfxVolume * 0.5f : 0f, dt);
             Loop(_rain, "rain_loop", Settings.Sfx ? RainLevel * Settings.SfxVolume * 0.5f : 0f, dt);
             Loop(_wind, "wind_loop", Settings.Sfx ? WindLevel * Settings.SfxVolume * 0.35f : 0f, dt);
+            Loop(_waves, "waves_loop", Settings.Sfx ? WavesLevel * Settings.SfxVolume * 0.45f : 0f, dt);
+            Loop(_lava, "lava_loop", Settings.Sfx ? LavaLevel * Settings.SfxVolume * 0.4f : 0f, dt);
         }
 
         void Loop(AudioSource s, string clip, float target, float dt)
@@ -171,12 +173,29 @@ namespace Krotoboom.Game
             if (s.isPlaying && s.volume <= 0.001f && target <= 0.01f) s.Stop();
         }
 
-        /// <summary>A short buzz on the phone, if the player allows it.</summary>
-        public static void Vibrate()
+        /// <summary>A short buzz on the phone, if the player allows it: how long in milliseconds and how strong from 0 to 1.</summary>
+        public static void Vibrate(int ms = 40, float strength = .5f)
         {
-#if UNITY_ANDROID || UNITY_IOS
-            if (Settings.Vibration && !Application.isEditor) Handheld.Vibrate();
+            if (!Settings.Vibration || Application.isEditor) return;
+#if UNITY_ANDROID
+            try
+            {
+                if (_buzzer == null)
+                {
+                    using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"); using var act = player.GetStatic<AndroidJavaObject>("currentActivity");
+                    _buzzer = act.Call<AndroidJavaObject>("getSystemService", "vibrator");
+                }
+                using var effects = new AndroidJavaClass("android.os.VibrationEffect"); // Android 8 and later
+                using var one = effects.CallStatic<AndroidJavaObject>("createOneShot", (long)Mathf.Clamp(ms, 5, 400), Mathf.Clamp((int)(strength * 255), 1, 255));
+                _buzzer.Call("vibrate", one);
+            }
+            catch (System.Exception) { Handheld.Vibrate(); } // the plain long buzz also makes Unity ask for the permission
+#elif UNITY_IOS
+            Handheld.Vibrate();
 #endif
         }
+#if UNITY_ANDROID
+        static AndroidJavaObject _buzzer;
+#endif
     }
 }

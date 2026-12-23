@@ -409,6 +409,52 @@ def _(i): r = R(611); return cut(norm(mix((click(r, 940), 0, .9), (bp(r.n(.07), 
 @sound('tick')
 def _(i): r = R(621); return cut(norm(mix((modes(.06, [(1080, .009, 1), (2470, .005, .8)]), 0, 1), (bp(r.n(.01), 2000, 8000) * dec(.01, .002, .0001), 0, .6), (sine(150, 100, .05) * dec(.05, .012), 0, .5)), .7))
 
+# ------------------------------------------------------------------ places
+
+@sound('eruption')
+def _(i):
+    r = R(671); s = 2.6; up = .95; t = T(s)
+    rum = lp(r.n(s), 170) * 10 * np.interp(t, [0, .3, up, up + .1, 1.7, s], [0, .3, .85, 1, .45, 0]) * (1 + .5 * np.sin(TAU * np.cumsum(np.interp(t, [0, up, s], [9, 21, 7])) / SR)) + bp(r.n(s), 220, 900) * .7 * np.interp(t, [0, up, 1.4, s], [0, .8, .4, 0])
+    jet = tv(r.n(1.7), (2600, 260, .5), .9) * np.interp(T(1.7), [0, .03, .4, 1.7], [0, 1, .5, 0]) * 1.5
+    y = mix((sat(rum, 1.8), 0, .9), (jet, up, .8), (blast(672, 1.7, 40, 4200, .34, 90, .8, 3.6, 1.2), up, 1), (blast(673, .8, 60, 3600, .12, 20, .5, 3), up + .34, .5), (blast(674, .8, 66, 3400, .11, 20, .5, 3), up + .62, .4))
+    return cut(sat(norm(y, 1), 1.7), .002, .25)
+@sound('meteor', 'meteor_2')
+def _(i):
+    r = R(681 + i); s = 1.5; t = T(s); f = np.interp(t, [0, s], [1900 - 250 * i, 380])
+    roar = tv(r.n(s), f * 1.3, 1.1, 'band') * (1 + .8 * np.clip(lp(r.n(s), 46) / .05, -1, 1.6)) + lp(r.n(s), 240) * 3
+    y = mix((roar, 0, 1.2), (np.sin(TAU * np.cumsum(f * (1 + .01 * np.sin(TAU * 23 * t))) / SR), 0, .22), (crackle(r, s, 200, 1600, 9000), 0, .16))
+    return cut(norm(sat(norm(y * np.interp(t, [0, .5, 1.2, s], [0, .22, 1, 0]), 1), 2.4), .85))
+@sound('flood')
+def _(i):
+    r = R(691); s = 3.0; t = T(s); e = np.interp(t, [0, .7, 1.2, 1.9, s], [0, .6, 1, .55, 0]) ** 1.2
+    y = (tv(r.n(s), np.interp(t, [0, 1.1, s], [380, 2600, 500]), .8) * (1 + .6 * np.clip(lp(r.n(s), 12) / .025, -1, 1.5)) + lp(r.n(s), 230) * 3.6 + hp(r.n(s), 3400) * .13) * e
+    for k in range(80): t0 = .25 + 2.4 * r.u(0, 1); f = r.u(240, 1200); d = r.u(.02, .08); y = put(y, sine(f, f * r.u(1.4, 2.4), d) * np.hanning(int(d * SR)), t0, r.u(.05, .3) * np.interp(t0, [0, 1.2, s], [.3, 1, .2]))
+    return cut(norm(sat(norm(y, 1), 1.5), .8), .002, .3)
+def bubble(r, lo, hi, d): f = r.u(lo, hi); return (sine(f, f * r.u(1.5, 2.6), d, 1.6) * np.hanning(int(d * SR)) + sine(f * .5, f * .8, d) * np.hanning(int(d * SR)) * .5)
+@sound('marsh')
+def _(i):
+    r = R(701); s = 1.9; y = np.zeros(int(s * SR))
+    for k in range(22): d = r.u(.05, .13); y = put(y, bubble(r, 90, 330, d), 1.45 * r.u(0, 1) ** .8, r.u(.35, 1))
+    gas = hp(r.n(s), 2300) * np.interp(T(s), [0, .4, 1.1, s], [0, .4, 1, 0]) * .22 * (1 + .6 * np.clip(lp(r.n(s), 16) / .03, -1, 1.5))
+    return cut(norm(sat(mix((y, 0, 1), (gas, 0, 1), (lp(r.n(s), 200) * bell(s, .5, .3), 0, 1.6)), 1.5), .8))
+@sound('firework', 'firework_2', 'firework_3')
+def _(i):
+    r = R(711 + i); y = lp(blast(712 + i, .7, 84 - 9 * i, 4200, .09, 6, .7, 2.6, 1.2), 2600); s = 1.3
+    spark = crackle(r, s, 420, 2400, 11000) * np.interp(T(s), [0, .1, .35, s], [0, .3, 1, 0]) if i != 1 else tv(r.n(s), np.interp(T(s), [0, s], [5200, 2200]), 6, 'band') * np.interp(T(s), [0, .08, .3, s], [0, .8, .5, 0]) * .7
+    return cut(norm(mix((norm(y, 1), 0, 1), (norm(spark, 1), .12, .42 if i != 1 else .3)), .85), .003, .1)
+@sound('break_ice', 'break_ice_2')
+def _(i):
+    r = R(721 + i); y = mix((hp(r.n(.05), 2200) * dec(.05, .006, .0002), 0, 1.6), (modes(.4, [(940 + 120 * i, .05, 1), (1610, .04, .8), (2740, .03, .6), (4120, .02, .5)]), 0, .8), (sat(sine(260, 80, .2, .4) * dec(.2, .04), 2.4), 0, .8))
+    f = np.interp(T(.5), [0, .05, .5], [3600, 1500, 420 + 90 * i]); y = put(y, np.sin(TAU * np.cumsum(f) / SR) * dec(.5, .07) * .5, .012) # the ice sings
+    for k in range(30): g = r.u(1500, 6200); t0 = .05 + .6 * r.u(0, 1) ** 1.8; d = r.u(.012, .035); y = put(y, modes(.12, [(g, d, 1), (g * 1.53, d * .7, .5)]), t0, r.u(.08, .4) * (1 - t0))
+    return cut(norm(sat(y, 1.4), .85))
+@sound('creak', 'creak_2')
+def _(i):
+    r = R(731 + i); s = 1.15; t = T(s); f = np.interp(t, [0, .3, .7, s], [[52, 88, 71, 40], [74, 49, 96, 58]][i]) * (1 + .12 * lp(r.n(s), 14) / .02)
+    ph = np.cumsum(f) / SR; pulse = np.diff(np.floor(ph), prepend=0) * r.u(.5, 1.2, len(ph)); w = np.convolve(pulse, np.exp(-np.arange(500) / 90.0), 'full')[:len(ph)]
+    y = sum(tv(w, np.interp(t, [0, .5, s], [c, c * 1.35, c * .9]), 12, 'band') * g for c, g in ((620, 1), (1180, .8), (2050, .6), (3300, .35)))
+    return cut(norm(room(y * bell(s, .5, .24), .5, .2), .75))
+
 # ------------------------------------------------------------------ loops
 
 @sound('fire_loop')
@@ -428,7 +474,20 @@ def _(i):
     f = 420 * 2 ** (.55 * w(1, 0) + .35 * w(2, 1.3) + .2 * w(5, 2)); a = .55 + .25 * w(1, .4) + .15 * w(3, 2.2) + .1 * w(7, 1)
     return norm(seamless(tv(r.n(s + .7), f, 3.2, 'band') * a * 1.5 + tv(r.n(s + .7), f * 2.3, 6, 'band') * a * .5 + lp(r.n(s + .7), 260) * a * .8, s), .7)
 
-LONG = {'fire_loop', 'rain_loop', 'wind_loop'}
+@sound('waves_loop')
+def _(i):
+    r = R(741); s = 10.0; m = s + .7; t = T(m); n = int(m * SR); w = lambda k, p: np.clip(np.sin(TAU * k / s * t + p), 0, 1) ** 1.6
+    a = .25 + .7 * w(2, .3) + .5 * w(3, 2.1); x = tv(r.n(m), 500 + 1500 * a, .8) * a + lp(r.n(m), 260) * 1.6 * (.4 + .4 * a)
+    lap = np.zeros(n)
+    for k in range(70): t0 = r.u(0, m - .2); d = r.u(.03, .09); f = r.u(260, 900); b = sine(f, f * r.u(1.3, 2.2), d) * np.hanning(int(d * SR)); j = int(t0 * SR); lap[j:j + len(b)] += b[:n - j] * r.u(.1, .5) * a[min(j, n - 1)]
+    return norm(seamless(x + lap * .8, s), .6)
+@sound('lava_loop')
+def _(i):
+    r = R(751); s = 7.0; m = s + .7; n = int(m * SR); x = lp(r.n(m), 170) * 2.0 * (1 + .6 * lp(r.n(m), 3) / .012) + bp(r.n(m), 300, 1100) * .3 * (1 + .7 * lp(r.n(m), 5) / .015)
+    for k in range(64): d = r.u(.07, .2); b = bubble(r, 90, 330, d); j = int(r.u(0, m - .25) * SR); x[j:j + len(b)] += b[:n - j] * r.u(.5, 1.5); q = int(.05 * SR); j += len(b) - 200; x[j:j + q] += (bp(r.n(.05), 500, 2600) * dec(.05, .009))[:max(0, min(q, n - j))] * r.u(.4, 1.6)
+    return norm(sat(seamless(x + crackle(r, m, 12, 900, 6000)[:n] * .5, s), 1.3), .75)
+
+LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):
     f, i = BANK[name]; x = np.asarray(f(i), float); assert np.isfinite(x).all(), name
     x = x - x.mean(); p = np.abs(x).max(); x = x * (.92 / p) if p > .92 else x

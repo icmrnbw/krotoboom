@@ -47,7 +47,8 @@ namespace Krotoboom.Game
                 _scenery.Blast(e.X, e.Y, e.Radius);
                 Sound.At(e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big", new Vector2(e.X, e.Y), 1f, .1f, .06f); Sound.Duck(e.Radius < 45 ? .75f : e.Radius < 120 ? .5f : .3f, e.Radius < 120 ? .35f : .9f);
                 _light.Flash(new Vector2(e.X, e.Y), e.Radius * 3.4f + 90f, new Color(1f, .74f, .38f), .7f, 1.5f);
-                if (e.Radius >= 90) { Sound.Vibrate(); SlowMo(e.Radius >= 200 ? .55f : .22f); _hud.Flash(e.Radius >= 200 ? .7f : .3f); }
+                if (e.Radius >= 40) Sound.Vibrate((int)Mathf.Clamp(e.Radius * .6f, 25, 160), Mathf.Clamp(e.Radius / 160f, .25f, 1f));
+                if (e.Radius >= 90) { SlowMo(e.Radius >= 200 ? .55f : .22f); _hud.Flash(e.Radius >= 200 ? .7f : .3f); }
             }
             w.Explosions.Clear();
 
@@ -158,10 +159,10 @@ namespace Krotoboom.Game
             _followUser = false;
             switch (e)
             {
-                case DayEvent.Eruption: Sound.Ui("explosion_big", .8f); _vfx.Shake = 1; Seen(_map.CraterX, _map.CraterY + 60); break;
-                case DayEvent.Meteors: Sound.Ui("orbital", .7f); break;
-                case DayEvent.Flood: Sound.Ui("splash", .8f); break;
-                case DayEvent.MarshGas: Sound.Ui("hiss", .8f); break;
+                case DayEvent.Eruption: Sound.Ui("eruption"); Sound.Vibrate(300, .7f); _vfx.Shake = 1; Seen(_map.CraterX, _map.CraterY + 60); break;
+                case DayEvent.Meteors: Sound.Ui("meteor", .8f); break;
+                case DayEvent.Flood: Sound.Ui("flood", .9f); break;
+                case DayEvent.MarshGas: Sound.Ui("marsh", .9f); break;
                 case DayEvent.Kegs: Sound.Ui("plane", .9f); break;
             }
         }
@@ -170,7 +171,7 @@ namespace Krotoboom.Game
         void Spat(ShotEvent s)
         {
             var at = new Vector2(s.X, s.Y);
-            if (s.Type == WeaponType.Meteor) { Sound.At("howitzer", at, .8f, .1f, .2f); return; }
+            if (s.Type == WeaponType.Meteor) { Sound.At("meteor", at, .7f, .12f, .25f); return; }
             Sound.At("mortar", at, 1f, .1f, .08f);
             _vfx.Muzzle(s.X, s.Y, s.Angle * Mathf.Rad2Deg, 2.2f); _vfx.Sparks(s.X, s.Y, 14, 520, 18, s.Angle, .9f, LavaC); _vfx.Smoke(s.X, s.Y + 20, 60, 0, 90, 1.6f);
             _light.Flash(at, 420, LavaC, .5f, 1.6f); _vfx.Shake = Mathf.Max(_vfx.Shake, .35f);
@@ -179,7 +180,7 @@ namespace Krotoboom.Game
         void Broken(BreakEvent b)
         {
             var at = new Vector2(b.X, b.Y); var c = BlocksView.Bits(b.Mat); float r = Mathf.Sqrt(b.Size);
-            string sound = b.Mat switch { Mat.Glass or Mat.Ice => "break_glass", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
+            string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Ice => "break_ice", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
             if (b.Size > 900) Noticed(b.X, b.Y);
             switch (b.Mat)
@@ -217,7 +218,7 @@ namespace Krotoboom.Game
             if (b.Orbital)
             {
                 _vfx.Beam(new Vector2(a.x, _vfx.View.yMax + 200), e, 26f, Color.white, Comic.Hex("ff7a3a"), .5f);
-                Sound.Vibrate(); _vfx.Shake = 1; _hud.Flash(.4f); _vfx.Word("babah", e.x, e.y + 90, 90, 4);
+                Sound.Vibrate(90, .8f); _vfx.Shake = 1; _hud.Flash(.4f); _vfx.Word("babah", e.x, e.y + 90, 90, 4);
                 for (float y = e.y; y < e.y + 1200; y += 110) _light.Flash(new Vector2(e.x, y), 190f, new Color(1f, .55f, .35f), .6f, 1.3f);
                 Seen(e.x, e.y); return;
             }

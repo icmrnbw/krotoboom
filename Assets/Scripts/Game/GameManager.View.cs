@@ -85,7 +85,7 @@ namespace Krotoboom.Game
             UpdateDaylight(dt);
             using (FxTime.Auto()) _vfx.Update(dt);
             using (SceneTime.Auto()) { _scenery.Update(dt, _cam, _at); _weather.Update(dt, _cam); }
-            foreach (var b in _scenery.Bangs) Sound.Ui("explosion_small", b * .3f);
+            foreach (var b in _scenery.Bangs) Sound.Ui("firework", b * .34f, Random.Range(.85f, 1.15f));
             _scenery.Bangs.Clear();
             if (_map.Lava) Seethe(dt);
             using (LightTime.Auto()) _light.Update(dt, _cam);
@@ -383,7 +383,7 @@ namespace Krotoboom.Game
 
         // ---------------- time and background sounds ----------------
 
-        float _slowUntil;
+        float _slowUntil, _nextCreak;
         int _lastTickSecond = -1;
         /// <summary>A short slow-motion beat on a mighty hit (real seconds).</summary>
         void SlowMo(float seconds) { _slowUntil = Mathf.Max(_slowUntil, Time.unscaledTime + seconds); }
@@ -394,16 +394,34 @@ namespace Krotoboom.Game
             Time.timeScale = Time.unscaledTime < _slowUntil ? .3f : 1f;
         }
 
+        /// <summary>How much open water (or lava) there is in the picture or just below it, from 0 to 1.</summary>
+        float OpenWater()
+        {
+            var v = _vfx.View; int y = _world.WaterLevel - 6, open = 0;
+            if (y < 0 || y > v.yMax) return 0;
+            for (int i = 0; i < 9; i++) { int x = (int)(v.xMin + v.width * (i + .5f) / 9); if (x < 0 || x >= _map.Mask.Width || !_map.Mask.Solid(x, y)) open++; }
+            return open / 9f * Mathf.Clamp01(1 - (v.yMin - y) / v.height);
+        }
+
         void UpdateAmbience()
         {
             if (Sound.I == null) return;
             int fires = _world.GroundFires.Count;
-            foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) fires++;
+            int falling = 0; Block heavy = null;
+            foreach (var b in _world.Blocks)
+            {
+                if (b.Broken) continue;
+                if (b.Burning) fires++;
+                if (b.Awake && !b.IsFoam && b.Speed > 26f && b.Speed < 420f && b.Mass > 600f) { falling++; if (heavy == null || b.Mass > heavy.Mass) heavy = b; }
+            }
+            if (falling >= 5 && Time.time > _nextCreak && !_menu.Open) { _nextCreak = Time.time + Random.Range(1.1f, 2.2f); Sound.At("creak", new Vector2(heavy.X, heavy.Y), Mathf.Clamp(.35f + falling * .02f, .35f, .8f), .18f); }
             Sound.I.FireLevel = Mathf.Clamp01(fires / 6f) * (_menu.Open ? .3f : 1f);
             Sound.I.RainLevel = _menu.Open ? 0 : _weather.Rain; Sound.I.WindLevel = _menu.Open ? .25f : Mathf.Clamp01(Mathf.Abs(_world.Wind) / 10f);
             bool fuse = false;
             foreach (var p in _world.Projectiles) if (p.Type is WeaponType.Dynamite or WeaponType.Grenade or WeaponType.Rat or WeaponType.Molotov) { fuse = true; break; }
             Sound.I.FuseLevel = fuse ? 1f : 0f;
+            float wet = _menu.Open ? 0 : OpenWater();
+            Sound.I.WavesLevel = _map.Lava ? 0 : wet; Sound.I.LavaLevel = _map.Lava ? wet : 0;
             int sec = Mathf.CeilToInt(_timer);
             if (_phase == Phase.Play && !BotTurn && sec <= 5 && sec > 0 && sec != _lastTickSecond) Sound.Ui("tick", .8f);
             _lastTickSecond = sec;
