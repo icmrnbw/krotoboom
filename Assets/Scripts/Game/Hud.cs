@@ -1,310 +1,432 @@
-using Krotoboom.Core;
 using System.Collections.Generic;
+using Krotoboom.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Krotoboom.Game
 {
-    /// <summary>Screen UI built in code. Buttons are hit-tested by GameManager (no EventSystem).</summary>
+    /// <summary>Everything on top of the battle: plates with bars and buttons, name tags, the arsenal, the turn banner, pause and settings.</summary>
     public sealed class Hud
     {
-        public RectTransform Root;
-        public Text Timer, TurnLabel, WindLabel, WeaponLabel, FuseLabel, CurtainTitle, CurtainHint, Center, Loading;
-        public RectTransform WindArrow, WindBar;
-        public RectTransform BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnHotseat, BtnVsBot, BtnSettings, BtnPause;
-        public GameObject Curtain, FuseGo, RestartGo, WeaponMenuGo, SettingsGo, PauseGo;
-        public RectTransform BtnMusic, BtnSfx, BtnVibro, BtnShake, BtnHints, BtnMusicMinus, BtnMusicPlus, BtnSfxMinus, BtnSfxPlus, BtnSettingsDone;
-        public RectTransform BtnResume, BtnPauseSettings, BtnToMenu;
-        Text _musicT, _sfxT, _vibroT, _shakeT, _hintsT, _musicVolT, _sfxVolT;
-        public Text MenuSubtitle;
-        public Image WeaponIcon, CurtainPortrait;
-        public static readonly WeaponType[] MenuWeapons =
+        public static readonly WeaponType[] MenuWeapons = Menu();
+        static WeaponType[] Menu()
         {
-            WeaponType.Rocket, WeaponType.Grenade, WeaponType.Dynamite, WeaponType.Airstrike, WeaponType.Orbital, WeaponType.MegaBomb,
-            WeaponType.Blaster, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Drill, WeaponType.Dig,
-        };
-        public static string WeaponName(WeaponType w) => w switch
+            var l = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda };
+            return l.ToArray();
+        }
+
+        /// <summary>Name of a weapon's picture in the interface atlas.</summary>
+        public static string Icon(WeaponType w) => "wp_" + w switch
         {
-            WeaponType.Grenade => "Граната", WeaponType.Dynamite => "Динамит", WeaponType.Airstrike => "Авиаудар",
-            WeaponType.MegaBomb => "Мегабомба", WeaponType.Blaster => "Бластер", WeaponType.Cluster => "Кассетная бомба",
-            WeaponType.Molotov => "Коктейль Молотова", WeaponType.Drill => "Бур", WeaponType.Orbital => "Орбитальный лазер",
-            WeaponType.Dig => "Копать", _ => "Ракетница",
+            WeaponType.Rocket => "rocket", WeaponType.Mortar => "mortar", WeaponType.Salvo => "salvo", WeaponType.Homing => "seeker", WeaponType.Drill => "drill", WeaponType.Harpoon => "harpoon",
+            WeaponType.Cannonball => "cannon", WeaponType.MegaBomb => "megabomb", WeaponType.Rifle => "rifle", WeaponType.MachineGun => "machinegun", WeaponType.Shotgun => "shotgun", WeaponType.AntiTank => "antitank",
+            WeaponType.Flamethrower => "flamer", WeaponType.Blaster => "blaster", WeaponType.Tesla => "tesla", WeaponType.Club => "club", WeaponType.Grenade => "grenade", WeaponType.Cluster => "cluster",
+            WeaponType.Molotov => "molotov", WeaponType.Acid => "acid", WeaponType.Sticky => "sticky", WeaponType.Gas => "gascan", WeaponType.Vacuum => "vacuum", WeaponType.FoamGun => "foamgun",
+            WeaponType.Dynamite => "dynamite", WeaponType.Mine => "mine", WeaponType.Rat => "rat", WeaponType.Airstrike => "plane", WeaponType.Napalm => "napalm", WeaponType.AcidRain => "acidrain",
+            WeaponType.Barrage => "howitzer", WeaponType.Slab => "slab", WeaponType.Orbital => "satellite", WeaponType.Dig => "shovel", WeaponType.Teleport => "teleport", WeaponType.Soda => "soda", _ => "rocket",
         };
-        public readonly RectTransform[] BtnWeapons = new RectTransform[MenuWeapons.Length];
-        public Image[] TeamBars = new Image[2];
-        public Text[] TeamBarLabels = new Text[2];
-        readonly Font _font;
-        readonly List<(Text t, float life, Vector3 world, float rise)> _popups = new List<(Text, float, Vector3, float)>();
-        public readonly Dictionary<int, Text> MoleLabels = new Dictionary<int, Text>();
+
+        public static readonly string[] TeamNames = { "Красные", "Синие" };
+        public static string WeatherIcon(WeatherKind k) => k switch
+        {
+            WeatherKind.Windy => "ic_windy", WeatherKind.Rain => "ic_rain", WeatherKind.Storm => "ic_storm", WeatherKind.Snow => "ic_snow", WeatherKind.Fog => "ic_fog", _ => "ic_clear",
+        };
+
+        public readonly RectTransform Root;
+        /// <summary>Plates and buttons of the match; hidden behind the menu.</summary>
+        public readonly RectTransform Match;
+        readonly RectTransform _tags, _pops;
+        public Btn BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnPause;
+        public readonly Btn[] BtnWeapons = new Btn[MenuWeapons.Length];
+        public GameObject WeaponMenuGo, Curtain, PauseGo, SettingsGo, LoadingGo;
+
+        Text _timer, _wind, _turn, _center, _menuTitle, _menuHint; Image _windArrow, _weather, _centerPlate, _timerPlate, _flash;
+        readonly Image[] _bars = new Image[2], _ghosts = new Image[2]; readonly Text[] _teams = new Text[2]; readonly RectTransform[] _teamPlates = new RectTransform[2];
+        readonly float[] _barAt = { 1, 1 }, _ghostAt = { 1, 1 }; float _barWidth = 300;
+        float _timerPop;
 
         public Hud()
         {
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var canvasGo = new GameObject("HUD");
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 100;
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 1f;
-            Root = canvasGo.GetComponent<RectTransform>();
-
-            // Top bar
-            Timer = MakeText(Root, "45", 64, new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(160, 90), Color.white);
-            TurnLabel = MakeText(Root, "", 34, new Vector2(0.5f, 1), new Vector2(0, -135), new Vector2(700, 50), Color.white);
-
-            // Wind indicator
-            var windBg = MakeImage(Root, Art.RoundRect, new Color(0, 0, 0, 0.45f), new Vector2(0.5f, 1), new Vector2(330, -60), new Vector2(300, 56));
-            WindBar = MakeImage(windBg, Art.White, new Color(0.6f, 0.85f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 16)).rectTransform;
-            WindArrow = MakeImage(windBg, Art.Triangle, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28, 30)).rectTransform;
-            WindLabel = MakeText(Root, "Ветер", 26, new Vector2(0.5f, 1), new Vector2(330, -108), new Vector2(460, 36), Color.white);
-
-            // Team bars (top-left)
-            for (int t = 0; t < 2; t++)
-            {
-                var bg = MakeImage(Root, Art.RoundRect, new Color(0, 0, 0, 0.45f), new Vector2(0, 1), new Vector2(230, -50 - t * 60), new Vector2(380, 46));
-                TeamBars[t] = MakeImage(bg, Art.White, Art.TeamColors[t], new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(360, 26));
-                TeamBars[t].rectTransform.pivot = new Vector2(0, 0.5f);
-                TeamBarLabels[t] = MakeText(bg.rectTransform, Art.TeamNames[t], 26, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(360, 40), Color.white);
-                var face = MakeImage(bg.rectTransform, Art.Mole(t, Art.PoseHappy), Color.white, new Vector2(0, 0.5f), new Vector2(-28, 2), new Vector2(54, 58));
-                face.preserveAspect = true;
-            }
-
-            // Skip turn (top-right)
-            BtnSkip = Button(Root, "Пропустить", new Vector2(1, 1), new Vector2(-150, -60), new Vector2(240, 80), new Color(0.3f, 0.3f, 0.35f, 0.8f), 30, out _);
-            BtnPause = Button(Root, "II", new Vector2(1, 1), new Vector2(-335, -60), new Vector2(100, 80), new Color(0.3f, 0.3f, 0.35f, 0.8f), 36, out _);
-
-            // Movement (bottom-left)
-            BtnLeft = IconButton(Root, Art.Triangle, true, new Vector2(0, 0), new Vector2(120, 120), new Vector2(170, 170));
-            BtnRight = IconButton(Root, Art.Triangle, false, new Vector2(0, 0), new Vector2(310, 120), new Vector2(170, 170));
-
-            // Right thumb: jump in the corner (double tap = backflip), weapon beside it.
-            BtnJump = Button(Root, "Прыжок", new Vector2(1, 0), new Vector2(-135, 135), new Vector2(200, 200), new Color(0.15f, 0.15f, 0.2f, 0.6f), 34, out _);
-            BtnWeapon = Button(Root, "Ракетница", new Vector2(1, 0), new Vector2(-425, 105), new Vector2(300, 140), new Color(0.95f, 0.6f, 0.15f, 0.9f), 32, out WeaponLabel);
-            WeaponIcon = Icon(BtnWeapon, Art.Rocket, new Vector2(0, 28), new Vector2(110, 60));
-            WeaponLabel.rectTransform.anchoredPosition = new Vector2(0, -30);
-            BtnFuse = Button(Root, "Таймер 3 с", new Vector2(1, 0), new Vector2(-425, 245), new Vector2(300, 90), new Color(0.3f, 0.55f, 0.25f, 0.9f), 30, out FuseLabel);
-            FuseGo = BtnFuse.gameObject;
-
-            // Weapon menu: a column above the weapon button.
-            var menu = new GameObject("WeaponMenu", typeof(RectTransform)).GetComponent<RectTransform>();
-            menu.SetParent(Root, false);
-            menu.anchorMin = menu.anchorMax = new Vector2(1, 0); menu.sizeDelta = Vector2.zero;
-            for (int i = 0; i < MenuWeapons.Length; i++)
-            {
-                var w = MenuWeapons[i];
-                var c = w == WeaponType.MegaBomb ? new Color(0.75f, 0.2f, 0.25f, 0.95f)
-                    : w == WeaponType.Dig ? new Color(0.45f, 0.32f, 0.18f, 0.95f)
-                    : w == WeaponType.Blaster || w == WeaponType.Orbital ? new Color(0.12f, 0.35f, 0.4f, 0.95f)
-                    : new Color(0.2f, 0.2f, 0.27f, 0.92f);
-                int col = i / 6, row = i % 6;
-                BtnWeapons[i] = Button(menu, WeaponName(w), Vector2.zero, new Vector2(-425 - col * 320, 250 + row * 105), new Vector2(300, 95), c, 26, out var wl);
-                Icon(BtnWeapons[i], Art.WeaponIcon(w), new Vector2(-105, 2), new Vector2(64, 60));
-                wl.rectTransform.anchoredPosition = new Vector2(34, 3); wl.rectTransform.sizeDelta = new Vector2(210, 95);
-                wl.horizontalOverflow = HorizontalWrapMode.Wrap; wl.lineSpacing = 0.85f;
-                if (WeaponName(w).Length > 12) wl.fontSize = 24;
-            }
-            WeaponMenuGo = menu.gameObject;
-            WeaponMenuGo.SetActive(false);
-
-            Center = MakeText(Root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 200), new Vector2(1400, 80), Color.white);
-
-            // Hot-seat curtain
-            var cur = MakeImage(Root, Art.White, new Color(0.08f, 0.06f, 0.12f, 0.92f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            cur.rectTransform.anchorMin = Vector2.zero; cur.rectTransform.anchorMax = Vector2.one; cur.rectTransform.sizeDelta = Vector2.zero;
-            Curtain = cur.gameObject;
-            CurtainTitle = MakeText(cur.rectTransform, "", 90, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1600, 140), Color.white);
-            CurtainPortrait = MakeImage(cur.rectTransform, Art.Mole(0, 0), Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 280), new Vector2(170, 180));
-            CurtainPortrait.preserveAspect = true;
-            CurtainHint = MakeText(cur.rectTransform, "Нажмите, чтобы начать ход", 40, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1400, 70), new Color(1, 1, 1, 0.8f));
-            // Mode choice: at start and after a match.
-            var modes = new GameObject("Modes", typeof(RectTransform)).GetComponent<RectTransform>();
-            modes.SetParent(cur.rectTransform, false);
-            modes.anchorMin = modes.anchorMax = new Vector2(0.5f, 0.5f); modes.sizeDelta = Vector2.zero;
-            BtnVsBot = Button(modes, "Против бота", new Vector2(0.5f, 0.5f), new Vector2(0, -150), new Vector2(620, 115), new Color(0.98f, 0.62f, 0.16f, 1f), 42, out _);
-            BtnHotseat = Button(modes, "Вдвоём на одном телефоне", new Vector2(0.5f, 0.5f), new Vector2(0, -285), new Vector2(620, 115), new Color(0.3f, 0.58f, 0.92f, 1f), 38, out _);
-            BtnSettings = Button(modes, "Настройки", new Vector2(0.5f, 0.5f), new Vector2(0, -420), new Vector2(620, 100), new Color(0.35f, 0.7f, 0.35f, 1f), 38, out _);
-            RestartGo = modes.gameObject;
-            RestartGo.SetActive(false);
-
-            _flash = MakeImage(Root, Art.White, new Color(1f, 0.97f, 0.88f, 0f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            _flash.rectTransform.anchorMin = Vector2.zero; _flash.rectTransform.anchorMax = Vector2.one; _flash.rectTransform.sizeDelta = Vector2.zero;
-            BuildPause();
-            BuildSettings();
-            Loading = MakeText(Root, "Загрузка…", 60, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 100), Color.white);
+            var go = new GameObject("HUD");
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 100;
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
+            Root = go.GetComponent<RectTransform>();
+            _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
+            Match = Ui.Fill(Root, "Match");
+            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain();
+            _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
+            Frame();
+            BuildPause(); BuildSettings();
         }
 
-        RectTransform Panel(string name, Vector2 card, out RectTransform cardRt, string title)
+        /// <summary>Called when everything else is on the canvas, so that it covers it all.</summary>
+        public void BuildLoading()
         {
-            var dim = MakeImage(Root, Art.White, new Color(0.05f, 0.04f, 0.09f, 0.7f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            dim.rectTransform.anchorMin = Vector2.zero; dim.rectTransform.anchorMax = Vector2.one; dim.rectTransform.sizeDelta = Vector2.zero;
-            dim.gameObject.name = name;
-            var c = MakeImage(dim.rectTransform, Art.Button, new Color(0.36f, 0.27f, 0.5f, 0.97f), new Vector2(0.5f, 0.5f), Vector2.zero, card);
-            var sh = c.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.5f); sh.effectDistance = new Vector2(0, -12);
-            cardRt = c.rectTransform;
-            var t = MakeText(cardRt, title, 64, new Vector2(0.5f, 1f), new Vector2(0, -70), new Vector2(card.x, 90), new Color(1f, 0.85f, 0.35f));
-            return dim.rectTransform;
+            var c = Ui.Cover(Root, "Loading", Comic.Ink);
+            Ui.Pic(c.transform, "logo", Ui.Mid, new Vector2(0, 60), new Vector2(1100, 436));
+            Ui.Label(c.transform, "Заряжаем…", 44, Ui.Mid, new Vector2(0, -250), new Vector2(800, 80), Comic.Bone);
+            LoadingGo = c.gameObject;
+        }
+
+        /// <summary>The ink border of the page.</summary>
+        void Frame()
+        {
+            var f = Ui.Fill(Root, "Frame");
+            const float w = 11;
+            void Side(Vector2 a, Vector2 b, Vector2 min, Vector2 max)
+            {
+                var r = Ui.Pic(f, null, Ui.Mid, Vector2.zero, Vector2.zero, Comic.Ink).rectTransform;
+                r.anchorMin = a; r.anchorMax = b; r.offsetMin = min; r.offsetMax = max;
+            }
+            Side(new Vector2(0, 0), new Vector2(0, 1), new Vector2(-40, -40), new Vector2(w, 40)); Side(new Vector2(1, 0), new Vector2(1, 1), new Vector2(-w, -40), new Vector2(40, 40));
+            Side(new Vector2(0, 0), new Vector2(1, 0), new Vector2(-40, -40), new Vector2(40, w)); Side(new Vector2(0, 1), new Vector2(1, 1), new Vector2(-40, -w), new Vector2(40, 40));
+        }
+
+        // ---------------- top ----------------
+
+        void BuildTop()
+        {
+            var top = new Vector2(.5f, 1);
+            for (int t = 0; t < 2; t++)
+            {
+                var plate = Ui.Pic(Match, "plate", new Vector2(t, 1), new Vector2(t == 0 ? 34 : -34, -30), new Vector2(560, 78), new Color(1, 1, 1, .93f), new Vector2(t, 1)).rectTransform;
+                _teamPlates[t] = plate;
+                _teams[t] = Ui.Label(plate, TeamNames[t].ToUpper(), 31, new Vector2(t, .5f), new Vector2(t == 0 ? 26 : -26, 1), new Vector2(190, 60), Comic.Cream, t == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, pivot: new Vector2(t, .5f));
+                Image Bar(Color c)
+                {
+                    var b = Ui.Pic(plate, "bar", new Vector2(1 - t, .5f), new Vector2(t == 0 ? -24 : 24, 0), new Vector2(300, 26), c, new Vector2(1 - t, .5f));
+                    b.rectTransform.pivot = new Vector2(t, .5f);
+                    return b;
+                }
+                Bar(new Color(.10f, .06f, .06f)).name = "Slot";
+                _ghosts[t] = Bar(Comic.Bone); _bars[t] = Bar(Comic.Team(t));
+            }
+            _timerPlate = Ui.Pic(Match, "plate", top, new Vector2(0, -26), new Vector2(172, 104), null, top);
+            _timer = Ui.Label(_timerPlate.transform, "45", 66, Ui.Mid, new Vector2(0, 2), new Vector2(170, 90), Comic.Cream, TextAnchor.MiddleCenter, true);
+            var w = Ui.Pic(Match, "plate", top, new Vector2(-195, -34), new Vector2(206, 76), new Color(1, 1, 1, .93f), top).transform;
+            _weather = Ui.Pic(w, "ic_clear", new Vector2(0, .5f), new Vector2(46, 0), new Vector2(56, 54));
+            _windArrow = Ui.Pic(w, "ic_wind", new Vector2(0, .5f), new Vector2(112, 0), new Vector2(62, 44));
+            _wind = Ui.Label(w, "0", 34, new Vector2(1, .5f), new Vector2(-34, 1), new Vector2(60, 50), Comic.Cream);
+            var u = Ui.Pic(Match, "plate", top, new Vector2(161, -34), new Vector2(138, 76), new Color(1, 1, 1, .93f), top).transform;
+            _turn = Ui.Label(u, "", 28, Ui.Mid, new Vector2(0, 1), new Vector2(130, 50), Comic.Cream);
+            BtnPause = Ui.Button(Match, top, new Vector2(280, -72), new Vector2(88, 76), icon: "ic_pause", iconSize: .56f, alpha: .93f);
+
+            _centerPlate = Ui.Pic(Match, "tag", top, new Vector2(0, -186), new Vector2(700, 54), new Color(1, 1, 1, .88f));
+            _center = Ui.Label(_centerPlate.transform, "", 30, Ui.Mid, new Vector2(0, 1), new Vector2(1400, 50), Comic.Cream);
+        }
+
+        Vector2 _size;
+        /// <summary>Fits the plates to the shape of the screen.</summary>
+        void Layout()
+        {
+            var s = Root.rect.size;
+            if (s == _size || s.x < 10) return;
+            _size = s;
+            float w = Mathf.Clamp((s.x - 750) * .5f - 44, 380, 640);
+            _barWidth = w - 236;
+            foreach (var p in _teamPlates) p.sizeDelta = new Vector2(w, 78);
+            for (int t = 0; t < 2; t++)
+                foreach (Transform c in _teamPlates[t])
+                    if (c.GetComponent<Image>() is Image b)
+                    {
+                        // Red shrinks towards the middle of the screen, blue the other way round.
+                        b.rectTransform.anchorMin = b.rectTransform.anchorMax = new Vector2(t, .5f);
+                        b.rectTransform.anchoredPosition = new Vector2(t == 0 ? 210 : -210, 0);
+                        b.rectTransform.sizeDelta = new Vector2(_barWidth, 26);
+                    }
+        }
+
+        public void SetTeams(float red, float blue) { _barAt[0] = red; _barAt[1] = blue; }
+
+        int _lastSec = -1;
+        public void SetTimer(int seconds, bool urgent, bool waiting)
+        {
+            _timer.text = waiting ? "…" : seconds.ToString();
+            _timer.color = urgent ? Comic.Hex("ff6a4a") : Comic.Cream;
+            if (seconds != _lastSec && urgent && !waiting) _timerPop = 1;
+            _lastSec = seconds;
+        }
+
+        int _windWas = -99; WeatherKind _weatherWas = (WeatherKind)99;
+        public void SetWind(float wind, WeatherKind k)
+        {
+            int w = Mathf.RoundToInt(wind);
+            if (w != _windWas)
+            {
+                _windWas = w; _wind.text = Mathf.Abs(w).ToString();
+                _windArrow.enabled = w != 0;
+                float s = .72f + .04f * Mathf.Abs(w);
+                _windArrow.rectTransform.localScale = new Vector3(w < 0 ? -s : s, s, 1);
+            }
+            if (k != _weatherWas) { _weatherWas = k; _weather.sprite = Comic.Get(WeatherIcon(k)).Sprite; }
+        }
+        public void SetTurn(string s) { if (_turn.text != s) _turn.text = s; }
+
+        string _hint = null;
+        /// <summary>A line of advice under the clock.</summary>
+        public void SetHint(string s)
+        {
+            if (s == _hint) return;
+            _hint = s;
+            _centerPlate.gameObject.SetActive(!string.IsNullOrEmpty(s));
+            _center.text = s ?? "";
+            _centerPlate.rectTransform.sizeDelta = new Vector2(_center.preferredWidth + 54, 56);
+        }
+
+        // ---------------- buttons ----------------
+
+        Image _weaponIcon; Text _weaponName, _weaponNote;
+        void BuildButtons()
+        {
+            Vector2 bl = Vector2.zero, br = new Vector2(1, 0);
+            BtnLeft = Ui.Button(Match, bl, new Vector2(112, 112), new Vector2(156, 156), icon: "ic_left", iconSize: .5f, alpha: .88f);
+            BtnRight = Ui.Button(Match, bl, new Vector2(284, 112), new Vector2(156, 156), icon: "ic_right", iconSize: .5f, alpha: .88f);
+            BtnJump = Ui.Button(Match, br, new Vector2(-112, 112), new Vector2(156, 156), icon: "ic_up", iconSize: .54f, alpha: .88f);
+            BtnWeapon = Ui.Button(Match, br, new Vector2(-398, 99), new Vector2(392, 130), alpha: .93f);
+            _weaponIcon = Ui.Pic(BtnWeapon.Rt, "wp_rocket", new Vector2(0, .5f), new Vector2(96, 0), new Vector2(148, 86));
+            _weaponName = Ui.Fit(Ui.Label(BtnWeapon.Rt, "", 31, new Vector2(1, .5f), new Vector2(-108, 0), new Vector2(194, 96), Comic.Cream, TextAnchor.MiddleLeft), 18);
+            _weaponNote = Ui.Label(BtnWeapon.Rt, "", 27, new Vector2(1, 0), new Vector2(-34, 24), new Vector2(60, 40), Comic.Yellow, TextAnchor.MiddleRight, true);
+            BtnSkip = Ui.Button(Match, br, new Vector2(-90, 246), new Vector2(112, 88), icon: "ic_skip", iconSize: .58f, alpha: .88f);
+            BtnFuse = Ui.Button(Match, br, new Vector2(-470, 212), new Vector2(248, 76), "Таймер 3 с", 30, alpha: .93f);
+        }
+
+        WeaponType _shownWeapon = (WeaponType)(-1);
+        public void SetWeapon(WeaponType w, string note)
+        {
+            if (w != _shownWeapon)
+            {
+                _shownWeapon = w;
+                _weaponName.text = Weapons.Name(w).ToUpper();
+                _weaponIcon.sprite = Comic.Get(Icon(w)).Sprite;
+                for (int i = 0; i < BtnWeapons.Length; i++) Cell(i);
+            }
+            if (_weaponNote.text != note) _weaponNote.text = note;
+        }
+        public void SetFuse(int s, bool on) { BtnFuse.Show(on); string t = $"Таймер {s} с"; if (BtnFuse.Label.text != t) BtnFuse.Label.text = t; }
+
+        // ---------------- arsenal ----------------
+
+        System.Func<WeaponType, bool> _allowed;
+        readonly Text[] _cellName = new Text[MenuWeapons.Length];
+        void BuildArsenal()
+        {
+            const int cols = 9; const float cw = 154, ch = 122, gap = 7;
+            var panel = Ui.Pic(Match, "plate", new Vector2(.5f, 0), new Vector2(0, 208), new Vector2(cols * (cw + gap) + 54, 4 * (ch + gap) + 128), null, new Vector2(.5f, 0)).rectTransform;
+            _menuTitle = Ui.Label(panel, "ЧЕМ БАБАХНЕМ?", 38, new Vector2(0, 1), new Vector2(34, -36), new Vector2(500, 50), Comic.Yellow, TextAnchor.MiddleLeft, true, 0, new Vector2(0, .5f));
+            _menuHint = Ui.Label(panel, "", 25, new Vector2(1, 1), new Vector2(-34, -36), new Vector2(900, 50), Comic.Bone, TextAnchor.MiddleRight, false, 0, new Vector2(1, .5f));
+            for (int i = 0; i < MenuWeapons.Length; i++)
+            {
+                int c = i % cols, r = i / cols;
+                var b = BtnWeapons[i] = Ui.Button(panel, new Vector2(.5f, 1), new Vector2((c - (cols - 1) * .5f) * (cw + gap), -68 - ch * .5f - r * (ch + gap)), new Vector2(cw, ch), plate: "plate_dim");
+                b.Icon = Ui.Pic(b.Rt, Icon(MenuWeapons[i]), Ui.Mid, new Vector2(0, 15), new Vector2(118, 64));
+                _cellName[i] = Ui.Fit(Ui.Label(b.Rt, Weapons.Name(MenuWeapons[i]), 18, new Vector2(.5f, 0), new Vector2(0, 26), new Vector2(cw - 18, 36), Comic.Cream), 12);
+            }
+            WeaponMenuGo = panel.gameObject; WeaponMenuGo.SetActive(false);
+        }
+
+        void Cell(int i)
+        {
+            bool sel = MenuWeapons[i] == _shownWeapon, ok = _allowed == null || _allowed(MenuWeapons[i]);
+            BtnWeapons[i].Plate.sprite = Comic.Get(sel ? "plate_red" : "plate_dim").Sprite;
+            BtnWeapons[i].Icon.color = ok ? Color.white : new Color(.12f, .10f, .10f, .85f);
+            _cellName[i].color = ok ? Comic.Cream : new Color(.45f, .41f, .38f);
+        }
+
+        /// <summary>Opens the arsenal; weapons that are not allowed yet are dark.</summary>
+        public void OpenArsenal(System.Func<WeaponType, bool> allowed, string note)
+        {
+            _allowed = allowed; _menuHint.text = note;
+            for (int i = 0; i < BtnWeapons.Length; i++) Cell(i);
+            WeaponMenuGo.SetActive(true);
+        }
+
+        // ---------------- name tags ----------------
+
+        public sealed class Tag { public RectTransform Rt; public Text Name, Hp; public Image Stripe, Plate; public int ShownHp = -1; public float Pop, Ghost; }
+        readonly Dictionary<int, Tag> _tag = new Dictionary<int, Tag>();
+
+        public Tag TagOf(int id, string name, int team)
+        {
+            if (_tag.TryGetValue(id, out var t)) return t;
+            t = new Tag();
+            t.Plate = Ui.Pic(_tags, "tag", Ui.Mid, Vector2.zero, new Vector2(150, 36), new Color(1, 1, 1, .9f));
+            t.Rt = t.Plate.rectTransform;
+            t.Name = Ui.Label(t.Rt, name, 23, new Vector2(0, .5f), new Vector2(18, 1), new Vector2(120, 34), Comic.Cream, TextAnchor.MiddleLeft, pivot: new Vector2(0, .5f));
+            t.Hp = Ui.Label(t.Rt, "", 25, new Vector2(1, .5f), new Vector2(-10, 1), new Vector2(60, 34), Comic.Yellow, TextAnchor.MiddleRight, true, pivot: new Vector2(1, .5f));
+            t.Stripe = Ui.Pic(t.Rt, null, new Vector2(0, .5f), new Vector2(5, 0), new Vector2(9, 36), Comic.Team(team));
+            return _tag[id] = t;
+        }
+        public void ClearTags() { foreach (var t in _tag.Values) Object.Destroy(t.Rt.gameObject); _tag.Clear(); foreach (var p in _popups) Object.Destroy(p.T.gameObject); _popups.Clear(); }
+
+        public void PlaceTag(Tag t, int hp, Camera cam, Vector3 world, bool show, float scale)
+        {
+            if (t.Rt.gameObject.activeSelf != show) t.Rt.gameObject.SetActive(show);
+            if (!show) return;
+            if (hp != t.ShownHp)
+            {
+                if (t.ShownHp >= 0) t.Pop = 1;
+                t.ShownHp = hp; t.Hp.text = hp.ToString();
+                t.Rt.sizeDelta = new Vector2(t.Name.preferredWidth + t.Hp.preferredWidth + 46, 36);
+            }
+            t.Pop = Mathf.Max(0, t.Pop - Time.deltaTime * 3);
+            t.Hp.color = Color.Lerp(Comic.Yellow, Comic.Hex("ff5a3c"), Mathf.Max(t.Pop, hp <= 25 ? .75f : 0));
+            float s = scale * (1 + .22f * Mathf.Sin(t.Pop * Mathf.PI));
+            t.Rt.localScale = new Vector3(s, s, 1);
+            PlaceAt(t.Rt, cam, world);
+        }
+
+        public void PlaceAt(RectTransform rt, Camera cam, Vector3 world)
+        {
+            var v = cam.WorldToViewportPoint(world); var s = Root.rect.size;
+            rt.anchoredPosition = new Vector2((v.x - .5f) * s.x, (v.y - .5f) * s.y);
+        }
+
+        // ---------------- flying numbers ----------------
+
+        sealed class Pop { public Text T; public float Age, X; public Vector3 World; public bool Big; }
+        readonly List<Pop> _popups = new List<Pop>();
+        public void Popup(string text, Vector3 world, Color c, int size = 50)
+        {
+            // Hits that come one after another pile up instead of covering each other.
+            foreach (var p in _popups) if (p.Age < .5f && (p.World - world).sqrMagnitude < 30 * 30) world.y += 16;
+            var t = Ui.Label(_pops, text, size, Ui.Mid, Vector2.zero, new Vector2(300, 80), c, TextAnchor.MiddleCenter, true, 3.4f);
+            _popups.Add(new Pop { T = t, World = world, X = Random.Range(-14f, 14f), Big = size > 60 });
+            if (_popups.Count > 26) { Object.Destroy(_popups[0].T.gameObject); _popups.RemoveAt(0); }
+        }
+
+        // ---------------- every frame ----------------
+
+        public void Flash(float strength) { var c = _flash.color; c.a = Mathf.Max(c.a, strength); _flash.color = c; }
+
+        float _curtainT;
+        public void Tick(Camera cam, float dt)
+        {
+            float un = Time.unscaledDeltaTime;
+            Layout(); Ui.Tick();
+            if (_flash.color.a > 0) { var c = _flash.color; c.a = Mathf.Max(0, c.a - un * 2.6f); _flash.color = c; }
+            _flash.enabled = _flash.color.a > 0;
+            for (int t = 0; t < 2; t++)
+            {
+                _ghostAt[t] = _ghostAt[t] < _barAt[t] ? _barAt[t] : Mathf.MoveTowards(_ghostAt[t], _barAt[t], dt * .28f);
+                float a = Mathf.MoveTowards(_bars[t].rectTransform.sizeDelta.x / _barWidth, _barAt[t], dt * 2.5f);
+                _bars[t].rectTransform.sizeDelta = new Vector2(_barWidth * a, 26); _ghosts[t].rectTransform.sizeDelta = new Vector2(_barWidth * Mathf.Max(a, _ghostAt[t]), 26);
+                _bars[t].enabled = a > .004f; _ghosts[t].enabled = _ghostAt[t] > .004f;
+            }
+            _timerPop = Mathf.Max(0, _timerPop - dt * 3.5f);
+            float ts = 1 + .16f * Mathf.Sin(_timerPop * Mathf.PI); _timerPlate.rectTransform.localScale = new Vector3(ts, ts, 1);
+
+            for (int i = _popups.Count - 1; i >= 0; i--)
+            {
+                var p = _popups[i]; p.Age += dt;
+                const float life = 1.35f;
+                if (p.Age > life) { Object.Destroy(p.T.gameObject); _popups.RemoveAt(i); continue; }
+                PlaceAt(p.T.rectTransform, cam, p.World);
+                float u = p.Age / life, s = p.Age < .09f ? Mathf.Lerp(.3f, 1.35f, p.Age / .09f) : p.Age < .2f ? Mathf.Lerp(1.35f, 1, (p.Age - .09f) / .11f) : u > .8f ? Mathf.Max(.01f, (1 - u) / .2f) : 1;
+                p.T.rectTransform.anchoredPosition += new Vector2(p.X * u * 2, 74 * Mathf.Sqrt(u));
+                p.T.rectTransform.localScale = new Vector3(s, s, 1);
+            }
+            TickCurtain(un);
+        }
+
+        // ---------------- whose turn ----------------
+
+        RectTransform _band; Image _face, _edgeA, _edgeB; Text _title, _name, _sky, _tap; Image _dim;
+        void BuildCurtain()
+        {
+            var root = Ui.Fill(Root, "Turn");
+            _dim = Ui.Cover(root, "Dim", new Color(.05f, .04f, .045f, .5f));
+            _band = Ui.Pic(root, null, Ui.Mid, Vector2.zero, new Vector2(3400, 330), Comic.Ink).rectTransform;
+            _band.localRotation = Quaternion.Euler(0, 0, 2.2f);
+            _edgeA = Ui.Pic(_band, null, new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(3400, 12), Comic.Red); _edgeB = Ui.Pic(_band, null, new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(3400, 12), Comic.Red);
+            _face = Ui.Pic(_band, "face_nyuh", Ui.Mid, new Vector2(-430, 26), new Vector2(430, 330));
+            _title = Ui.Label(_band, "", 96, Ui.Mid, new Vector2(170, 62), new Vector2(900, 120), Comic.Cream, TextAnchor.MiddleCenter, true);
+            _name = Ui.Label(_band, "", 50, Ui.Mid, new Vector2(170, -30), new Vector2(900, 60), Comic.Yellow);
+            _sky = Ui.Label(_band, "", 29, Ui.Mid, new Vector2(170, -92), new Vector2(900, 44), Comic.Bone);
+            _tap = Ui.Label(root, "Нажмите, чтобы начать", 36, new Vector2(.5f, 0), new Vector2(0, 170), new Vector2(900, 60), Comic.Cream, TextAnchor.MiddleCenter, false, 2.5f);
+            Curtain = root.gameObject; Curtain.SetActive(false);
+        }
+
+        public void ShowTurn(int team, string title, string who, string name, string sky, bool wait)
+        {
+            Curtain.SetActive(true); _curtainT = 0;
+            _dim.color = new Color(.05f, .04f, .045f, wait ? .5f : .22f);
+            _edgeA.color = _edgeB.color = Comic.Team(team);
+            _title.text = title; _name.text = name; _sky.text = sky; _face.sprite = Comic.Get("face_" + who).Sprite;
+            _tap.gameObject.SetActive(wait);
+            TickCurtain(0);
+        }
+
+        void TickCurtain(float dt)
+        {
+            if (!Curtain.activeSelf) return;
+            _curtainT += dt;
+            float u = Mathf.Clamp01(_curtainT / .22f), k = 1 - (1 - u) * (1 - u) * (1 - u);
+            _band.anchoredPosition = new Vector2(Mathf.Lerp(-2600, 0, k), 30);
+            _face.rectTransform.anchoredPosition = new Vector2(-430 - 500 * Mathf.Pow(1 - Mathf.Clamp01((_curtainT - .08f) / .28f), 3), 26);
+            _tap.color = Comic.A(Comic.Cream, .65f + .35f * Mathf.Sin(_curtainT * 5));
+        }
+
+        // ---------------- pause and settings ----------------
+
+        public Btn BtnResume, BtnPauseSettings, BtnToMenu, BtnRestart;
+        public Btn BtnMusic, BtnSfx, BtnVibro, BtnShake, BtnHints, BtnMusicMinus, BtnMusicPlus, BtnSfxMinus, BtnSfxPlus, BtnSettingsDone;
+        Image[] _musicBars, _sfxBars;
+
+        RectTransform Panel(string name, Vector2 size, string title, out RectTransform card)
+        {
+            var dim = Ui.Cover(Root, name, new Color(.05f, .04f, .045f, .72f)).rectTransform;
+            card = Ui.Pic(dim, "plate", Ui.Mid, Vector2.zero, size).rectTransform;
+            Ui.Label(card, title, 66, new Vector2(.5f, 1), new Vector2(0, -72), new Vector2(size.x, 90), Comic.Yellow, TextAnchor.MiddleCenter, true);
+            return dim;
         }
 
         void BuildPause()
         {
-            var p = Panel("Pause", new Vector2(700, 600), out var card, "Пауза");
-            BtnResume = Button(card, "Продолжить", new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(520, 110), new Color(0.98f, 0.62f, 0.16f), 40, out _);
-            BtnPauseSettings = Button(card, "Настройки", new Vector2(0.5f, 0.5f), new Vector2(0, -50), new Vector2(520, 100), new Color(0.35f, 0.7f, 0.35f), 38, out _);
-            BtnToMenu = Button(card, "Главное меню", new Vector2(0.5f, 0.5f), new Vector2(0, -175), new Vector2(520, 100), new Color(0.3f, 0.58f, 0.92f), 38, out _);
-            PauseGo = p.gameObject;
+            PauseGo = Panel("Pause", new Vector2(660, 700), "ПЕРЕКУР", out var c).gameObject;
+            BtnResume = Ui.Button(c, Ui.Mid, new Vector2(0, 140), new Vector2(500, 116), "Продолжить", 42, plate: "plate_red");
+            BtnRestart = Ui.Button(c, Ui.Mid, new Vector2(0, 10), new Vector2(500, 104), "Начать заново", 36, plate: "plate_dim");
+            BtnPauseSettings = Ui.Button(c, Ui.Mid, new Vector2(0, -110), new Vector2(500, 104), "Настройки", 36, plate: "plate_dim");
+            BtnToMenu = Ui.Button(c, Ui.Mid, new Vector2(0, -230), new Vector2(500, 104), "Выйти в меню", 36, plate: "plate_dim");
             PauseGo.SetActive(false);
         }
 
         void BuildSettings()
         {
-            var p = Panel("Settings", new Vector2(1060, 1000), out var card, "Настройки");
-            float y = 330;
-            RectTransform Toggle(string label, out Text t)
+            SettingsGo = Panel("Settings", new Vector2(1060, 980), "НАСТРОЙКИ", out var c).gameObject;
+            float y = 300;
+            Btn Toggle(string label)
             {
-                MakeText(card, label, 40, new Vector2(0.5f, 0.5f), new Vector2(-200, y), new Vector2(560, 80), Color.white).alignment = TextAnchor.MiddleLeft;
-                var b = Button(card, "", new Vector2(0.5f, 0.5f), new Vector2(300, y), new Vector2(240, 84), Color.gray, 36, out t);
-                y -= 100;
-                return b;
+                Ui.Label(c, label, 38, Ui.Mid, new Vector2(-190, y), new Vector2(560, 80), Comic.Cream, TextAnchor.MiddleLeft);
+                var b = Ui.Button(c, Ui.Mid, new Vector2(300, y), new Vector2(220, 82), "", 34);
+                y -= 98; return b;
             }
-            void Volume(string label, out RectTransform minus, out RectTransform plus, out Text value)
+            void Volume(string label, out Btn minus, out Btn plus, out Image[] bars)
             {
-                MakeText(card, label, 34, new Vector2(0.5f, 0.5f), new Vector2(-200, y), new Vector2(560, 80), new Color(1, 1, 1, 0.85f)).alignment = TextAnchor.MiddleLeft;
-                minus = Button(card, "–", new Vector2(0.5f, 0.5f), new Vector2(200, y), new Vector2(84, 76), new Color(0.45f, 0.4f, 0.6f), 44, out _);
-                value = MakeText(card, "", 36, new Vector2(0.5f, 0.5f), new Vector2(300, y), new Vector2(120, 80), Color.white);
-                plus = Button(card, "+", new Vector2(0.5f, 0.5f), new Vector2(400, y), new Vector2(84, 76), new Color(0.45f, 0.4f, 0.6f), 44, out _);
-                y -= 100;
+                Ui.Label(c, label, 32, Ui.Mid, new Vector2(-190, y), new Vector2(560, 80), Comic.Bone, TextAnchor.MiddleLeft);
+                minus = Ui.Button(c, Ui.Mid, new Vector2(56, y), new Vector2(84, 76), "–", 46, plate: "plate_dim"); plus = Ui.Button(c, Ui.Mid, new Vector2(446, y), new Vector2(84, 76), "+", 46, plate: "plate_dim");
+                bars = new Image[10];
+                for (int i = 0; i < 10; i++) bars[i] = Ui.Pic(c, null, Ui.Mid, new Vector2(122 + i * 28.7f, y - 24), new Vector2(19, 14 + i * 4), Color.white, new Vector2(.5f, 0));
+                y -= 98;
             }
-            BtnMusic = Toggle("Музыка", out _musicT);
-            Volume("Громкость музыки", out BtnMusicMinus, out BtnMusicPlus, out _musicVolT);
-            BtnSfx = Toggle("Звуки", out _sfxT);
-            Volume("Громкость звуков", out BtnSfxMinus, out BtnSfxPlus, out _sfxVolT);
-            BtnVibro = Toggle("Вибрация", out _vibroT);
-            BtnShake = Toggle("Тряска экрана", out _shakeT);
-            BtnHints = Toggle("Подсказки", out _hintsT);
-            BtnSettingsDone = Button(card, "Готово", new Vector2(0.5f, 0.5f), new Vector2(0, -420), new Vector2(420, 100), new Color(0.98f, 0.62f, 0.16f), 40, out _);
-            SettingsGo = p.gameObject;
+            BtnMusic = Toggle("Музыка"); Volume("Громкость музыки", out BtnMusicMinus, out BtnMusicPlus, out _musicBars);
+            BtnSfx = Toggle("Звуки"); Volume("Громкость звуков", out BtnSfxMinus, out BtnSfxPlus, out _sfxBars);
+            BtnVibro = Toggle("Вибрация"); BtnShake = Toggle("Тряска экрана"); BtnHints = Toggle("Подсказки");
+            BtnSettingsDone = Ui.Button(c, Ui.Mid, new Vector2(0, -412), new Vector2(400, 100), "Готово", 40, plate: "plate_red");
             SettingsGo.SetActive(false);
-        }
-
-        Image _flash;
-        /// <summary>A white flash over the whole screen that fades out (mighty explosions).</summary>
-        public void Flash(float strength)
-        {
-            var c = _flash.color; c.a = Mathf.Max(c.a, strength); _flash.color = c;
         }
 
         /// <summary>Shows the current settings on the panel's buttons.</summary>
         public void RefreshSettings()
         {
-            void Set(RectTransform b, Text t, bool on)
+            void Set(Btn b, bool on) { b.Label.text = on ? "Да" : "Нет"; b.Label.color = on ? Comic.Ink : Comic.Hex("9b8f80"); b.Plate.sprite = Comic.Get(on ? "plate_bone" : "plate_dim").Sprite; }
+            Set(BtnMusic, Settings.Music); Set(BtnSfx, Settings.Sfx); Set(BtnVibro, Settings.Vibration); Set(BtnShake, Settings.Shake); Set(BtnHints, Settings.Hints);
+            for (int i = 0; i < 10; i++)
             {
-                t.text = on ? "Вкл" : "Выкл";
-                b.GetComponent<Image>().color = on ? new Color(0.35f, 0.75f, 0.35f) : new Color(0.55f, 0.5f, 0.55f);
+                _musicBars[i].color = i < Mathf.RoundToInt(Settings.MusicVolume * 10) ? Comic.Yellow : new Color(.24f, .20f, .19f);
+                _sfxBars[i].color = i < Mathf.RoundToInt(Settings.SfxVolume * 10) ? Comic.Yellow : new Color(.24f, .20f, .19f);
             }
-            Set(BtnMusic, _musicT, Settings.Music);
-            Set(BtnSfx, _sfxT, Settings.Sfx);
-            Set(BtnVibro, _vibroT, Settings.Vibration);
-            Set(BtnShake, _shakeT, Settings.Shake);
-            Set(BtnHints, _hintsT, Settings.Hints);
-            _musicVolT.text = Mathf.RoundToInt(Settings.MusicVolume * 100) + "%";
-            _sfxVolT.text = Mathf.RoundToInt(Settings.SfxVolume * 100) + "%";
-        }
-
-        public Text MoleLabel(int id, Color c)
-        {
-            if (MoleLabels.TryGetValue(id, out var t)) return t;
-            t = MakeText(Root, "", 24, new Vector2(0, 0), Vector2.zero, new Vector2(220, 60), c);
-            t.transform.SetAsFirstSibling();
-            MoleLabels[id] = t;
-            return t;
-        }
-
-        public void Popup(string text, Vector3 world, Color c)
-        {
-            var t = MakeText(Root, text, 44, new Vector2(0, 0), Vector2.zero, new Vector2(200, 60), c);
-            _popups.Add((t, 1.4f, world, 0));
-        }
-
-        public void UpdatePopups(Camera cam, float dt)
-        {
-            if (_flash.color.a > 0) { var fc = _flash.color; fc.a = Mathf.Max(0, fc.a - Time.unscaledDeltaTime * 2.2f); _flash.color = fc; }
-            for (int i = _popups.Count - 1; i >= 0; i--)
-            {
-                var p = _popups[i];
-                p.life -= dt; p.rise += dt * 60f;
-                if (p.life <= 0) { Object.Destroy(p.t.gameObject); _popups.RemoveAt(i); continue; }
-                PlaceAtWorld(p.t.rectTransform, cam, p.world + Vector3.up * (40 + p.rise));
-                var col = p.t.color; col.a = Mathf.Clamp01(p.life / 0.4f); p.t.color = col;
-                _popups[i] = p;
-            }
-        }
-
-        public void PlaceAtWorld(RectTransform rt, Camera cam, Vector3 world)
-        {
-            Vector3 sp = cam.WorldToScreenPoint(world);
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(Root, sp, null, out var local);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = local;
-        }
-
-        public bool Hit(RectTransform rt, Vector2 screen) =>
-            rt != null && rt.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rt, screen, null);
-
-        // ---------- builders ----------
-
-        Text MakeText(RectTransform parent, string s, int size, Vector2 anchor, Vector2 pos, Vector2 box, Color c)
-        {
-            var go = new GameObject("Text");
-            go.transform.SetParent(parent, false);
-            var t = go.AddComponent<Text>();
-            t.font = _font; t.fontSize = size; t.text = s; t.color = c;
-            t.alignment = TextAnchor.MiddleCenter; t.fontStyle = FontStyle.Bold;
-            t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.raycastTarget = false;
-            var o = go.AddComponent<Outline>(); o.effectColor = new Color(0, 0, 0, 0.85f); o.effectDistance = new Vector2(2.5f, -2.5f);
-            var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = box;
-            return t;
-        }
-
-        Image MakeImage(RectTransform parent, Sprite s, Color c, Vector2 anchor, Vector2 pos, Vector2 size)
-        {
-            var go = new GameObject("Image");
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.sprite = s; img.color = c; img.raycastTarget = false;
-            if (s == Art.RoundRect) img.type = Image.Type.Sliced;
-            var rt = img.rectTransform; rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = size;
-            return img;
-        }
-
-        Image MakeImage(Image parent, Sprite s, Color c, Vector2 anchor, Vector2 pos, Vector2 size) => MakeImage(parent.rectTransform, s, c, anchor, pos, size);
-
-        RectTransform Button(RectTransform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, Color c, int font, out Text text)
-        {
-            var img = MakeImage(parent, Art.Button, c, anchor, pos, size);
-            img.type = Image.Type.Sliced;
-            var sh = img.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.4f * c.a); sh.effectDistance = new Vector2(0, -6);
-            text = MakeText(img.rectTransform, label, font, new Vector2(0.5f, 0.5f), new Vector2(0, 3), size, Color.white);
-            return img.rectTransform;
-        }
-
-        Image Icon(RectTransform parent, Sprite s, Vector2 pos, Vector2 size)
-        {
-            var img = MakeImage(parent, s, Color.white, new Vector2(0.5f, 0.5f), pos, size);
-            img.preserveAspect = true;
-            var sh = img.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.35f); sh.effectDistance = new Vector2(2, -3);
-            return img;
-        }
-
-        RectTransform IconButton(RectTransform parent, Sprite icon, bool flip, Vector2 anchor, Vector2 pos, Vector2 size)
-        {
-            var img = MakeImage(parent, Art.Button, new Color(0.3f, 0.3f, 0.4f, 0.75f), anchor, pos, size);
-            img.type = Image.Type.Sliced;
-            var ic = MakeImage(img.rectTransform, icon, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, size * 0.45f);
-            if (flip) ic.rectTransform.localScale = new Vector3(-1, 1, 1);
-            return img.rectTransform;
         }
     }
 }

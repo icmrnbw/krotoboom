@@ -1,0 +1,75 @@
+using System.Collections.Generic;
+using Krotoboom.Core;
+using UnityEngine;
+
+namespace Krotoboom.Game
+{
+    /// <summary>The computer opponent: it plays the Blue team.</summary>
+    public sealed partial class GameManager
+    {
+        const int BotTeam = 1;
+        bool BotTurn => _setup.VsBot && _team == BotTeam && _phase != Phase.Menu;
+        int _botStage, _botStill, _botWalks;
+        float _botT, _botLastX, _curtainAuto;
+        bool _botWashed;
+        BotPlan _botPlan;
+        System.Threading.Tasks.Task<BotPlan> _botTask;
+        readonly Queue<WeaponType> _botRecent = new Queue<WeaponType>();
+
+        void BotUpdate(float dt)
+        {
+            switch (_botStage)
+            {
+                case 0: // think (off the main thread; the world is quiet during the turn)
+                    if (!_active.Grounded || Bursting) return;
+                    if (!_botWashed && _world.SodaLeft[_team] > 0 && _world.AcidNear(_active, out float wash))
+                    {
+                        _botWashed = true; _weapon = WeaponType.Soda;
+                        _botPlan = new BotPlan { Weapon = WeaponType.Soda, Angle = wash, Power = 1 }; _botStage = 3; _botT = 0;
+                        return;
+                    }
+                    var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = _botWalks < 2;
+                    float error = Level?.BotError ?? .03f; var recent = _botRecent.ToArray();
+                    _botTask = System.Threading.Tasks.Task.Run(() => Bot.Plan(world, me, rng, error, walk, recent));
+                    _botStage = 1; _botT = 0;
+                    break;
+                case 1:
+                    _botT += dt;
+                    if (!_botTask.IsCompleted || _botT < .6f) return;
+                    if (_botTask.IsFaulted) { Debug.LogException(_botTask.Exception); _botTask = null; Settle(); return; }
+                    _botPlan = _botTask.Result; _botTask = null; _botT = 0;
+                    if (_botPlan.WalkDir != 0) { _botWalks++; _botStage = 2; _botStill = 0; _botLastX = _active.X; }
+                    else { _botStage = 3; _weapon = _botPlan.Weapon; _fuse = Mathf.Max(1, _botPlan.Fuse); Sound.Ui("select", .6f); }
+                    break;
+                case 2: // walk towards the enemy until stopped, then think again
+                    _walkDir = _botPlan.WalkDir;
+                    _botT += dt;
+                    _botStill = Mathf.Abs(_active.X - _botLastX) < .01f ? _botStill + 1 : 0;
+                    _botLastX = _active.X;
+                    if (_botT > 3.5f || _botStill > 10) { _walkDir = 0; _botStage = 0; }
+                    break;
+                case 3: // show the weapon and the aim, then shoot
+                    _botT += dt;
+                    if (_botT < .5f) return;
+                    float t = _botT - .5f;
+                    if (Weapons.Aimed(_weapon))
+                    {
+                        // Swings on to the target like a person would: a bit past it, then back.
+                        float from = _active.Facing > 0 ? .25f : Mathf.PI - .25f, u = Mathf.Clamp01(t / .8f), s = 1 - Mathf.Pow(1 - u, 3) * Mathf.Cos(u * 5);
+                        _aiming = true;
+                        _aimAngle = Mathf.LerpUnclamped(from, from + Mathf.DeltaAngle(from * Mathf.Rad2Deg, _botPlan.Angle * Mathf.Rad2Deg) * Mathf.Deg2Rad, s);
+                        _aimPower = Weapons.Straight(_weapon) ? .6f : _botPlan.Power * Mathf.Clamp01(t / .95f);
+                        Face(_aimAngle);
+                    }
+                    if (t < 1.15f) return;
+                    _aiming = false; _aimAngle = _botPlan.Angle; _aimPower = _botPlan.Power;
+                    if (_weapon == WeaponType.Soda) { Fire(); _botStage = 0; _botT = 0; return; }
+                    _botRecent.Enqueue(_weapon); if (_botRecent.Count > 3) _botRecent.Dequeue();
+                    if (Weapons.Targeted(_weapon)) CallAt(_botPlan.TargetX, _botPlan.HitY); else Fire();
+                    if (!_shotFired) Settle();
+                    _botStage = 4;
+                    break;
+            }
+        }
+    }
+}
