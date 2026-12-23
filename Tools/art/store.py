@@ -1,10 +1,11 @@
 """Pictures for the page in a store, out of raw shots of the real game.
 
 1. Take the shots:   KROTO_SHOTS=<raw> KROTO_SCENES=store, run the PlayMode test PictureTest (needs a display).
-2. Finish them:      python3 store.py <raw> <out>
+2. Finish them:      python3 store.py <raw> <out> [<raw 4:3> <raw 16:10>]
 
 icon-512.png, feature-1024x500.png and shot1.png ... shot8.png (1920 x 1080) with a word in the box of a comic
-narrator; spare1.png and so on to swap them for.
+narrator; spare1.png and so on to swap them for. The shops also ask for pictures of foldable phones: the same scenes taken
+with KROTO_SIZE=1920x1440 (4:3, the inner screen) and KROTO_SIZE=1920x1200 (16:10, the outer one) become fold1.png and on.
 """
 import os
 import sys
@@ -26,6 +27,9 @@ SHOTS = [
     ('page0', None, None),
 ]
 SPARE = [('salvo1_4', 'Тёплый приём обеспечен', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, не курить', 'tr'), ('result0', None, None)]
+# foldable phones: which raw folder (0 = 4:3, 1 = 16:10), then as above
+FOLD = [(0, 'towers2', 'Каждый взрыв тут праздник', 'tr'), (0, 'aim0', 'Тяни, целься, отпускай', 'bm'), (0, 'page0', None, None),
+        (1, 'fair3', 'Ярмарка, салют и порох', 'tr'), (1, 'arsenal0', None, None)]
 
 
 def box(text, size=58):
@@ -56,17 +60,24 @@ def main():
     if os.path.exists(t):
         Image.open(t).convert('RGB').resize((1024, 500), Image.LANCZOS).save(os.path.join(out, 'feature-1024x500.png'), optimize=True)
     for i, (name, text, at) in enumerate(SHOTS + SPARE, 1):
-        p = os.path.join(raw, f'store_{name}.png')
-        if not os.path.exists(p):
-            print('no', p)
-            continue
-        im = Image.open(p).convert('RGBA')
-        if text:
-            b = box(text)
-            x = 34 if 'l' in at else im.width - b.width - 34 if 'r' in at else (im.width - b.width) // 2 - (112 if 'm' in at else 0)
-            y = 30 if 't' in at else im.height - b.height - 40
-            im.alpha_composite(b, (x, y))
-        im.convert('RGB').save(os.path.join(out, f'shot{i}.png' if i <= len(SHOTS) else f'spare{i - len(SHOTS)}.png'), optimize=True)
+        finish(raw, name, text, at, os.path.join(out, f'shot{i}.png' if i <= len(SHOTS) else f'spare{i - len(SHOTS)}.png'))
+    folds = sys.argv[3:5]
+    for i, (which, name, text, at) in enumerate(FOLD if len(folds) == 2 else [], 1):
+        finish(folds[which], name, text, at, os.path.join(out, f'fold{i}.png'))
+
+
+def finish(raw, name, text, at, to):
+    p = os.path.join(raw, f'store_{name}.png')
+    if not os.path.exists(p):
+        print('no', p)
+        return
+    im = Image.open(p).convert('RGBA')
+    if text:
+        b = box(text)
+        x = 34 if 'l' in at else im.width - b.width - 34 if 'r' in at else (im.width - b.width) // 2 - (112 if 'm' in at else 0)
+        y = 30 if 't' in at else im.height - b.height - 40
+        im.alpha_composite(b, (x, y))
+    im.convert('RGB').save(to, optimize=True)
 
 
 if __name__ == '__main__':

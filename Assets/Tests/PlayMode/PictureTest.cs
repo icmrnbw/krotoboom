@@ -378,7 +378,8 @@ namespace Krotoboom.Tests
                 foreach (var g in off) g.SetActive(true);
                 logo.localScale = Vector3.one; logo.anchoredPosition = at;
             }
-            Size(1920, 1080);
+            string size = System.Environment.GetEnvironmentVariable("KROTO_SIZE"); var wh = (string.IsNullOrEmpty(size) ? "1920x1080" : size).Split('x'); // (other shapes for foldable phones)
+            Size(int.Parse(wh[0]), int.Parse(wh[1]));
             // Day and hour; where to look; who stands where before it starts; what happens; which frames to keep.
             IEnumerator Scene(string name, int day, float hour, Vector3 look, System.Action<World> before, System.Action<World> act, int first, int step, int shots)
             {
