@@ -221,7 +221,7 @@ namespace Krotoboom.Core
         bool RatFits(float x, float y) => !SolidAt(x - 7, y + 1) && !SolidAt(x + 7, y + 1) && !SolidAt(x - 7, y + 10) && !SolidAt(x + 7, y + 10) && !SolidAt(x, y + 1);
 
         /// <summary>A rat with a charge: runs ahead, climbs, jumps over what it can't climb.</summary>
-        int StepRat(Projectile p)
+        int StepRat(Projectile p, bool events = true)
         {
             const float run = 165f;
             p.Fuse -= Dt;
@@ -264,7 +264,7 @@ namespace Krotoboom.Core
                 }
             }
             p.Angle = p.Dir > 0 ? 0 : (float)Math.PI;
-            if (p.Y < WaterLevel - 8) { Splashes.Add(new SplashEvent { X = p.X, Size = 0.6f }); return 2; }
+            if (p.Y < WaterLevel - 8) { if (events) Splashes.Add(new SplashEvent { X = p.X, Size = 0.6f }); return 2; }
             return p.X < -50 || p.X > Mask.Width + 50 ? 2 : 0;
         }
 
@@ -273,6 +273,8 @@ namespace Krotoboom.Core
         /// <summary>Calls down whatever the weapon brings on targetX.</summary>
         public void Call(Mole caller, WeaponType type, float targetX)
         {
+            if (!Has(caller.Team, type)) return;
+            Spend(caller.Team, type);
             switch (type)
             {
                 case WeaponType.Orbital: OrbitalStrike(caller, targetX); break;
@@ -310,7 +312,8 @@ namespace Krotoboom.Core
         /// <summary>Moves a mole to a point of the map. False (and nothing happens) if it does not fit there.</summary>
         public bool Teleport(Mole m, float x, float y)
         {
-            if (!m.Alive || !TeleportSpot(x, y, out float fx, out float fy)) return false;
+            if (!m.Alive || !Has(m.Team, WeaponType.Teleport) || !TeleportSpot(x, y, out float fx, out float fy)) return false;
+            Spend(m.Team, WeaponType.Teleport);
             Teleports.Add(new BeamEvent { X0 = m.X, Y0 = m.CenterY, X1 = fx, Y1 = fy + Mole.H * 0.5f, Type = WeaponType.Teleport });
             if (Math.Abs(fx - m.X) > 1f) m.Facing = fx > m.X ? 1 : -1;
             m.X = fx; m.Y = fy; m.VX = m.VY = 0;

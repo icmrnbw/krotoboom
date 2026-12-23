@@ -107,9 +107,19 @@ namespace Krotoboom.Core
         public readonly List<Projectile> Bounces = new List<Projectile>();
         public DirtyRect Dirty = DirtyRect.Empty;
 
+        /// <summary>Shots left by team and weapon; -1 = as many as one likes.</summary>
+        readonly int[,] _left = new int[2, 64];
+        public int Left(int team, WeaponType t) => _left[team, (int)t];
+        public bool Has(int team, WeaponType t) => _left[team, (int)t] != 0;
+        /// <summary>Gives both teams so many shots of a weapon.</summary>
+        public void Supply(WeaponType t, int shots) => _left[0, (int)t] = _left[1, (int)t] = shots;
+        void Spend(int team, WeaponType t) { if (_left[team, (int)t] > 0) _left[team, (int)t]--; }
+
         public World(TerrainMask mask, int waterLevel)
         {
             Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel;
+            for (int i = 0; i < 64; i++) _left[0, i] = _left[1, i] = -1;
+            Supply(WeaponType.Soda, 2);
             InitBlocks();
         }
 
@@ -157,14 +167,15 @@ namespace Krotoboom.Core
             if (!GroundDirty.IsEmpty) { _physics?.GroundChanged(GroundDirty); GroundDirty = DirtyRect.Empty; }
         }
 
-        public bool IsSettled() => Unrest() == null;
+        /// <param name="waited">Seconds waited already: the longer, the less it minds things that sway and roll slowly.</param>
+        public bool IsSettled(float waited = 0) => Unrest(waited) == null;
 
         /// <summary>What the turn still waits for; null when everything has come to rest.</summary>
-        public string Unrest()
+        public string Unrest(float waited = 0)
         {
             if (Projectiles.Count > 0) return "shots";
             if (Islands.Count > 0) return "falling ground";
-            if (BlocksMoving()) return "blocks";
+            if (BlocksMoving(12f + 7f * Math.Max(0, waited - 3f))) return "blocks";
             if (KegsLit()) return "kegs";
             if (WaterMoving) return "water";
             if (_volley.Count > 0) return "volley";
@@ -395,6 +406,8 @@ namespace Krotoboom.Core
 
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
+            if (!Has(shooter.Team, type)) return null;
+            Spend(shooter.Team, type);
             switch (type)
             {
                 case WeaponType.Dig: StartDig(shooter, angle); return null;
@@ -405,11 +418,6 @@ namespace Krotoboom.Core
                 case WeaponType.Tesla: FireTesla(shooter, angle); return null;
                 case WeaponType.Club: SwingClub(shooter, angle); return null;
                 case WeaponType.Mine: PlaceMine(shooter); return null;
-            }
-            if (type == WeaponType.Soda)
-            {
-                if (SodaLeft[shooter.Team] <= 0) return null;
-                SodaLeft[shooter.Team]--;
             }
             if (Weapons.Def(type).Shots > 1) { StartBurst(shooter, type, angle, power, fuse); return null; }
             Launch(shooter, type, angle, power, fuse, type);
@@ -441,9 +449,12 @@ namespace Krotoboom.Core
         /// Flies a shot through the current world without changing anything (for the bot).
         /// Returns true and the blast centre if it explodes; false if it drowns or leaves the map.
         /// </summary>
-        public bool SimulateShot(Mole shooter, WeaponType type, float angle, float power, float fuse, out float x, out float y)
+        public bool SimulateShot(Mole shooter, WeaponType type, float angle, float power, float fuse, out float x, out float y) => SimulateShot(shooter, type, angle, power, fuse, out x, out y, out _);
+
+        public bool SimulateShot(Mole shooter, WeaponType type, float angle, float power, float fuse, out float x, out float y, out Projectile p)
         {
-            var p = MakeProjectile(shooter, type, angle, power, fuse);
+            p = MakeProjectile(shooter, type, angle, power, fuse);
+            if (type == WeaponType.Rat) p.Dir = Math.Cos(angle) > 0 ? 1 : -1;
             for (int t = 0; t < 60 * 8; t++)
             {
                 int r = Integrate(p, false);
@@ -559,7 +570,7 @@ namespace Krotoboom.Core
         {
             var def = Weapons.Def(p.Type);
             p.Age += Dt;
-            if (p.Type == WeaponType.Rat) return events ? StepRat(p) : 2;
+            if (p.Type == WeaponType.Rat) return StepRat(p, events);
             if (p.Stuck) return StepStuck(p);
             if (p.Type == WeaponType.Flame && p.Age > 0.6f) return 2;
             if (p.Type == WeaponType.Homing) { Steer(p); if (p.Age > 7f) return 1; }

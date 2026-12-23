@@ -59,7 +59,7 @@ namespace Krotoboom.Game
             Root = go.GetComponent<RectTransform>();
             _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
             Match = Ui.Fill(Root, "Match"); Controls = Ui.Fill(Match, "Controls");
-            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain();
+            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain(); BuildNews();
             _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
             Menus = Ui.Fill(Root, "Menus");
             Frame();
@@ -358,7 +358,36 @@ namespace Krotoboom.Game
                 p.T.rectTransform.anchoredPosition += new Vector2(p.X * u * 2, 74 * Mathf.Sqrt(u));
                 p.T.rectTransform.localScale = new Vector3(s, s, 1);
             }
-            TickCurtain(un);
+            TickCurtain(un); TickNews(un);
+        }
+
+        // ---------------- what the place is up to ----------------
+
+        RectTransform _news; Text _newsText; Image _newsA, _newsB; float _newsT = 9;
+        void BuildNews()
+        {
+            _news = Ui.Pic(Root, null, Ui.Mid, new Vector2(0, 210), new Vector2(3400, 150), Comic.Ink).rectTransform;
+            _news.localRotation = Quaternion.Euler(0, 0, -1.6f);
+            _newsA = Ui.Pic(_news, null, new Vector2(.5f, 1), new Vector2(0, -9), new Vector2(3400, 8), Comic.Yellow); _newsB = Ui.Pic(_news, null, new Vector2(.5f, 0), new Vector2(0, 9), new Vector2(3400, 8), Comic.Yellow);
+            _newsText = Ui.Label(_news, "", 76, Ui.Mid, new Vector2(0, 2), new Vector2(1700, 110), Comic.Yellow, TextAnchor.MiddleCenter, true);
+            _news.gameObject.SetActive(false);
+        }
+
+        /// <summary>A band across the page that says what the place itself does now.</summary>
+        public void Announce(string text, Color c)
+        {
+            _newsText.text = text; _newsText.color = _newsA.color = _newsB.color = c; _newsT = 0;
+            _news.gameObject.SetActive(true); TickNews(0);
+        }
+
+        void TickNews(float dt)
+        {
+            if (!_news.gameObject.activeSelf) return;
+            _newsT += dt;
+            float a = Mathf.Clamp01(_newsT / .2f), b = Mathf.Clamp01((_newsT - 1.7f) / .22f);
+            _news.anchoredPosition = new Vector2(2700 * (1 - a) * (1 - a) * (1 - a) - 2700 * b * b, 210);
+            _newsText.rectTransform.anchoredPosition = new Vector2(500 * Mathf.Pow(1 - Mathf.Clamp01((_newsT - .06f) / .3f), 3) - 14 * _newsT, 2);
+            if (b >= 1) _news.gameObject.SetActive(false);
         }
 
         // ---------------- whose turn ----------------

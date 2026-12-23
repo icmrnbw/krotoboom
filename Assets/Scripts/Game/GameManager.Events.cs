@@ -111,6 +111,14 @@ namespace Krotoboom.Game
 
             foreach (var s in w.Shots) Shot(s);
             w.Shots.Clear();
+            foreach (var s in w.Spits) Spat(s);
+            w.Spits.Clear();
+            foreach (var g in w.MarshBangs)
+            {
+                for (int i = 0; i < 6; i++) _vfx.Puff(g.X + Random.Range(-.6f, .6f) * g.R, g.Y + Random.Range(-.4f, .5f) * g.R, g.R * Random.Range(.4f, .7f), i % 2 == 0 ? LavaC : MarshC, Random.Range(-60, 60), Random.Range(20, 90), .5f, Vfx.Front);
+                Sound.At("flame", new Vector2(g.X, g.Y), 1f, .1f, .05f);
+            }
+            w.MarshBangs.Clear();
 
             foreach (var d in w.Digs) { _vfx.Dirt(d.X, d.Y, DirtAt(d.X, d.Y - 14)); Sound.At("dig", new Vector2(d.X, d.Y), .6f, .15f, .22f); }
             w.Digs.Clear();
@@ -141,10 +149,37 @@ namespace Krotoboom.Game
             _scenery.Lost.Clear();
         }
 
+        static readonly Color LavaC = Comic.Hex("ff8a2a"), MarshC = Comic.Hex("9ccf5a");
+
+        /// <summary>The place takes its turn: a band with its name, a sound, and a look at where it begins.</summary>
+        void PlaceSays(DayEvent e, string say)
+        {
+            _hud.Announce(say, e switch { DayEvent.Eruption or DayEvent.Meteors => LavaC, DayEvent.Flood => Comic.Hex("8fc7d6"), DayEvent.MarshGas => MarshC, _ => Comic.Yellow });
+            _followUser = false;
+            switch (e)
+            {
+                case DayEvent.Eruption: Sound.Ui("explosion_big", .8f); _vfx.Shake = 1; Seen(_map.CraterX, _map.CraterY + 60); break;
+                case DayEvent.Meteors: Sound.Ui("orbital", .7f); break;
+                case DayEvent.Flood: Sound.Ui("splash", .8f); break;
+                case DayEvent.MarshGas: Sound.Ui("hiss", .8f); break;
+                case DayEvent.Kegs: Sound.Ui("plane", .9f); break;
+            }
+        }
+
+        /// <summary>Lava bombs and meteors set off.</summary>
+        void Spat(ShotEvent s)
+        {
+            var at = new Vector2(s.X, s.Y);
+            if (s.Type == WeaponType.Meteor) { Sound.At("howitzer", at, .8f, .1f, .2f); return; }
+            Sound.At("mortar", at, 1f, .1f, .08f);
+            _vfx.Muzzle(s.X, s.Y, s.Angle * Mathf.Rad2Deg, 2.2f); _vfx.Sparks(s.X, s.Y, 14, 520, 18, s.Angle, .9f, LavaC); _vfx.Smoke(s.X, s.Y + 20, 60, 0, 90, 1.6f);
+            _light.Flash(at, 420, LavaC, .5f, 1.6f); _vfx.Shake = Mathf.Max(_vfx.Shake, .35f);
+        }
+
         void Broken(BreakEvent b)
         {
             var at = new Vector2(b.X, b.Y); var c = BlocksView.Bits(b.Mat); float r = Mathf.Sqrt(b.Size);
-            string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
+            string sound = b.Mat switch { Mat.Glass or Mat.Ice => "break_glass", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
             if (b.Size > 900) Noticed(b.X, b.Y);
             switch (b.Mat)
@@ -152,6 +187,13 @@ namespace Krotoboom.Game
                 case Mat.Glass:
                     _vfx.Shards(b.X, b.Y, Mathf.Clamp((int)(b.Size / 45), 6, 18), c, 290, 13);
                     if (b.Size > 900) _vfx.Word("dzyn", b.X, b.Y + 46, 38);
+                    break;
+                case Mat.Ice:
+                    _vfx.Shards(b.X, b.Y, Mathf.Clamp((int)(b.Size / 90), 8, 22), c, 300, 20); _vfx.Chunks(b.X, b.Y, Mathf.Clamp((int)(b.Size / 400), 3, 10), c, 220, 15, r * .3f); _vfx.Puff(b.X, b.Y, Mathf.Clamp(r, 24, 70), Color.white, 0, 20, .7f);
+                    if (b.Size > 1500) _vfx.Word("hryas", b.X, b.Y + 50, 42);
+                    break;
+                case Mat.Keg:
+                    _vfx.Splinters(b.X, b.Y, 8, c, 380, 20);
                     break;
                 case Mat.Wood or Mat.Stairs or Mat.Straw:
                     _vfx.Splinters(b.X, b.Y, Mathf.Clamp((int)(b.Size / 150), 4, 14), c, 270, Mathf.Clamp(r * .5f, 12, 34)); _vfx.Puff(b.X, b.Y, Mathf.Clamp(r, 20, 60), DustC);

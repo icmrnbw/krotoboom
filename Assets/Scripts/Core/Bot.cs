@@ -18,10 +18,10 @@ namespace Krotoboom.Core
     /// <summary>
     /// Computer opponent. Tries a fan of shots for each kind of flight by flying them through the
     /// current world (wind included), looks along straight lines for the guns and up for the bombers,
-    /// scores what every weapon would do there, and adds a little aiming error.
+    /// scores what every weapon would do there, powder and water included, and adds a little aiming error.
     /// Pure read-only work on the world, so it can run off the main thread.
     /// </summary>
-    public static class Bot
+    public sealed class Bot
     {
         /// <summary>A weapon as the bot sees it: the blast it gets in the end, bomblets and fire included.</summary>
         readonly struct Pick
@@ -37,102 +37,300 @@ namespace Krotoboom.Core
             new[] { new Pick(WeaponType.Mortar, 54, 52), new Pick(WeaponType.Cluster, 78, 40), new Pick(WeaponType.Vacuum, 84, 42), new Pick(WeaponType.Gas, 88, 30), new Pick(WeaponType.Molotov, 46, 30), new Pick(WeaponType.Acid, 60, 28) },
             new[] { new Pick(WeaponType.Grenade, 55, 45) },
             new[] { new Pick(WeaponType.Sticky, 72, 55) },
+            new[] { new Pick(WeaponType.Drill, 50, 45) },
+            new[] { new Pick(WeaponType.MegaBomb, 260, 62) },
         };
 
-        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, ICollection<WeaponType> recent = null)
+        /// <summary>The day of the campaign on which the computer has learnt to use a weapon.</summary>
+        static int Since(WeaponType t) => t switch
         {
-            var best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Team == 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
-            var taste = new float[64]; // likes something else every turn
-            for (int i = 0; i < taste.Length; i++) taste[i] = 0.72f + 0.56f * (float)rng.NextDouble();
-            if (recent != null) foreach (var t in recent) taste[(int)t] *= 0.55f;
+            WeaponType.Molotov or WeaponType.Salvo or WeaponType.Cluster or WeaponType.MachineGun or WeaponType.Flamethrower => 2,
+            WeaponType.Harpoon or WeaponType.Cannonball or WeaponType.Sticky or WeaponType.Airstrike => 3,
+            WeaponType.Rat or WeaponType.Slab or WeaponType.Gas => 4,
+            WeaponType.Drill or WeaponType.Acid or WeaponType.AntiTank => 5,
+            WeaponType.Vacuum or WeaponType.Homing or WeaponType.Napalm => 6,
+            WeaponType.AcidRain or WeaponType.Barrage => 7,
+            WeaponType.Tesla or WeaponType.Blaster => 8,
+            WeaponType.MegaBomb => 9,
+            WeaponType.Orbital => 10,
+            _ => 1,
+        };
 
-            void Offer(WeaponType weapon, float score, float angle, float power, float x, float y)
+        /// <param name="recent">What it has used in its last turns: it likes a change.</param>
+        /// <param name="day">Day of the campaign; the later, the more weapons it knows.</param>
+        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99)
+            => new Bot(w, me, rng, day, recent).Think(aimError, allowWalk);
+
+        readonly World _w; readonly Mole _me; readonly Random _rng;
+        readonly float[] _taste = new float[64]; // likes something else every turn; 0 = cannot use it
+        readonly BotPlan _best;
+        /// <summary>Kegs that go up together and what that would be worth.</summary>
+        sealed class Pile { public readonly List<Block> Kegs = new List<Block>(); public float Worth; }
+        readonly List<Pile> _piles = new List<Pile>();
+        readonly List<Block> _hulls = new List<Block>();   // of the ships and floes the other side stands on
+        readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
+
+        Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent)
+        {
+            _w = w; _me = me; _rng = rng;
+            _best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Facing > 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
+            bool wild = rng.NextDouble() < 0.22;             // does not reach for the biggest things every time
+            for (int i = 0; i < _taste.Length; i++)
             {
-                if (score > 0) score *= taste[(int)weapon];
-                if (score <= best.Score) return;
-                best.Score = score; best.Weapon = weapon; best.Angle = angle; best.Power = power; best.HitX = x; best.HitY = y; best.TargetX = x;
+                var t = (WeaponType)i; float like = 0.72f + 0.56f * (float)rng.NextDouble();
+                if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild) like = 0;
+                _taste[i] = day >= Since(t) && w.Has(me.Team, t) ? like : 0;
             }
+            if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
+            _drowns = new bool[w.Moles.Count, 2];
+            foreach (var m in w.Moles) if (m.Alive) for (int s = 0; s < 2; s++) _drowns[m.Id, s] = w.WaterBeside(m, s == 0 ? -1 : 1);
+            FindPiles(); FindHulls();
+        }
 
-            foreach (var flight in Flights)
-                for (int a = 0; a < 90; a++)
-                {
-                    float angle = (float)(a * Math.PI * 2 / 90);
-                    for (int pi = 0; pi < 13; pi++)
-                    {
-                        float power = 0.28f + pi * 0.06f;
-                        if (!w.SimulateShot(me, flight[0].Weapon, angle, power, 3, out float x, out float y)) continue;
-                        foreach (var pick in flight) Offer(pick.Weapon, Score(w, me, x, y, pick.Radius, pick.Damage), angle, power, x, y);
-                    }
-                }
+        void Offer(WeaponType weapon, float score, float angle, float power, float x, float y)
+        {
+            float like = _taste[(int)weapon];
+            if (like <= 0) return;
+            if (score > 0) score *= like;
+            if (score <= _best.Score) return;
+            _best.Score = score; _best.Weapon = weapon; _best.Angle = angle; _best.Power = power; _best.HitX = x; _best.HitY = y; _best.TargetX = x;
+        }
 
-            foreach (var foe in w.Moles)
-            {
-                if (!foe.Alive || foe.Team == me.Team) continue;
-                float tx = foe.X, ty = foe.Y + 25f;
-                float cost = w.LineCost(me, tx, ty, 100f, out float angle, out float dist);
-                void Gun(WeaponType t, float energy, float damage, float reach)
-                {
-                    if (dist > reach || cost >= energy) return;
-                    damage *= Math.Min(1f, 1.25f - cost / energy);
-                    Offer(t, damage + (damage >= foe.Hp ? 40f : 0f), angle, 1f, tx, ty);
-                }
-                Gun(WeaponType.Rifle, 14f, 34f, 2600f);
-                Gun(WeaponType.MachineGun, 5.5f, 34f, 1500f);
-                Gun(WeaponType.AntiTank, 75f, 42f, 2600f);
-                Gun(WeaponType.Blaster, 100f, 42f, 2600f);
-                Gun(WeaponType.Shotgun, 5f, 52f, 200f);
-                Gun(WeaponType.Flamethrower, 2f, 44f, 190f);
-                Gun(WeaponType.Club, 0.5f, 60f, 34f);
-                if (dist < 480f) Offer(WeaponType.Tesla, 36f + (foe.Hp <= 36 ? 40f : 0f), angle, 1f, tx, ty);
-                if (dist > 260f) Offer(WeaponType.Homing, 24f + (foe.Hp <= 30 ? 20f : 0f), me.X < tx ? 0.9f : (float)Math.PI - 0.9f, 0.7f, tx, ty);
+        BotPlan Think(float aimError, bool allowWalk)
+        {
+            // The water comes before it is this mole's turn again: away from here.
+            int friends = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team) friends++;
+            if (_me.Y < _w.WaterY + _w.Rise * friends + 8f && _taste[(int)WeaponType.Teleport] > 0 && Refuge(out float rx, out float ry))
+                return new BotPlan { Weapon = WeaponType.Teleport, TargetX = rx, HitX = rx, HitY = ry, Score = 999 };
 
-                // Bombs only reach those who have little over their heads.
-                float sky = w.SkyCost(tx, ty, 60f);
-                if (sky < 25f && Math.Abs(tx - me.X) > 220f)
-                {
-                    Offer(WeaponType.Airstrike, 46f - sky, 0, 1f, tx, ty);
-                    Offer(WeaponType.Barrage, 38f - sky * 0.6f, 0, 1f, tx, ty);
-                    Offer(WeaponType.Napalm, 34f - sky * 0.4f, 0, 1f, tx, ty);
-                    Offer(WeaponType.AcidRain, 32f, 0, 1f, tx, ty);
-                }
-                else if (sky < 60f && Math.Abs(tx - me.X) > 220f) Offer(WeaponType.Slab, 30f, 0, 1f, tx, ty);
-            }
+            // Which way are they? Only lobs towards them unless they are on both sides.
+            int left = 0, right = 0; float ex = 0;
+            foreach (var m in _w.Moles) if (m.Alive && m.Team != _me.Team) { ex += m.X; if (m.X < _me.X + 40) left++; if (m.X > _me.X - 40) right++; }
+            int from = right > 0 ? -24 : 26, to = left > 0 ? 84 : 34;      // steps of 3 degrees
+            foreach (var flight in Flights) Lobs(flight, from, to);
+            foreach (var foe in _w.Moles) if (foe.Alive && foe.Team != _me.Team) { Aim(foe); Sky(foe); }
+            foreach (var p in _piles) if (p.Worth > 20f) Shoot(p);
+            Rats();
 
             // Nothing useful from here: take a walk towards the enemy and think again.
-            if (allowWalk && best.Score < 9f)
+            if (allowWalk && _best.Score < 9f && left + right > 0)
             {
-                float ex = 0; int n = 0;
-                foreach (var m in w.Moles) if (m.Alive && m.Team != me.Team) { ex += m.X; n++; }
-                best.WalkDir = n > 0 && ex / n > me.X ? 1 : -1;
+                int dir = right > left || right == left && ex / Math.Max(1, right) > _me.X ? 1 : -1;
+                if (_w.SafeAhead(_me, dir)) _best.WalkDir = dir;
             }
 
             // Humans miss a little; so does the bot.
-            if (Weapons.Straight(best.Weapon)) aimError *= 1.3f;
-            best.Angle += (float)((rng.NextDouble() * 2 - 1) * aimError);
-            best.TargetX += (float)(rng.NextDouble() * 2 - 1) * aimError * 1000f;
-            best.Power = Math.Min(1f, Math.Max(0.1f, best.Power * (1f + (float)((rng.NextDouble() * 2 - 1) * aimError))));
-            return best;
+            if (Weapons.Straight(_best.Weapon)) aimError *= 1.3f;
+            _best.Angle += (float)((_rng.NextDouble() * 2 - 1) * aimError);
+            _best.TargetX += (float)(_rng.NextDouble() * 2 - 1) * aimError * 1000f;                                // (jumps are planned before and stay exact)
+            _best.Power = Math.Min(1f, Math.Max(0.1f, _best.Power * (1f + (float)((_rng.NextDouble() * 2 - 1) * aimError))));
+            return _best;
         }
 
-        /// <summary>Damage to enemies minus (weighted) damage to friends, plus a pull towards the enemy.</summary>
-        public static float Score(World w, Mole me, float x, float y, int radius, int damage)
+        /// <summary>Everything that flies in an arc: a coarse fan first, then closer round the best shot.</summary>
+        void Lobs(Pick[] flight, int from, int to)
         {
-            float score = 0, nearest = float.MaxValue;
-            foreach (var m in w.Moles)
+            bool any = false; foreach (var pick in flight) any |= _taste[(int)pick.Weapon] > 0;
+            if (!any) return;
+            float ba = 0, bp = 0, bs = float.MinValue;
+            void Try(float angle, float power)
+            {
+                if (!_w.SimulateShot(_me, flight[0].Weapon, angle, power, 3, out float x, out float y, out var p)) return;
+                if (flight[0].Weapon == WeaponType.Drill) { x += p.VX * World.DrillTime; y += p.VY * World.DrillTime; if (y < _w.WaterY) return; } // goes off inside
+                foreach (var pick in flight)
+                {
+                    float s = Score(x, y, pick.Radius, pick.Damage);
+                    Offer(pick.Weapon, s, angle, power, x, y);
+                    if (s > bs) { bs = s; ba = angle; bp = power; }
+                }
+            }
+            for (int a = from; a <= to; a++)
+                for (int p = 0; p < 9; p++) Try(a * (float)Math.PI / 60f, 0.28f + p * 0.09f);
+            if (bs < 4f) return;
+            float ca = ba, cp = bp;
+            for (int i = -2; i <= 2; i++)
+                for (int k = -2; k <= 2; k++) if (i != 0 || k != 0) Try(ca + i * 0.018f, Math.Min(1f, cp + k * 0.03f));
+        }
+
+        /// <summary>Guns and other things that go straight at somebody.</summary>
+        void Aim(Mole foe)
+        {
+            float tx = foe.X, ty = foe.Y + 25f;
+            float cost = _w.LineCost(_me, tx, ty, 100f, out float angle, out float dist);
+            int away = foe.X > _me.X ? 1 : 0;                              // the side it would fly to when pushed
+            float wetAway = _drowns[foe.Id, away] ? 45f : 0, wetHere = _drowns[foe.Id, 1 - away] ? 45f : 0;
+            void Gun(WeaponType t, float energy, float damage, float reach, float extra = 0)
+            {
+                if (dist > reach || cost >= energy) return;
+                damage *= Math.Min(1f, 1.25f - cost / energy);
+                Offer(t, damage + extra + (damage >= foe.Hp ? 40f : 0f), angle, 1f, tx, ty);
+            }
+            Gun(WeaponType.Rifle, 14f, 34f, 2600f);
+            Gun(WeaponType.MachineGun, 5.5f, 34f, 1500f);
+            Gun(WeaponType.AntiTank, 75f, 42f, 2600f);
+            Gun(WeaponType.Blaster, 100f, 42f, 2600f);
+            Gun(WeaponType.Shotgun, 5f, 52f, 200f, wetAway);
+            Gun(WeaponType.Flamethrower, 2f, 44f, 190f);
+            Gun(WeaponType.Club, 0.5f, 60f, 34f, wetAway);
+            if (dist < 480f) Offer(WeaponType.Tesla, 36f + (foe.Hp <= 36 ? 40f : 0f), angle, 1f, tx, ty);
+            if (dist < 760f && cost < 9f && Arc(WeaponType.Cannonball, tx, ty, out float flat)) Offer(WeaponType.Cannonball, 44f + wetAway + (foe.Hp <= 44 ? 40f : 0f), flat, 1f, tx, ty);
+            if (dist < 1100f && Arc(WeaponType.Harpoon, tx, ty, out float hook) && _w.SimulateShot(_me, WeaponType.Harpoon, hook, 1f, 3, out float hx, out float hy) && Math.Abs(hx - tx) < 22f && Math.Abs(hy - ty) < 34f)
+                Offer(WeaponType.Harpoon, 25f + wetHere + (foe.Hp <= 25 ? 40f : 0f), hook, 1f, tx, ty);
+        }
+
+        /// <summary>The low arc through a point at full power, without wind.</summary>
+        bool Arc(WeaponType t, float tx, float ty, out float angle)
+        {
+            float v = Weapons.Speed(t, 1f), g = _w.G * Weapons.Def(t).Gravity, dx = Math.Abs(tx - _me.X), dy = ty - (_me.Y + World.HandY);
+            float q = v * v * v * v - g * (g * dx * dx + 2 * dy * v * v);
+            angle = 0;
+            if (q < 0 || dx < 1f) return false;
+            angle = (float)Math.Atan2(v * v - Math.Sqrt(q), g * dx);
+            if (tx < _me.X) angle = (float)Math.PI - angle;
+            return true;
+        }
+
+        /// <summary>What comes from above reaches those who have little over their heads; slabs and acid work their way down.</summary>
+        void Sky(Mole foe)
+        {
+            float tx = foe.X, ty = foe.Y + 25f, away = Math.Abs(tx - _me.X), sky = _w.SkyCost(tx, ty, 160f);
+            if (away > 260f) Offer(WeaponType.Homing, (sky < 25f ? 30f : 13f) + (foe.Hp <= 34 && sky < 25f ? 20f : 0f), _me.X < tx ? 0.9f : (float)Math.PI - 0.9f, 0.7f, tx, ty);
+            if (away < 220f) return;
+            float mates = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team && Math.Abs(m.X - tx) < 170f) mates += 20f;
+            if (sky < 25f)
+            {
+                Offer(WeaponType.Airstrike, 46f - sky - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Barrage, 38f - sky * 0.6f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Napalm, 34f - sky * 0.4f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.AcidRain, 32f - mates, 0, 1f, tx, ty);
+            }
+            else if (sky < 158f)
+            {
+                Offer(WeaponType.Slab, 27f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.AcidRain, 22f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Barrage, 20f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Airstrike, 19f - mates, 0, 1f, tx, ty);
+            }
+            if (sky < 140f) Offer(WeaponType.Orbital, 48f - mates + (foe.Hp <= 60 ? 30f : 0f), 0, 1f, tx, ty);
+        }
+
+        /// <summary>A bullet into the powder.</summary>
+        void Shoot(Pile p)
+        {
+            foreach (var k in p.Kegs)
+            {
+                float cost = _w.LineCost(_me, k.X, k.Y, 60f, out float angle, out _);
+                if (cost < 14f) Offer(WeaponType.Rifle, p.Worth, angle, 1f, k.X, k.Y);
+                if (cost < 60f) Offer(WeaponType.Blaster, p.Worth * 0.9f, angle, 1f, k.X, k.Y);
+            }
+        }
+
+        void Rats()
+        {
+            if (_taste[(int)WeaponType.Rat] <= 0) return;
+            for (int s = 0; s < 2; s++)
+            {
+                float angle = s == 0 ? 0 : (float)Math.PI;
+                if (_w.SimulateShot(_me, WeaponType.Rat, angle, 1f, 3, out float x, out float y)) Offer(WeaponType.Rat, Score(x, y, 66, 52) - 2f, angle, 1f, x, y);
+            }
+        }
+
+        // ---------------- what a blast is worth ----------------
+
+        /// <summary>Damage to enemies minus (weighted) damage to friends, plus a pull towards the enemy.</summary>
+        float Score(float x, float y, int radius, int damage)
+        {
+            float score = 0, nearest = float.MaxValue, reach = radius + 10f;
+            foreach (var m in _w.Moles)
             {
                 if (!m.Alive) continue;
                 float d = World.BlastDistance(m, x, y);
-                if (m.Team != me.Team && d < nearest) nearest = d;
-                float reach = radius + 10f;
+                if (m.Team != _me.Team && d < nearest) nearest = d;
                 if (d >= reach) continue;
                 float dmg = damage * (1f - d / reach);
-                bool kills = dmg >= m.Hp;
-                if (m.Team != me.Team) score += dmg + (kills ? 40f : 0f);
-                else score -= (m == me ? 2.5f : 1.5f) * dmg + (kills ? 80f : 0f);
+                bool kills = dmg >= m.Hp || dmg > 8f && _drowns[m.Id, m.X > x ? 1 : 0];
+                if (m.Team != _me.Team) score += dmg + (kills ? 40f : 0f);
+                else score -= (m == _me ? 2.5f : 1.5f) * dmg + (kills ? 80f : 0f);
             }
+            foreach (var p in _piles)
+                foreach (var k in p.Kegs)
+                    if ((k.X - x) * (k.X - x) + (k.Y - y) * (k.Y - y) < radius * radius * 0.55f) { score += p.Worth; break; }
+            foreach (var b in _hulls)
+                if ((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < (b.Radius * 0.7f + radius * 0.5f) * (b.Radius * 0.7f + radius * 0.5f)) { score += 11f; break; }
             // Blasting the way through to the enemy is worth a bit even without a hit.
-            if (nearest < 1200f) score += 10f * (1f - nearest / 1200f);
+            if (nearest < 1200f) score += 10f * (1f - nearest / 1200f) + (nearest < 220f ? 4f * (1f - nearest / 220f) : 0f);
             return score;
+        }
+
+        void FindPiles()
+        {
+            var seen = new HashSet<int>();
+            foreach (var first in _w.Kegs)
+            {
+                if (first.Broken || !seen.Add(first.Id)) continue;
+                var p = new Pile(); p.Kegs.Add(first);
+                for (int i = 0; i < p.Kegs.Count; i++)
+                    foreach (var k in _w.Kegs)
+                        if (!k.Broken && !seen.Contains(k.Id) && (k.X - p.Kegs[i].X) * (k.X - p.Kegs[i].X) + (k.Y - p.Kegs[i].Y) * (k.Y - p.Kegs[i].Y) < 74f * 74f) { seen.Add(k.Id); p.Kegs.Add(k); }
+                foreach (var m in _w.Moles)
+                {
+                    if (!m.Alive) continue;
+                    float a = 0, b = 0, side = 0;                          // the two worst blasts; after that it has flown off
+                    foreach (var k in p.Kegs)
+                    {
+                        float hurt = World.KegDamage * (1f - World.BlastDistance(m, k.X, k.Y) / (World.KegRadius + 10f));
+                        if (hurt > a) { b = a; a = hurt; side = m.X - k.X; } else if (hurt > b) b = hurt;
+                    }
+                    float all = a + b * 0.6f;
+                    if (all <= 0) continue;
+                    bool kills = all >= m.Hp || a > 8f && _drowns[m.Id, side > 0 ? 1 : 0];
+                    p.Worth += m.Team != _me.Team ? all + (kills ? 40f : 0f) : -(m == _me ? 2.5f : 1.5f) * all - (kills ? 80f : 0f);
+                }
+                _piles.Add(p);
+            }
+        }
+
+        void FindHulls()
+        {
+            foreach (var b in _w.Blocks)
+            {
+                if (b.Broken || !b.Loose || b.Wet < 0.15f || b.Layer != BlockLayer.Beam) continue;
+                bool foe = false, friend = false;
+                foreach (var m in _w.Moles) if (m.Alive && Math.Abs(m.X - b.X) < 380f && m.Y > b.Y) { if (m.Team == _me.Team) friend = true; else foe = true; }
+                if (foe && !friend) _hulls.Add(b);
+            }
+        }
+
+        // ---------------- getting away ----------------
+
+        /// <summary>A dry place high above the water, not too near the enemy.</summary>
+        bool Refuge(out float x, out float y)
+        {
+            x = y = 0; float best = float.MinValue, floor = _w.WaterY + _w.Rise * 4f + 40f;
+            for (int i = 0; i < 140; i++)
+            {
+                float tx = _me.X + ((float)_rng.NextDouble() * 2 - 1) * 640f;
+                if (tx < 40 || tx > _w.Mask.Width - 40) continue;
+                float free = 0;
+                for (float q = Math.Min(_w.Mask.Height - 10, _me.Y + 900f); q > floor; q -= 6f)
+                {
+                    if (!_w.SolidAt(tx, q)) { free += 6f; continue; }
+                    if (free > 54f && !_w.Shaky(tx, q))
+                    {
+                        float s = Math.Min(q - floor, 420f) * 0.12f - Math.Abs(tx - _me.X) * 0.03f + (float)_rng.NextDouble() * 12f;
+                        foreach (var m in _w.Moles)
+                        {
+                            if (!m.Alive || m == _me) continue;
+                            float d = Math.Abs(m.X - tx) + Math.Abs(m.Y - q);
+                            if (m.Team != _me.Team && d < 260f) s -= 60f;
+                            if (m.Team == _me.Team && d < 60f) s -= 40f;
+                        }
+                        if (s > best && _w.TeleportSpot(tx, q + 8f + Mole.H * 0.5f, out _, out _)) { best = s; x = tx; y = q + 8f + Mole.H * 0.5f; }
+                    }
+                    free = 0;
+                }
+            }
+            return best > float.MinValue;
         }
     }
 }

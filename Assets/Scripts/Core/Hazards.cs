@@ -18,6 +18,7 @@ namespace Krotoboom.Core
         sealed class Powder { public float X, Y, Wait, Power; public int Radius, Damage; public bool Sparks; }
         readonly List<Powder> _powder = new List<Powder>();
         readonly List<Block> _kegs = new List<Block>();
+        public IReadOnlyList<Block> Kegs => _kegs;
 
         public const int KegRadius = 88, KegDamage = 44;
         public const float KegPower = 2.4f;
@@ -96,6 +97,36 @@ namespace Krotoboom.Core
         public float WaterY { get; private set; }
         float _waterTo;
         public bool WaterMoving => Math.Abs(_waterTo - WaterY) > 0.01f;
+
+        /// <summary>How far the water comes up after every round here.</summary>
+        public float Rise;
+
+        /// <summary>Would a mole land in the water if it were pushed a good step to one side?</summary>
+        public bool WaterBeside(Mole m, int side)
+        {
+            for (int d = 40; d <= 130; d += 30)
+            {
+                float x = m.X + side * d;
+                if (SolidAt(x, m.Y + 14f)) return false;                 // a wall saves it
+                bool floor = false;
+                for (float y = m.Y + 6f; y > WaterY && !floor; y -= 4f) floor = SolidAt(x, y);
+                if (!floor) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Can a mole walk on this way without falling into the water, off a cliff or on a mine?</summary>
+        public bool SafeAhead(Mole m, int dir, float ahead = 26f)
+        {
+            float x = m.X + dir * ahead;
+            if (x < 14 || x > Mask.Width - 14) return false;
+            foreach (var n in Mines) if (Math.Abs(n.X - x) < 34f && Math.Abs(n.Y - m.Y) < 40f) return false;
+            for (float y = m.Y + 14f; y > Math.Max(WaterY, m.Y - 130f); y -= 3f) if (SolidAt(x, y)) return true;
+            return false;
+        }
+
+        /// <summary>Is what is at this point nothing to rely on: stairs, or a thing that swings or floats?</summary>
+        public bool Shaky(float x, float y) { var b = BlockAt(x, y, 0); return b != null && (b.Loose || b.IsStairs || b.Burning || b.Mat == Mat.Keg); }
 
         /// <summary>The water begins to rise (or fall) to a new level.</summary>
         public void Flood(float to) => _waterTo = to;

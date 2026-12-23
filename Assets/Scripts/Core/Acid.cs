@@ -44,8 +44,6 @@ namespace Krotoboom.Core
 
         // ---------------- soda foam ----------------
 
-        /// <summary>Charges of the soda thrower left for each team.</summary>
-        public readonly int[] SodaLeft = { 2, 2 };
         /// <summary>Where foam has just landed.</summary>
         public readonly List<DigEvent> FoamHits = new List<DigEvent>();
         const float FoamSeconds = 60f; // about a turn

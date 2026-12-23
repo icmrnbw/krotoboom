@@ -200,7 +200,7 @@ namespace Krotoboom.Game
             if (CanFire && _hud.BtnSkip.Tap(s)) { Settle(); Sound.Ui("click"); }
         }
 
-        bool AllowedWeapon(WeaponType w) => w != WeaponType.Soda || _world.SodaLeft[_team] > 0;
+        bool AllowedWeapon(WeaponType w) => _world.Has(_team, w);
 
         bool NearActive(Vector2 screen)
         {

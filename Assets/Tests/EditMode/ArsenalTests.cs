@@ -390,12 +390,12 @@ namespace Krotoboom.Tests
             w.AcidDrops.Add(new AcidDrop { X = m.X + m.Facing * 30, Y = m.Y + 20, Amount = 0.5f });
             Go(w, 1f);
             Assert.That(floor.Acid, Is.EqualTo(0), "the foam keeps new acid away");
-            Assert.That(w.SodaLeft[0], Is.EqualTo(1));
+            Assert.That(w.Left(0, WeaponType.Soda), Is.EqualTo(1));
             w.Fire(m, WeaponType.Soda, down, 1f, 0); Go(w, 2f);
             w.Shots.Clear();
             w.Fire(m, WeaponType.Soda, down, 1f, 0); Go(w, 1f);
             Assert.That(w.Shots.Count, Is.EqualTo(0), "the third time it is empty");
-            Assert.That(w.SodaLeft[1], Is.EqualTo(2), "the other team has its own");
+            Assert.That(w.Left(1, WeaponType.Soda), Is.EqualTo(2), "the other team has its own");
             foreach (var o in w.Moles) Assert.That(o.Hp, Is.EqualTo(100), "foam hurts nobody");
         }
 

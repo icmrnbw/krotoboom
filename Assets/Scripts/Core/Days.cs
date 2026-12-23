@@ -76,7 +76,7 @@ namespace Krotoboom.Core
             new LevelDef
             {
                 Day = 12, Title = "Потоп", Story = "Вода прибывает каждый ход. Кто живёт на первом этаже, тот учится плавать.",
-                Build = Maps.Flood, Look = "Sea", BlueHp = 100, Turns = 8, BotError = .028f, Hour = .4f, HourStep = .03f, Event = DayEvent.Flood,
+                Build = Maps.Flood, Look = "Sea", BlueHp = 100, Turns = 8, BotError = .028f, Hour = .4f, HourStep = .03f, Event = DayEvent.Flood, Teleports = 6,
                 Weather = new[] { WeatherKind.Rain, WeatherKind.Storm }, MayLoseOne = true,
             },
             new LevelDef
@@ -259,6 +259,7 @@ namespace Krotoboom.Core
             var k = new MapKit(seed, 2600, 1500, 240);
             k.Land(x => 150 + 150 * MapKit.Bump(x, 1300, 120) + 60 * MapKit.Bump(x, 640, 60) + 60 * MapKit.Bump(x, 1960, 60) + Rim(x, k.W, 170, 150), 40, 16);
             int isle = k.Flat(1240, 1360, 306, 40);
+            foreach (float x in new[] { 340f, 850f, 1750f, 2260f }) k.Flat(x - 150, x + 150, 252, 40);   // mud just above the water: whoever falls off gets dirty, not drowned
             k.Paint(30);
             int Stilts(float cx, int top)
             {
@@ -341,7 +342,7 @@ namespace Krotoboom.Core
             k.Paint(40);
             void Barge(float cx, int dir)
             {
-                var hull = k.Hull(Steel, cx, 780, 118, 48, 300);
+                var hull = k.Hull(Steel, cx, 780, 124, 52, 520);
                 float y = hull.Deck;
                 // Bridge at the stern, two rooms one above the other.
                 float a = cx - dir * 330, b = cx - dir * 150; float x0 = Math.Min(a, b), x1 = Math.Max(a, b);
@@ -352,8 +353,8 @@ namespace Krotoboom.Core
                 // Cargo.
                 for (int i = 0; i < 3; i++) k.Loose(k.Crate(cx - dir * 40 + (i - 1) * 40, y, 38));
                 for (int i = 0; i < 2; i++) k.Loose(k.Crate(cx - dir * 40 + (i - .5f) * 40, y + 38, 38));
-                for (int i = 0; i < 3; i++) k.Loose(k.Keg(cx + dir * 110 + (i - 1) * 29, y));
-                for (int i = 0; i < 2; i++) k.Loose(k.Keg(cx + dir * 110 + (i - .5f) * 29, y + 35));
+                for (int i = 0; i < 2; i++) k.Loose(k.Keg(cx + dir * 96 + (i - .5f) * 29, y));
+                k.Loose(k.Keg(cx + dir * 96, y + 35));
                 foreach (int s in new[] { -1, 1 }) { float q = cx + s * 366; k.Loose(k.Bolt(k.Box(Steel, q - 6, y, q + 6, y + 22), hull.At(q))); }
                 Team(k, dir > 0 ? 0 : 1, dir > 0 ? l.Reds : l.Blues, (cx + dir * 250, y), ((x0 + x1) / 2 + dir * 20, y), ((x2 + x3) / 2 + dir * 18, y + 232));
                 k.Trim(hull);
@@ -541,7 +542,7 @@ namespace Krotoboom.Core
         static void Frigate(MapKit k, float cx, LevelDef l)
         {
             const float L = 900, over = 84; float y = k.Water + over, x0 = cx - L / 2;
-            var hull = k.Hull(Wood, cx, L, 176, over, 260, true, 9);
+            var hull = k.Hull(Wood, cx, L, 176, over, 520, true, 9);
             int Seg(float x) => hull.At(x);
             // The stern: two cabins; the bow: a raised deck.
             int c = k.Hut(cx + 190, cx + 420, y, Wood, Wood, false, 104, 0, 0, Seg(cx + 300));
@@ -564,8 +565,8 @@ namespace Krotoboom.Core
                     }), yard), .06f, 40);
                 }
             }
-            for (int i = 0; i < 3; i++) k.Loose(k.Keg(cx - 110 + (i - 1) * 29, y));
-            for (int i = 0; i < 2; i++) k.Loose(k.Keg(cx - 110 + (i - .5f) * 29, y + 35));
+            for (int i = 0; i < 2; i++) k.Loose(k.Keg(cx - 116 + (i - .5f) * 29, y));
+            k.Loose(k.Keg(cx - 116, y + 35));
             for (int i = 0; i < 2; i++) k.Loose(k.Crate(cx + 80 + i * 38, y));
             Team(k, 1, l.Blues, (cx - 300, y), (cx + 330, y), (cx + 350, y + 232));
             k.Trim(hull, 160);
@@ -589,7 +590,7 @@ namespace Krotoboom.Core
             var keep = k.Build(2320, 2720, b, B(Rc, Steel, Rc), B(Rc, Steel, Rc), false, 0, 0);
             k.Merlons(Rc, keep, 36, 36);
             Crates(k, 760, a, 2, 2); Crates(k, 2240, b, 2, 2);
-            k.Kegs(600, ours.FloorY(0), 1); k.Kegs(2530, keep.FloorY(0), 2); k.Kegs(2400, keep.FloorY(2), 1);
+            k.Kegs(600, ours.FloorY(0), 1); k.Kegs(2400, keep.FloorY(2), 1);
             foreach (float x in new[] { 1230f, 1770f }) { float s = x < 1500 ? -1 : 1; k.Boulder(x, SlopeTop(k, x, 40) + 41, 40); k.Poly(Wood, (x + s * 20, k.Floor(x + s * 20)), (x + s * 66, k.Floor(x + s * 66)), (x + s * 40, k.Floor(x + s * 20) + 34)); }
             Team(k, 0, l.Reds, (ours.Spot(1, 90), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X1 - 60, ours.FloorY(1)));
             Team(k, 1, l.Blues, (keep.Spot(1), keep.FloorY(1)), (keep.Spot(0), keep.FloorY(0)), (2665, keep.Top));

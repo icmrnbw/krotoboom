@@ -256,6 +256,30 @@ def glass():
     return t.sheet(.1, .1)
 
 
+def ice():
+    """Lake ice: pale blue, full of fine cracks and trapped air."""
+    t = Tile(256, 128, 81, cell=30)
+    t.base('#a9cbd3', '#7fa9b8', .8)
+    r = random.Random(14)
+    for i in range(16):
+        x, y = r.uniform(0, 256), r.uniform(0, 128)
+        p = [(0, 0)]
+        for k in range(r.randint(2, 4)):
+            p.append((p[-1][0] + r.uniform(8, 24), p[-1][1] + r.uniform(-13, 13)))
+        def crack(p=p):
+            t.flat(LN(2.2, *[(a, b - 1.4) for a, b in p]), '#eef8f4', .85)
+            t.ink_line(.9, *p)
+        t.wrapped(crack, x, y, 100)
+    for i in range(60):
+        x, y, q = r.uniform(0, 256), r.uniform(0, 128), r.uniform(.8, 2.6)
+        t.wrapped(lambda: t.flat(EL(0, 0, q, q), '#eef8f4', .8), x, y, 5)
+    for i in range(9):
+        x, y, L = r.uniform(0, 256), r.uniform(0, 128), r.uniform(18, 50)
+        t.wrapped(lambda: t.flat(P((0, 0), (L, L * .6), (L + 7, L * .6), (8, 0)), '#dcefee', .5), x, y, 70)
+    t.lean[:] = np.clip(t.lean + .05, 0, 1)
+    return t.sheet(.22, .2)
+
+
 def marks(path):
     """Wear that every block shares, 256 x 256 units, tileable, four grey maps:
     R cracks (a pixel turns black once damage > 1 - R), G slow noise for wobbly outlines, B quick noise for soot, acid and foam, A chips."""
@@ -293,4 +317,4 @@ def marks(path):
     Image.fromarray((np.clip(np.dstack([crack, g, b, a]), 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(path, optimize=True)
 
 
-ALL = dict(ground=ground, masonry=masonry, brick=brick, wood=wood, concrete=lambda: concrete(0), rconcrete=lambda: concrete(1), steel=steel, straw=straw, glass=glass)
+ALL = dict(ground=ground, masonry=masonry, brick=brick, wood=wood, concrete=lambda: concrete(0), rconcrete=lambda: concrete(1), steel=steel, straw=straw, glass=glass, ice=ice)

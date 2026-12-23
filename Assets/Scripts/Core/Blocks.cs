@@ -396,9 +396,9 @@ namespace Krotoboom.Core
             FindFooting();
         }
 
-        public bool BlocksMoving()
+        public bool BlocksMoving(float faster = 12f)
         {
-            foreach (var b in Blocks) if (!b.Broken && b.Awake && b.Speed > 12f) return true;
+            foreach (var b in Blocks) if (!b.Broken && b.Awake && b.Speed > faster) return true;
             return false;
         }
 

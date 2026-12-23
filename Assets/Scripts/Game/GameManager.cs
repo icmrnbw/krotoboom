@@ -102,19 +102,21 @@ namespace Krotoboom.Game
             var lv = setup.Level;
             _rng = new System.Random(setup.Seed);
             _map = lv != null ? lv.Build(setup.Seed, lv) : Maps.TwoTowers(setup.Seed, MolesPerTeam);
-            _world = new World(_map.Mask, _map.Water);
+            _world = _map.Open();
             _world.InitWeather(_rng);
             if (lv?.Weather != null) { _world.Weather = Allowed(_world.Weather); _world.Forecast = Allowed(_world.Forecast); }
             var count = new int[2];
             foreach (var s in _map.Spawns)
             {
-                var m = _world.AddMole(s.Team, Names[s.Team][count[s.Team]++], s.X, s.Y);
-                if (lv != null) m.Hp = s.Team == 0 ? lv.RedHp : lv.BlueHp;
+                int k = count[s.Team]++;
+                var m = _world.AddMole(s.Team, Names[s.Team][k], s.X, s.Y);
+                if (lv != null) m.Hp = lv.Hp(s.Team, k);
             }
+            lv?.Arm(_world);
             foreach (var m in _world.Moles) _fullHp[m.Team] += m.Hp;
 
             _root = new GameObject("Match").transform;
-            _physics = new BlockPhysics(_map.Mask, _root);
+            _physics = new BlockPhysics(_map.Mask, _root, _world.G);
             _world.Physics = _physics;
             _dayClock = lv != null ? lv.Hour : (float)_rng.NextDouble() * .35f;
             BuildViews();
@@ -158,13 +160,13 @@ namespace Krotoboom.Game
             _world.NextTurnWeather(_rng);
             if (Level?.Weather != null) { _world.Weather = Allowed(_world.Weather); _world.Forecast = Allowed(_world.Forecast); }
             _weather.Set(_world.Weather);
-            _turnStart = Time.time;
+            _turnStart = Time.time; _acted = false;
             _timer = TurnTime;
             _turns[_team]++;
             _shotFired = _aiming = _followUser = false; _aimPower = 0;
             _hurtFoes = _hurtFriends = 0;
             _weapon = _weaponOf[_team];
-            if (_weapon == WeaponType.Soda && _world.SodaLeft[_team] <= 0) _weapon = WeaponType.Rocket;
+            if (!_world.Has(_team, _weapon)) _weapon = WeaponType.Rocket;
             _phase = Phase.Curtain;
             _views[_active].Rig.Reload();
             if (_turns[0] + _turns[1] > 1) _dayClock = (_dayClock + (Level?.HourStep ?? 1f / 14f)) % 1f;
@@ -196,6 +198,24 @@ namespace Krotoboom.Game
         }
 
         void Settle() { _phase = Phase.Settle; _settleTime = 0; _aiming = false; _aimPointer = int.MinValue; _hud.WeaponMenuGo.SetActive(false); }
+
+        bool _acted;
+        /// <summary>When both teams have moved the place itself has its turn: kegs from the sky, a flood, an eruption.</summary>
+        bool PlaceActs()
+        {
+            var e = Level?.Event ?? DayEvent.None;
+            foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0) Kill(m);
+            if (_acted || e == DayEvent.None || _turns[0] != _turns[1] || Beaten(0) || Beaten(1)) return false;
+            _acted = true;
+            _world.Happen(e, _map, _turns[0]);
+            string say = e switch
+            {
+                DayEvent.Kegs => "ПОСЫЛКА С НЕБА", DayEvent.Eruption => "ВУЛКАН ПЛЮЁТСЯ", DayEvent.Flood => "ВОДА ПРИБЫВАЕТ",
+                DayEvent.MarshGas => "БОЛОТО БУЛЬКАЕТ", DayEvent.Meteors => "ЗВЕЗДОПАД", _ => "",
+            };
+            PlaceSays(e, say);
+            return true;
+        }
 
         void EndTurn()
         {
@@ -273,7 +293,7 @@ namespace Krotoboom.Game
             }
             if (_weapon == WeaponType.Soda)
             {
-                if (_world.SodaLeft[_team] <= 0) { Say("Содовая пена кончилась"); return; }
+                if (!_world.Has(_team, _weapon)) { Say("Содовая пена кончилась"); return; }
                 rig.Fire(_weapon, Mirror(deg), 1);
                 _world.Fire(_active, _weapon, _aimAngle, 1, 0);
                 return;
@@ -350,10 +370,10 @@ namespace Krotoboom.Game
 
             if (_phase == Phase.Settle)
             {
-                _settleTime = _world.IsSettled() ? _settleTime + dt : 0;
+                _settleTime = _world.IsSettled(_settleTotal) ? _settleTime + dt : 0;
                 _settleTotal += dt;
                 // Let the player take in the damage before the next turn, but never let a turn hang.
-                if (_settleTime > 1.6f || _settleTotal > 18f) { _settleTotal = 0; EndTurn(); }
+                if (_settleTime > 1.4f || _settleTotal > 16f) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
             }
             if (_phase == Phase.GameOver) UpdateOver();
 

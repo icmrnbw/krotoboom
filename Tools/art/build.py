@@ -70,6 +70,7 @@ def jobs():
     for f in range(3):
         j += [('world', f'stairs{f}_{"r" if d > 0 else "l"}', 'stairs', (f, d)) for d in (1, -1)]
         j.append(('world', f'foam{f}', 'foam', (f,)))
+    j += [('world', n, 'place', (n,)) for n in props.PLACES]
     j += [('world', n, 'piece', (n,)) for n in props.PIECES] + [('world', f'grass{i}', 'grass', (i,)) for i in range(4)]
     j += [('world', 'foam_ink', 'foam', (None,)), ('world', 'bubble', 'foam', ('bubble',)), ('world', 'shade', 'shade', ())]
     j += [('world', 'shot_acid', 'gear', ('acid',)), ('world', 'shot_acidbarrel', 'gear', ('acidbarrel',))]
@@ -129,6 +130,10 @@ def render(job):
         r = drawn(fn, (-64, -64, 64, 64), 1, 1.3, ppu=65 if a[0] != 'bubble' else 65)
     elif what == 'piece':
         r = drawn(props.PIECES[a[0]], (-26, -8, 26, 50), 1 / WORLD, 4)
+    elif what == 'place':
+        # world pixels; the origin is the middle of the block it covers (or of the thing itself)
+        fn, q = props.PLACES[a[0]]
+        r = drawn(fn, (-q, -q, q, q), 1 / WORLD, {'lava': 1.3, 'meteor': 1.3, 'wheel': 1.3, 'earth': 4, 'boulder': 3, 'sail0': 3, 'sail1': 3, 'chute': 3}.get(a[0], 4))
     elif what == 'grass':
         r = drawn(lambda cv: props.grass(cv, *a), (-20, -4, 20, 18), 1 / WORLD, 4)
     elif what == 'shade':

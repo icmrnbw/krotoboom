@@ -60,6 +60,7 @@ namespace Krotoboom.Game
 
         Vector2? MuzzleOf(int mole)
         {
+            if (mole < 0) return null;
             var v = _views[_world.Moles[mole]];
             return v.Rig.WeaponOut ? v.Muzzle : (Vector2?)null;
         }
@@ -321,7 +322,7 @@ namespace Krotoboom.Game
             _hud.SetTeams(red / (float)Mathf.Max(1, _fullHp[0]), blue / (float)Mathf.Max(1, _fullHp[1]));
 
             if (_phase != Phase.Play || _shotFired || BotTurn) _hud.WeaponMenuGo.SetActive(false);
-            _hud.SetWeapon(_weapon, _weapon == WeaponType.Soda ? "×" + _world.SodaLeft[_team] : "");
+            _hud.SetWeapon(_weapon, _world.Left(_team, _weapon) is var left && left >= 0 ? "×" + left : "");
             _hud.SetFuse(_fuse, _weapon == WeaponType.Grenade && !_hud.WeaponMenuGo.activeSelf && _phase == Phase.Play);
             _hud.SetHint(Hint());
 

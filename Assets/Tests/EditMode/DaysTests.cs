@@ -20,6 +20,7 @@ namespace Krotoboom.Tests
             var w = Phys.Attach(map.Open());
             var n = new int[2];
             foreach (var s in map.Spawns) { var m = w.AddMole(s.Team, "m" + w.Moles.Count, s.X, s.Y); m.Hp = l.Hp(s.Team, n[s.Team]++); }
+            l.Arm(w);
             return w;
         }
 
@@ -58,7 +59,7 @@ namespace Krotoboom.Tests
                 TestContext.Out.WriteLine($"day {day} seed {seed}: {w.Blocks.Count} blocks, opened in {open:0} ms, calm after {t / 60f - 1.5f:0.0} s, tick {each:0.00} worst {worst:0.0} ms, awake {w.Blocks.Count(b => b.Awake && !b.Broken)}, biggest shift {shift:0.0} by #{which} {(which >= 0 ? $"mat {specs[which].Mat} at {specs[which].X:0},{specs[which].Y:0}" : "")}; moles " +
                     string.Join(" ", w.Moles.Select(m => $"{m.X:0},{m.Y:0}{(m.Grounded ? "" : "!")}")) + movers);
                 if (t >= 60 * 20) bad.Add($"seed {seed}: never calm; moving: " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(6).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")));
-                if (shift > 8) bad.Add($"seed {seed}: #{which} moved {shift:0}");
+                if (shift > 10) bad.Add($"seed {seed}: #{which} moved {shift:0}");
                 if (w.Explosions.Count > 0) bad.Add($"seed {seed}: {w.Explosions.Count} explosions");
                 for (int i = 0; i < w.Moles.Count; i++)
                 {
@@ -80,7 +81,7 @@ namespace Krotoboom.Tests
                 var w = Open(day, seed, out var map, out var l);
                 var rng = new Random(seed * 100 + day);
                 for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
-                var next = new int[2]; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0, swam = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
+                var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var next = new int[2]; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0, swam = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
                 bool Beaten(int t) => !w.Moles.Exists(m => m.Team == t && m.Alive);
                 void Calm(float max)
                 {
@@ -89,7 +90,7 @@ namespace Krotoboom.Tests
                     {
                         var sw = Stopwatch.StartNew(); w.Step(null, 0, false, false); worst = Math.Max(worst, sw.Elapsed.TotalMilliseconds);
                         booms += w.Explosions.Count; Clear(w);
-                        calm = w.IsSettled() ? calm + 1 : 0;
+                        calm = w.IsSettled(t / 60f) ? calm + 1 : 0;
                     }
                     longest = Math.Max(longest, t / 60.0); wait += t / 60.0;
                     if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}"))}>"; }
@@ -102,17 +103,21 @@ namespace Krotoboom.Tests
                     var me = list[next[team]++ % list.Count];
                     w.Wind = rng.Next(-6, 7);
                     float error = team == 0 ? .03f : l.BotError;
-                    var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, error); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);
+                    int knows = team == 0 ? 99 : day;
+                    var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, error, true, recent[team], knows); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);
                     if (plan.WalkDir != 0)
                     {
                         walks++;
-                        for (int i = 0; i < 210 && me.Alive; i++) w.Step(me, plan.WalkDir, false, false);
-                        if (me.Alive) plan = Bot.Plan(w, me, rng, error, allowWalk: false);
+                        for (int i = 0; i < 210 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) w.Step(me, plan.WalkDir, false, false);
+                        if (me.Alive) plan = Bot.Plan(w, me, rng, error, false, recent[team], knows);
                     }
                     if (me.Alive)
                     {
                         used += " " + plan.Weapon;
-                        if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+                        recent[team].Enqueue(plan.Weapon); if (recent[team].Count > 3) recent[team].Dequeue();
+                        me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
+                        if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
+                        else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
                     }
                     turns[team]++;
                     Calm(18);

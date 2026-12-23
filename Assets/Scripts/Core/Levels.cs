@@ -16,7 +16,7 @@ namespace Krotoboom.Core
         /// <summary>Mines lying in wait from the start.</summary>
         public readonly List<(float x, float y)> Mines = new List<(float, float)>();
         /// <summary>Where a volcano spits from, and how far the water rises each time.</summary>
-        public float CraterX, CraterY, FloodStep = 40f;
+        public float CraterX, CraterY, FloodStep;
         /// <summary>Lava instead of water.</summary>
         public bool Lava;
         /// <summary>Pull of the place compared with the earth.</summary>
@@ -27,7 +27,7 @@ namespace Krotoboom.Core
         /// <summary>The world of this place, with its mines; the blocks have no physics yet and there is nobody in it.</summary>
         public World Open()
         {
-            var w = new World(Mask, Water) { G = World.Gravity * Gravity };
+            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
             return w;
         }
@@ -58,6 +58,21 @@ namespace Krotoboom.Core
         public WeatherKind[] Weather;
         /// <summary>How badly the other side aims, radians.</summary>
         public float BotError = .03f;
+
+        /// <summary>How often each team may jump through space.</summary>
+        public int Teleports = 3;
+
+        /// <summary>The heavy things are counted out in the campaign, the rest is there for the taking.</summary>
+        static readonly (WeaponType, int)[] Heavy =
+        {
+            (WeaponType.MegaBomb, 1), (WeaponType.Orbital, 1), (WeaponType.Airstrike, 2), (WeaponType.Napalm, 2), (WeaponType.AcidRain, 2), (WeaponType.Barrage, 2),
+            (WeaponType.Slab, 3), (WeaponType.Homing, 3), (WeaponType.Vacuum, 3), (WeaponType.Tesla, 3), (WeaponType.Blaster, 3),
+        };
+        public void Arm(World w)
+        {
+            foreach (var (t, n) in Heavy) w.Supply(t, n);
+            w.Supply(WeaponType.Teleport, Teleports);
+        }
 
         /// <summary>Health of a mole at the start, by its place in the team.</summary>
         public int Hp(int team, int index) => team == 0 ? RedHp : BossHp > 0 && index == Blues - 1 ? BossHp : BlueHp;

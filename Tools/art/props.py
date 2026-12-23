@@ -394,6 +394,161 @@ def acidpool(cv):
 PIECES = dict(keg=keg, acidpool=acidpool)
 
 
+# ---------------- things of the campaign's places: world pixels, origin = middle of the block they cover ----------------
+
+def wheel(cv):
+    """An iron cart wheel, radius 50."""
+    ring = lambda a, b, n=40: ('p', np.array([(a * math.cos(t), a * math.sin(t)) for t in np.linspace(0, 2 * math.pi, n)] + [(b * math.cos(t), b * math.sin(t)) for t in np.linspace(2 * math.pi, 0, n)]))
+    for i in range(6):
+        t = i * math.pi / 3 + .3
+        cv.part(LN(9, (0, 0), (40 * math.cos(t), 40 * math.sin(t))), C['steel'], 4, tex=1, rust=C['rust'], ow=4)
+    cv.part(ring(50, 36), C['steel'], 6, tex=1, rust=C['rust'], ow=4)
+    cv.part(EL(0, 0, 13, 13), C['steel'], 5, rust=C['rust'], ow=4)
+    cv.flat(EL(0, 0, 4.5, 4.5), INK)
+
+
+def boulder(cv):
+    """A rock that has rolled a good deal, radius 50."""
+    r = random.Random(12)
+    p = [((50 + r.uniform(-3, 2)) * math.cos(a * .3927), (50 + r.uniform(-3, 2)) * math.sin(a * .3927)) for a in range(16)]
+    cv.part(P(*p), '#a89d88', 17, tex=1.5, ow=3)
+    for q in (((-40, 14), (-24, 17), (-13, 6), (3, 10), (12, -3), (30, -2), (46, -12)), ((-13, 6), (-17, -9), (-8, -20), (-12, -38)), ((3, 10), (8, 24), (3, 34), (9, 46)), ((-24, 17), (-29, 30))):
+        cv.flat(LN(2.2, *q), INK, .92, clip=True)
+        cv.flat(LN(1.1, *[(x + 1.6, y - 2) for x, y in q]), '#d8cfba', .7, clip=True)
+    for i in range(16):
+        x, y = r.uniform(-34, 34), r.uniform(-34, 34)
+        cv.flat(LN(1.6, (x, y), (x + r.uniform(-5, 5), y + r.uniform(-6, 6))), INK, .7, clip=True)
+    for x, y, q in ((-20, 24, 9), (22, -6, 6), (-4, -36, 7)):     # moss
+        cv.part(SM(*[(x + q * r.uniform(.7, 1.3) * math.cos(a * .9), y + q * .6 * r.uniform(.7, 1.3) * math.sin(a * .9)) for a in range(7)]), '#6f7a4a', 2, tex=1.2, ow=1)
+
+
+def cabin(cv, col):
+    """A gondola of the big wheel, 44 wide and 34 high, hung by its roof."""
+    cv.part(P((-20, -17), (20, -17), (22, 0), (-22, 0)), col, 5, tex=.9, ow=2)
+    for x in (-12, 0, 12):
+        cv.flat(LN(1.4, (x * .95, -16), (x, -1)), INK, .8, clip=True)
+    cv.part(LN(3.4, (-22.5, 1), (22.5, 1)), C['bone'], 1.4, ow=1.3)
+    for x in (-19, 19):
+        cv.part(LN(2.6, (x, 1), (x * .92, 13)), C['steel'], 1, ow=1.2)
+    n = 6
+    for i in range(n):
+        a, b = -25 + 50 * i / n, -25 + 50 * (i + 1) / n
+        cv.part(P((a, 11), (b, 11), (b * .18, 21), (a * .18, 21)), col if i % 2 else C['cloth'], 1.4, tex=.6, ow=1.3)
+    for i in range(n):
+        a, b = -25 + 50 * i / n, -25 + 50 * (i + 1) / n
+        cv.part(SM((a, 11.6), (a + 1, 8), ((a + b) / 2, 6.6), (b - 1, 8), (b, 11.6)), col if i % 2 else C['cloth'], 1, tex=.4, ow=1.1)
+    cv.part(EL(0, 21, 3, 3), C['steel'], 1, ow=1.2)
+
+
+def sail(cv, k):
+    """A patched canvas sail, 150 wide and 70 high."""
+    r = random.Random(20 + k)
+    w = 75
+    L = [(-w + 5 * math.sin(math.pi * t / 6) + (r.uniform(0, 4) if 0 < t < 6 else 0), 35 - 70 * t / 6) for t in range(7)]
+    R = [(-x, y) for x, y in L]
+    B = [(-w + 2 * w * t / 9, -35 + 9 * math.sin(math.pi * t / 9) + r.uniform(-1, 3)) for t in range(1, 9)]
+    cv.part(('p', np.array(L + B + R[::-1])), '#d9c9a2', 16, tex=1.0, ow=2.2, bump=1.2)
+    for x in (-46, -16, 15, 45):
+        cv.flat(LN(1.1, (x, 34), (x * 1.02 + 1.5, 0), (x * .97, -32)), INK, .55, clip=True)
+    if k == 0:
+        with cv.push(move(0, 3) @ scale(1.55)):
+            skull(cv, 0, 0, 1, '#2a2020')
+        for s in (1, -1):
+            cv.flat(LN(5, (-24 * s, -21), (24 * s, -7)), '#2a2020', .92, clip=True)
+    else:
+        cv.part(P((18, 4), (42, 6), (40, 25), (16, 22)), '#b39a6c', 2, tex=1.2, ow=1.2)
+        for q in range(5):
+            cv.flat(LN(1.2, (18 + q * 5, 2.4), (18.6 + q * 5, 6.6)), INK, clip=True)
+        for x, y in ((-44, 8), (-20, -14)):
+            cv.flat(SM((x, y), (x + 6, y + 5), (x + 12, y - 2), (x + 5, y - 7)), INK, .95)
+    cv.part(LN(4.4, (-w - 1, 34), (w + 1, 34)), C['cloth'], 1.6, ow=1.6)
+
+
+def chute(cv):
+    """A parachute, 104 wide; the load hangs at the origin."""
+    n = 6
+    x = lambda i: -52 + 104 * i / n
+    for i in range(n + 1):
+        cv.flat(LN(1.5, (x(i) * .98, 62), (0, 12)), INK)
+    for i in range(n):
+        a, b = x(i), x(i + 1)
+        m = (a + b) / 2
+        arc = [(q, 62 + 43 * math.sqrt(max(0, 1 - (q / 52) ** 2))) for q in np.linspace(a, b, 6)]
+        lip = [(b, 62), (m, 67.5), (a, 62)]
+        cv.part(('p', np.array(arc + lip)), C['red'] if i % 2 == 0 else C['cloth'], 9, tex=.8, ow=1.9)
+    cv.part(EL(0, 105, 5, 2.6), C['bone'], 1, ow=1.4)
+
+
+def box(cv, k):
+    """A crate, 36 x 36."""
+    cv.part(P((-18, -18), (18, -18), (18, 18), (-18, 18)), C['wood'], 5, tex=1.1, ow=1.4)
+    for x in (-6.5, 0, 6.5):
+        cv.flat(LN(1.1, (x, -17), (x + .3, 17)), INK, .75)
+    if k == 0:
+        cv.part(LN(6, (-13, -13), (13, 13)), '#bb9468', 1.8, tex=.8, ow=1.2)
+    else:
+        skull(cv, 0, 1, .62, '#2a2020')
+    for a in (P((-18, -18), (18, -18), (18, -11.5), (-18, -11.5)), P((-18, 11.5), (18, 11.5), (18, 18), (-18, 18))):
+        cv.part(a, '#b98f63', 2.2, tex=.9, ow=1.2)
+    for x in (-14, 14):
+        for y in (-14.6, 14.6):
+            cv.flat(EL(x, y, 1.3, 1.3), INK)
+
+
+def bale(cv):
+    """A bale of straw, 52 x 36."""
+    r = random.Random(31)
+    cv.part(SM((-26, -17), (-26, 0), (-25, 17), (0, 18), (25, 17), (26, 0), (26, -17), (0, -18)), '#c9a55f', 7, tex=1.4, ow=1.6)
+    for i in range(70):
+        x, y, a, L = r.uniform(-24, 22), r.uniform(-16, 16), r.uniform(-.25, .25), r.uniform(5, 12)
+        cv.flat(LN(.9, (x, y), (x + L, y + L * a)), INK if i % 3 else '#f0d68f', .8, clip=True)
+    for i in range(12):
+        s = r.choice((-1, 1))
+        y = r.uniform(-15, 15)
+        cv.flat(LN(1, (s * 24, y), (s * r.uniform(28, 32), y + r.uniform(-3, 4))), '#a4823f')
+    for x in (-11, 11):
+        cv.part(LN(2.6, (x, -18), (x + .6, 0), (x, 18)), '#7a3b2a', 1, ow=1.1)
+
+
+def lava(cv, k):
+    """A glowing rock flung out by a volcano (k = 0) or fallen from the sky (1), radius 50."""
+    r = random.Random(50 + k)
+    p = [((49 + r.uniform(-9, 3)) * math.cos(a * .4833), (49 + r.uniform(-9, 3)) * math.sin(a * .4833)) for a in range(13)]
+    if k == 0:
+        cv.part(P(*p), '#ff7a1f', 14, tex=.5, ow=5, bias=.2)
+        q = [(x * .78 + r.uniform(-5, 5), y * .78 + r.uniform(-5, 5)) for x, y in p]
+        cv.part(P(*q), '#3a2420', 10, tex=1.4, ow=1)
+        for a in range(5):
+            t = a * 1.26 + r.uniform(-.3, .3)
+            m = (18 * math.cos(t + .3), 18 * math.sin(t + .3))
+            cv.flat(LN(7, (0, 0), m, (44 * math.cos(t), 44 * math.sin(t))), '#ff8a2a', clip=True)
+            cv.flat(LN(3, (0, 0), m, (42 * math.cos(t), 42 * math.sin(t))), '#ffe08a', clip=True)
+        cv.flat(EL(0, 0, 7, 6), '#ffe9a8')
+    else:
+        cv.part(P(*p), '#8d867a', 13, tex=1.5, ow=5)
+        for x, y, q in ((-16, 14, 10), (17, 4, 7), (-2, -22, 8), (22, 26, 5)):
+            cv.part(EL(x, y, q, q * .9), '#4b4540', 3, ow=2, bump=-1)
+        cv.flat(LN(6, *[(45 * math.cos(t), 45 * math.sin(t)) for t in np.linspace(-2.5, -.6, 9)]), '#ff9a3a', .95, clip=True)
+        cv.flat(LN(2.4, *[(44 * math.cos(t), 44 * math.sin(t)) for t in np.linspace(-2.2, -.9, 7)]), '#ffe9a8', clip=True)
+
+
+def earth(cv):
+    """Home, seen from the moon: seas, lands, a few cities on fire. Radius 50."""
+    r = random.Random(77)
+    cv.part(EL(0, 0, 49, 49), '#5f97ad', 20, tex=.5, ow=2, bump=1.25)
+    for c in (((-34, 26), (-18, 34), (-4, 26), (-10, 12), (-22, 2), (-32, 8)), ((-16, -4), (-4, -6), (2, -20), (-6, -38), (-14, -26), (-20, -14)), ((8, 36), (26, 32), (40, 16), (32, 4), (22, 10), (14, 20), (4, 24)), ((18, -8), (32, -10), (34, -24), (22, -30), (14, -20))):
+        cv.part(SM(*c), '#8d9a5e', 4, tex=1.2, ow=1.1, clip=True)
+    for a in ((-44, 12, -10, 20), (-8, -10, 26, -4), (-34, -24, -4, -30), (6, 28, 40, 24)):
+        cv.flat(LN(3.4, (a[0], a[1]), ((a[0] + a[2]) / 2, a[1] + 4), (a[2], a[3])), '#efe6cf', .9, clip=True)
+    for x, y in ((-20, 20), (22, 24), (-8, -22), (26, -18), (30, 12)):
+        cv.flat(EL(x, y, 3.4, 3.4), '#ff7a2a', .9)
+        cv.flat(EL(x, y, 1.6, 1.6), '#ffe9a8')
+
+
+PLACES = dict(wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
+              box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112))
+
+
 ALL = dict(bags1=lambda c: sandbags(c, 3, 2), bags2=lambda c: sandbags(c, 4, 3), wire=wire, coil=coil, hedgehog=hedgehog,
            tree1=lambda c: deadtree(c, 2), tree2=lambda c: deadtree(c, 7), tree3=lambda c: deadtree(c, 12), crate=crate, ammo=ammo, barrel=barrel,
            barrel_red=lambda c: barrel(c, True), sign=sign, bomb=bomb, table=table, stool=stool, bunk=bunk, stove=stove, shelf=shelf,
