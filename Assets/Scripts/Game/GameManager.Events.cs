@@ -155,12 +155,13 @@ namespace Krotoboom.Game
         /// <summary>The place takes its turn: a band with its name, a sound, and a look at where it begins.</summary>
         void PlaceSays(DayEvent e, string say)
         {
-            _hud.Announce(say, e switch { DayEvent.Eruption or DayEvent.Meteors => LavaC, DayEvent.Flood => Comic.Hex("8fc7d6"), DayEvent.MarshGas => MarshC, _ => Comic.Yellow });
+            _hud.Announce(say, e switch { DayEvent.Eruption or DayEvent.Meteors or DayEvent.Doom => LavaC, DayEvent.Flood => Comic.Hex("8fc7d6"), DayEvent.MarshGas => MarshC, _ => Comic.Yellow });
             _followUser = false;
             switch (e)
             {
                 case DayEvent.Eruption: Sound.Ui("eruption"); Sound.Vibrate(300, .7f); _vfx.Shake = 1; Seen(_map.CraterX, _map.CraterY + 60); break;
                 case DayEvent.Meteors: Sound.Ui("meteor", .8f); break;
+                case DayEvent.Doom: Sound.Ui("eruption", .8f); Sound.Vibrate(200, .6f); _vfx.Shake = .6f; break;
                 case DayEvent.Flood: Sound.Ui("flood", .9f); break;
                 case DayEvent.MarshGas: Sound.Ui("marsh", .9f); break;
                 case DayEvent.Kegs: Sound.Ui("plane", .9f); break;

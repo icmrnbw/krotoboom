@@ -67,6 +67,9 @@ namespace Krotoboom.Core
         /// <summary>How badly the other side aims, radians.</summary>
         public float BotError = .03f;
 
+        /// <summary>After so many rounds without a winner the sky begins to fall.</summary>
+        public const int DoomAfter = 12;
+
         /// <summary>How often each team may jump through space.</summary>
         public int Teleports = 3;
 

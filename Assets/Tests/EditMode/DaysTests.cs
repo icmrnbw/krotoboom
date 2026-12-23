@@ -143,7 +143,8 @@ namespace Krotoboom.Tests
                     }
                     turns[team]++;
                     Calm(18);
-                    if (turns[0] == turns[1] && l.Event != DayEvent.None && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); Calm(18); }
+                    bool doom = turns[0] >= LevelDef.DoomAfter;
+                    if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }
                     team = 1 - team;
                 }
                 int left(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => m.Hp);

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Krotoboom.Core
 {
     /// <summary>What a place does by itself after both teams have moved.</summary>
-    public enum DayEvent : byte { None, Kegs, Eruption, Flood, MarshGas, Meteors }
+    public enum DayEvent : byte { None, Kegs, Eruption, Flood, MarshGas, Meteors, Doom }
 
     /// <summary>
     /// The dangers of the places: kegs of powder that set each other off, water that rises and carries what is
@@ -336,6 +336,20 @@ namespace Krotoboom.Core
                     {
                         float tx = W * (0.1f + 0.8f * (float)_rng.NextDouble()), from = tx + (_rng.Next(2) * 2 - 1) * (420f + 300f * (float)_rng.NextDouble());
                         Lob(WeaponType.Meteor, from, map.Ground + 1100f, tx, map.Ground, 1.7f, 0.5f + i * 0.8f);
+                    }
+                    break;
+                }
+                case DayEvent.Doom:
+                {
+                    // The fight has lasted too long. The sky lends a hand, and every round it throws more.
+                    int n = 3 + Math.Min(5, round); float top = 0;
+                    foreach (var m in Moles) if (m.Alive) top = Math.Max(top, m.Y);
+                    top = Math.Min(Mask.Height - 40f, Math.Max(map.Ground + 1100f, top + 800f));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float tx = W * (0.1f + 0.8f * (float)_rng.NextDouble());
+                        if (i % 3 != 2) { var m = Moles[_rng.Next(Moles.Count)]; if (m.Alive) tx = m.X + (float)Rnd() * 90f; }
+                        Lob(WeaponType.Meteor, tx + (_rng.Next(2) * 2 - 1) * (420f + 300f * (float)_rng.NextDouble()), top, tx, map.Ground, 1.7f, 0.5f + i * 0.6f);
                     }
                     break;
                 }

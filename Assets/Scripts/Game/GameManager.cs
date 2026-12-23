@@ -230,14 +230,16 @@ namespace Krotoboom.Game
         bool PlaceActs()
         {
             var e = Level?.Event ?? DayEvent.None;
+            int over = _turns[0] - LevelDef.DoomAfter;
             foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0) Kill(m);
-            if (_acted || e == DayEvent.None || _turns[0] != _turns[1] || Beaten(0) || Beaten(1)) return false;
+            if (_acted || e == DayEvent.None && over < 0 || _turns[0] != _turns[1] || Beaten(0) || Beaten(1)) return false;
             _acted = true;
-            _world.Happen(e, _map, _turns[0]);
+            if (e != DayEvent.None) _world.Happen(e, _map, _turns[0]);
+            if (over >= 0) _world.Happen(e = DayEvent.Doom, _map, over);
             string say = e switch
             {
                 DayEvent.Kegs => "ПОСЫЛКА С НЕБА", DayEvent.Eruption => "ВУЛКАН ПЛЮЁТСЯ", DayEvent.Flood => "ВОДА ПРИБЫВАЕТ",
-                DayEvent.MarshGas => "БОЛОТО БУЛЬКАЕТ", DayEvent.Meteors => "ЗВЕЗДОПАД", _ => "",
+                DayEvent.MarshGas => "БОЛОТО БУЛЬКАЕТ", DayEvent.Meteors => "ЗВЕЗДОПАД", DayEvent.Doom => over == 0 ? "НЕБЕСАМ НАДОЕЛО ЖДАТЬ" : "НЕБО ПАДАЕТ", _ => "",
             };
             PlaceSays(e, say);
             return true;
