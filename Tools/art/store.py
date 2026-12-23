@@ -26,7 +26,7 @@ SHOTS = [
     ('volcano8', 'Вулкан играет сам за себя', 'tr'),
     ('page0', None, None),
 ]
-SPARE = [('salvo1_4', 'Тёплый приём обеспечен', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, не курить', 'tr'), ('result0', None, None)]
+SPARE = [('salvo1_4', 'Тёплый приём обеспечен', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, искрить нельзя', 'tr'), ('result0', None, None)]
 # foldable phones: which raw folder (0 = 4:3, 1 = 16:10), then as above
 FOLD = [(0, 'towers2', 'Каждый взрыв тут праздник', 'tr'), (0, 'aim0', 'Тяни, целься, отпускай', 'bm'), (0, 'page0', None, None),
         (1, 'fair3', 'Ярмарка, салют и порох', 'tr'), (1, 'arsenal0', None, None)]

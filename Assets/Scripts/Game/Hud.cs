@@ -540,7 +540,7 @@ namespace Krotoboom.Game
 
         void BuildPause()
         {
-            PauseGo = Panel("Pause", new Vector2(660, 700), "ПЕРЕКУР", out var c).gameObject;
+            PauseGo = Panel("Pause", new Vector2(660, 700), "ПЕРЕДЫШКА", out var c).gameObject;
             BtnResume = Ui.Button(c, Ui.Mid, new Vector2(0, 140), new Vector2(500, 116), "Продолжить", 42, plate: "plate_red");
             BtnRestart = Ui.Button(c, Ui.Mid, new Vector2(0, 10), new Vector2(500, 104), "Начать заново", 36, plate: "plate_dim");
             BtnPauseSettings = Ui.Button(c, Ui.Mid, new Vector2(0, -110), new Vector2(500, 104), "Настройки", 36, plate: "plate_dim");

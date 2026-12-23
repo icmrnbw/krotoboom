@@ -31,7 +31,7 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 4, Title = "Пороховой завод", Story = "Двадцать две бочки, две трубы и табличка «Не курить». Нюх не умеет читать.",
+                Day = 4, Title = "Пороховой завод", Story = "Двадцать две бочки, две трубы и табличка «С огнём не входить». Нюх не умеет читать.",
                 Won = "Завод выполнил годовой план. За один вечер.",
                 Build = Maps.PowderWorks, Look = "Powder", BlueHp = 80, Turns = 7, BotError = .06f, Hour = .3f, HourStep = .06f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },

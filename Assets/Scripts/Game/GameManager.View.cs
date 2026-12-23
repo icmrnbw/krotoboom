@@ -253,11 +253,13 @@ namespace Krotoboom.Game
         Vector2 _at;                    // where the camera is without the shaking
         bool _followUser, _autoWide;    // the player moved the camera; a shot or falling debris needs a wider view
         float _zoom = 185f, _wide = 360f;
+        /// <summary>Half of a split screen is higher than wide: the camera steps back so that there is still something to see at the sides.</summary>
+        float Tall => Mathf.Max(1f, 1.3f / _cam.aspect);
         bool InMenu => _phase == Phase.Menu;
 
         void JumpCamera()
         {
-            _followUser = false; _zoom = 185f; _autoWide = false; _wide = 360;
+            _followUser = false; _zoom = 185f * Tall; _autoWide = false; _wide = 360;
             _at = _active != null ? new Vector2(_active.X, _active.Y + 60) : new Vector2(_map.Mask.Width * .5f, _map.Ground + 200);
             _cam.orthographicSize = InMenu ? 430 : 260;
             if (InMenu) _at = new Vector2(_map.Mask.Width * .5f, _map.Ground + 230);
@@ -322,9 +324,9 @@ namespace Krotoboom.Game
                 else if (_active != null)
                 {
                     target = new Vector2(_active.X, _active.Y + 60);
-                    if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255), Mathf.Clamp01(_aimPower * 1.6f)); }
+                    if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255 * Tall), Mathf.Clamp01(_aimPower * 1.6f)); }
                 }
-                if (_autoWide) want = Mathf.Max(_zoom, _wide);
+                if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
                 _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
             }
             _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, want, 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));

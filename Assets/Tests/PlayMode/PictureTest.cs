@@ -53,7 +53,7 @@ namespace Krotoboom.Tests
                     case "perf": yield return Perf(); break;
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
                     case "page": yield return Page(); break;
-                    case "shapes": yield return Shapes(); break;
+                    case "shapes": yield return Shapes(parts.Length > 1 ? parts[1] : ""); break;
                     case "new": yield return Newcomer(); break;
                     case "late": yield return Late(); break;
                     case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
@@ -72,11 +72,13 @@ namespace Krotoboom.Tests
         /// <summary>Until so much real time has gone by: the menus run by the real clock.</summary>
         IEnumerator Real(float s) { float t = Time.unscaledTime + s; while (Time.unscaledTime < t) yield return null; }
 
-        /// <summary>The same screens on phones and tablets of other shapes, with a camera hole on the left.</summary>
-        IEnumerator Shapes()
+        /// <summary>The same screens on phones and tablets of other shapes, with a camera hole on the left; or in the sizes asked for, e.g. shapes:1200x1080+1080x1170 (half of a screen).</summary>
+        IEnumerator Shapes(string only)
         {
             var was = _rt;
-            foreach (var (w, h, hole) in new[] { (1440, 1080, 0f), (1920, 1080, 0f), (2520, 1080, .045f) })
+            var sizes = new List<(int, int, float)> { (1440, 1080, 0f), (1920, 1080, 0f), (2520, 1080, .045f) };
+            if (only != "") { sizes.Clear(); foreach (var q in only.Split('+')) { var wh = q.Split('x'); sizes.Add((int.Parse(wh[0]), int.Parse(wh[1]), 0)); } }
+            foreach (var (w, h, hole) in sizes)
             {
                 _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; Hud.TestInsets = new Vector2(hole, 0);
                 string n = $"shape{w}_";
