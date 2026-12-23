@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Krotoboom.Core;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem.EnhancedTouch;
 using UnityEngine.Rendering.Universal;
@@ -338,7 +339,7 @@ namespace Krotoboom.Game
             while (_acc >= World.Dt * .999f && ticks < 6)
             {
                 bool control = _phase == Phase.Play || _phase == Phase.Retreat;
-                _world.Step(control ? _active : null, control && !_aiming ? _walkDir : 0, control && _jumpQueued, control && _flipQueued);
+                using (StepTime.Auto()) _world.Step(control ? _active : null, control && !_aiming ? _walkDir : 0, control && _jumpQueued, control && _flipQueued);
                 _jumpQueued = _flipQueued = false;
                 _acc -= World.Dt; ticks++;
             }
@@ -353,9 +354,14 @@ namespace Krotoboom.Game
             }
             if (_phase == Phase.GameOver) UpdateOver();
 
-            ConsumeEvents();
+            using (EventTime.Auto()) ConsumeEvents();
             UpdateViews(dt);
-            UpdateHud(dt);
+            using (HudTime.Auto()) UpdateHud(dt);
         }
+
+        // Shown by the profiler; next to nothing in a release build.
+        static readonly ProfilerMarker StepTime = new ProfilerMarker("Kroto.Step"), EventTime = new ProfilerMarker("Kroto.Events"), HudTime = new ProfilerMarker("Kroto.Hud"),
+            MoleTime = new ProfilerMarker("Kroto.Moles"), BlockTime = new ProfilerMarker("Kroto.Blocks"), GroundTime = new ProfilerMarker("Kroto.Ground"), ShotTime = new ProfilerMarker("Kroto.Shots"),
+            FxTime = new ProfilerMarker("Kroto.Fx"), SceneTime = new ProfilerMarker("Kroto.Scenery"), LightTime = new ProfilerMarker("Kroto.Light");
     }
 }

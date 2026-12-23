@@ -88,9 +88,10 @@ namespace Krotoboom.Game
             {
                 case WeaponType.Flame:
                 {
-                    float u = Mathf.Clamp01(p.Age / .6f), k = Mathf.Lerp(11, 34, u) * (u > .75f ? 1 - (u - .75f) * 2.4f : 1);
-                    _fire.Add(_flame[(int)(t * 14 + s.Spin) & 3], x, y - k * .3f, Mathf.LerpAngle(a - 90, 0, u * u), k * (s.Spin > 180 ? 1 : -1), k, White);
-                    if (s.Trail > .16f) { s.Trail = -9; if (UnityEngine.Random.value < .35f) _vfx.Smoke(x, y + 6, 16, p.VX * .2f, 50, .7f); }
+                    // A roaring jet: narrow and pale at the nozzle, wide, red and sooty at the end.
+                    float u = Mathf.Clamp01(p.Age / .6f), k = Mathf.Lerp(11, 46, Mathf.Sqrt(u)) * (u > .82f ? 1 - (u - .82f) * 3.4f : 1), wob = Mathf.Sin(t * 26 + s.Spin) * 9;
+                    _fire.Add(_flame[((int)(t * 16 + s.Spin)) & 3], x, y, a - 90 + wob, k * .92f, k * 1.25f, White);
+                    if (s.Trail > .16f && u > .3f) { s.Trail = -.1f; _vfx.Smoke(x, y + 6, 12 + 14 * u, p.VX * .12f, 46, .7f); if (UnityEngine.Random.value < .5f) _vfx.Embers(x, y, 1, 6, 70, 6); }
                     return;
                 }
                 case WeaponType.Foam:

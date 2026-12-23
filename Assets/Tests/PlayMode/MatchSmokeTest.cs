@@ -18,6 +18,7 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
             Assert.That(gm != null && gm.IsReady, "the game has started");
             gm.Cam.enabled = false;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0; // as fast as it goes
 
             gm.DebugMatch(null, false, 3);
             yield return Wait(.3f);

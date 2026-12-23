@@ -324,12 +324,7 @@ namespace Krotoboom.Game
                     for (int j = 0; j < n; j++) _pts.Add(a + d * (j / (float)n) + (j == 0 ? Vector2.zero : q * R(-1, 1) * Mathf.Min(16, l * .12f)));
                 }
                 _pts.Add(r.Path[r.Path.Length - 1]);
-                for (int pass = 0; pass < 3; pass++)
-                    for (int j = 0; j + 1 < _pts.Count; j++)
-                    {
-                        float ww = pass == 0 ? w * 1.8f + 4 : pass == 1 ? w * 1.8f : w * .8f;
-                        m.Line(_white, _pts[j], _pts[j + 1], ww, pass == 0 ? InkC : pass == 1 ? r.Edge : r.Core);
-                    }
+                m.Path(_white, _pts, w * 1.8f + 4, InkC, w + 3); m.Path(_white, _pts, w * 1.8f, r.Edge, w); m.Path(_white, _pts, w * .8f, r.Core, w * .4f);
                 UnityEngine.Random.state = old;
             }
         }

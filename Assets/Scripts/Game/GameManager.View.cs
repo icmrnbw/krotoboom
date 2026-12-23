@@ -69,10 +69,9 @@ namespace Krotoboom.Game
         void UpdateViews(float dt)
         {
             UpdateAim();
-            foreach (var m in _world.Moles) UpdateMole(m, dt);
-            _blocks.Update();
-            _ground.MoveLumps(_world.Islands);
-            _ground.Update();
+            using (MoleTime.Auto()) foreach (var m in _world.Moles) UpdateMole(m, dt);
+            using (BlockTime.Auto()) _blocks.Update();
+            using (GroundTime.Auto()) { _ground.MoveLumps(_world.Islands); _ground.Update(); }
             UpdateCamera(dt);
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
@@ -80,12 +79,11 @@ namespace Krotoboom.Game
             _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
             _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= 1 - _scenery.Flash * .8f;
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
-            _shots.Update(dt);
+            using (ShotTime.Auto()) _shots.Update(dt);
             UpdateDaylight(dt);
-            _vfx.Update(dt);
-            _scenery.Update(dt, _cam, _at);
-            _weather.Update(dt, _cam);
-            _light.Update(dt, _cam);
+            using (FxTime.Auto()) _vfx.Update(dt);
+            using (SceneTime.Auto()) { _scenery.Update(dt, _cam, _at); _weather.Update(dt, _cam); }
+            using (LightTime.Auto()) _light.Update(dt, _cam);
             if (_weather.Flash > .8f) _hud.Flash(_weather.Flash * .22f);
             _menu.Tick(dt, _cam);
         }
@@ -253,7 +251,13 @@ namespace Krotoboom.Game
                 foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
                 var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive);
                 Projectile shot = null;
-                foreach (var p in _world.Projectiles) if (p.Type is not (WeaponType.Flame or WeaponType.Foam or WeaponType.FoamBlob)) { shot = p; break; }
+                foreach (var p in _world.Projectiles)
+                {
+                    if (p.Type is WeaponType.Flame or WeaponType.Foam or WeaponType.FoamBlob) continue;
+                    if (_phase == Phase.Retreat && p.Type == WeaponType.Dynamite && p.VX * p.VX + p.VY * p.VY < 900) continue; // it lies there: run!
+                    shot = p; break;
+                }
+                foreach (var v in _world.Vortices) Seen(v.X, v.Y);
                 bool afterShot = _shotFired || _phase is Phase.Settle or Phase.GameOver;
                 _autoWide = shot != null || biggest != null || flying != null;
                 _wide = 360;
@@ -337,7 +341,7 @@ namespace Krotoboom.Game
         {
             if (Time.time < _saidUntil) return _said;
             if (_menu.Open || _phase is Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
-            if (_phase == Phase.Retreat) return BotTurn ? null : Bursting ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
+            if (_phase == Phase.Retreat) return BotTurn ? null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Krotoboom.Core;
 using UnityEngine;
@@ -112,6 +113,29 @@ namespace Krotoboom.Game
             int k = _nv;
             Vert(a - n * (w * .5f), u, v, c); Vert(b - n * (w2 * .5f), u, v, c); Vert(b + n * (w2 * .5f), u, v, c); Vert(a + n * (w * .5f), u, v, c);
             Tri(k, k + 2, k + 1); Tri(k, k + 3, k + 2);
+        }
+
+        /// <summary>A broken line whose corners are joined: lightning, ropes. The width may change towards the end.</summary>
+        public void Path(Spr s, List<Vector2> p, float w, Color32 c, float w2 = -1)
+        {
+            int n = p.Count;
+            if (n < 2 || _nv > 64000) return;
+            if (w2 < 0) w2 = w;
+            float u = (s.U0 + s.U1) * .5f, v = (s.V0 + s.V1) * .5f;
+            Room(n * 2, n * 6);
+            var before = (p[1] - p[0]).normalized;
+            for (int i = 0; i < n; i++)
+            {
+                var after = i + 1 < n ? (p[i + 1] - p[i]).normalized : before;
+                if (after == Vector2.zero) after = before;
+                var t = before + after; if (t.sqrMagnitude < .02f) t = new Vector2(-after.y, after.x);
+                t.Normalize();
+                var side = new Vector2(-t.y, t.x);
+                float k = Mathf.Lerp(w, w2, i / (n - 1f)) * .5f / Mathf.Max(.45f, side.x * -after.y + side.y * after.x);
+                Vert(p[i] - side * k, u, v, c); Vert(p[i] + side * k, u, v, c);
+                if (i > 0) { int q = _nv - 4; Tri(q, q + 1, q + 2); Tri(q + 1, q + 3, q + 2); }
+                before = after;
+            }
         }
 
         /// <summary>A filled triangle in one colour.</summary>

@@ -32,6 +32,7 @@ namespace Krotoboom.Tests
             // A phone's screen, drawn only when a picture is taken.
             _rt = new RenderTexture(2400, 1080, 24) { antiAliasing = 1 };
             _gm.Cam.enabled = false; _gm.Cam.targetTexture = _rt;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0; // as fast as it goes
             var canvas = _gm.HudCanvas;
             canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = _gm.Cam; canvas.planeDistance = 5; canvas.sortingOrder = 1000;
             yield return null;
@@ -48,6 +49,7 @@ namespace Krotoboom.Tests
                     case "sky": yield return Sky(); break;
                     case "weapons": yield return Guns(parts.Length > 1 ? parts[1] : ""); break;
                     case "ui": yield return Panels(); break;
+                    case "perf": yield return Perf(); break;
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
                 }
             }
@@ -136,6 +138,7 @@ namespace Krotoboom.Tests
             Set(.2f, WeatherKind.Fog); yield return Wait(1f); Shot("sky_fog");
         }
 
+        /// <summary>Every weapon: held at rest, aimed, just fired, and what it does on the other side.</summary>
         IEnumerator Guns(string only)
         {
             var all = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda };
@@ -143,13 +146,16 @@ namespace Krotoboom.Tests
             {
                 if (only != "" && System.Array.IndexOf(only.Split('+'), w.ToString()) < 0) continue;
                 yield return Fresh();
-                var m = _gm.ActiveMole; float x = _gm.Map.Mask.Width - 330 - 330;
+                _gm.DebugFreezeTimer();
+                var m = _gm.ActiveMole; float x = _gm.Map.Mask.Width - 330 - 330, a = w is WeaponType.Dig ? -1.2f : w is WeaponType.Club or WeaponType.Flamethrower or WeaponType.Soda ? .1f : .42f;
                 _gm.DebugWeapon(w, false);
-                if (Weapons.Aimed(w)) { _gm.DebugAim(w is WeaponType.Dig ? -1.2f : .42f, .8f); }
-                yield return Wait(.7f); Shot($"gun_{w}_a");
+                _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.6f); Shot($"gun_{w}_0");
+                if (Weapons.Aimed(w)) _gm.DebugAim(a, .8f);
+                yield return Wait(.4f); Shot($"gun_{w}_1");
                 if (Weapons.Targeted(w)) { if (w == WeaponType.Teleport) _gm.DebugCall(w, 1200, 1300); else _gm.DebugCall(w, x, 1200); }
-                else _gm.DebugFire(w, w is WeaponType.Dig ? -1.2f : w is WeaponType.Club or WeaponType.Flamethrower or WeaponType.Soda ? .1f : .42f, .92f);
-                yield return Wait(.1f); Shot($"gun_{w}_b"); yield return Wait(.35f); Shot($"gun_{w}_c"); yield return Wait(.8f); Shot($"gun_{w}_d"); yield return Wait(1.2f); Shot($"gun_{w}_e");
+                else _gm.DebugFire(w, a, .92f);
+                _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.07f); Shot($"gun_{w}_2"); yield return Wait(.12f); Shot($"gun_{w}_3"); _gm.DebugFollow();
+                yield return Wait(.6f); Shot($"gun_{w}_4"); yield return Wait(.9f); Shot($"gun_{w}_5"); yield return Wait(.6f); Shot($"gun_{w}_6"); yield return Wait(1.4f); Shot($"gun_{w}_7");
             }
         }
 
@@ -162,6 +168,32 @@ namespace Krotoboom.Tests
             var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[0], Turns = 5 }; r.Star[0] = r.Star[1] = true;
             _gm.DebugResult(r); yield return Wait(2f); Shot("ui_result");
             _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 5 }); yield return Wait(2f); Shot("ui_lost");
+        }
+
+        /// <summary>Milliseconds per frame of every part of the game: idle, at night, and during a collapse.</summary>
+        IEnumerator Perf()
+        {
+            string[] names = { "Kroto.Step", "Kroto.Events", "Kroto.Moles", "Kroto.Blocks", "Kroto.Ground", "Kroto.Shots", "Kroto.Fx", "Kroto.Scenery", "Kroto.Light", "Kroto.Hud", "UGUI.Rendering.UpdateBatches", "GC.Alloc" };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            _gm.DebugMatch(null, false, 7);
+            Debug.Log($"[perf] new match {sw.ElapsedMilliseconds} ms");
+            yield return Wait(.3f); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.2f);
+            yield return Wait(1f);
+            for (int k = 0; k < 3; k++)
+            {
+                if (k == 1) _gm.DebugDayTime(.74f);
+                if (k == 2) { _gm.DebugDayTime(.2f); float x = _gm.Map.Mask.Width - 330 - 220; for (int i = -3; i <= 3; i++) _gm.SimWorld.Explode(x + i * 70, _gm.Map.Ground + 40, 75, 50, 1f, 14f); }
+                var rec = new Unity.Profiling.ProfilerRecorder[names.Length];
+                for (int i = 0; i < names.Length; i++) rec[i] = Unity.Profiling.ProfilerRecorder.StartNew(i == names.Length - 1 ? Unity.Profiling.ProfilerCategory.Memory : Unity.Profiling.ProfilerCategory.Scripts, i == names.Length - 1 ? "GC Allocated In Frame" : names[i], 400);
+                sw.Restart(); const int frames = 180; for (int i = 0; i < frames; i++) yield return null;
+                string line = $"[perf] {(k == 0 ? "idle" : k == 1 ? "night" : "collapse")}: frame {sw.ElapsedMilliseconds / (float)frames:0.0} ms;";
+                for (int i = 0; i < names.Length; i++)
+                {
+                    long sum = 0, max = 0; for (int j = 0; j < rec[i].Count; j++) { long v = rec[i].GetSample(j).Value; sum += v; max = System.Math.Max(max, v); }
+                    line += i == names.Length - 1 ? $" garbage {sum / 1024f / Mathf.Max(1, rec[i].Count):0.0} KB" : $" {names[i].Replace("Kroto.", "")} {sum / 1e6f / Mathf.Max(1, rec[i].Count):0.00} (max {max / 1e6f:0.0});"; rec[i].Dispose();
+                }
+                Debug.Log(line);
+            }
         }
 
         IEnumerator Days(string only)

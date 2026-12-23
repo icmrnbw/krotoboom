@@ -81,7 +81,7 @@ namespace Krotoboom.Game
                 {
                     Color32 c = pass == 0 ? (Color32)Comic.Ink : pass == 1 ? (Color32)Comic.Yellow : new Color32(255, 252, 238, 255);
                     float k = pass == 0 ? w + 7 : pass == 1 ? w : w * .45f;
-                    for (int i = 0; i + 1 < _path.Count; i++) _bolt.Line(_white, _path[i], _path[i + 1], k, c, k * .96f);
+                    _bolt.Path(_white, _path, k * 1.15f, c, k * .5f);
                     for (int i = 0; i + 1 < _side.Count; i += 2) _bolt.Line(_white, _side[i], _side[i + 1], k * .6f, c, 1);
                 }
             }

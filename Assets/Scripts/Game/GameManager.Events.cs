@@ -14,7 +14,12 @@ namespace Krotoboom.Game
         sealed class HurtSum { public int Sum; public float First, Last; }
         readonly Dictionary<Mole, HurtSum> _hurt = new Dictionary<Mole, HurtSum>();
 
+        /// <summary>Something worth looking at happened here.</summary>
         void Seen(float x, float y) { _lastBlast = new Vector2(x, y); _lastBlastTime = Time.time; }
+        /// <summary>Something smaller: looked at if nothing better has just happened.</summary>
+        void Noticed(float x, float y) { if (_shotFired && Time.time - _lastBlastTime > .6f) Seen(x, y); }
+        /// <summary>Where a ray ended, unless it went off into the sky.</summary>
+        void SeenHit(Vector2 e, Vector2 d) { if (_world.SolidAt(e.x + d.x * 8, e.y + d.y * 8) || _world.Moles.Exists(m => m.Alive && Mathf.Abs(m.X - e.x) < 40 && Mathf.Abs(m.CenterY - e.y) < 50)) Seen(e.x, e.y); }
 
         /// <summary>Colour of whatever flies up when something hits this place.</summary>
         Color DirtAt(float x, float y)
@@ -54,6 +59,7 @@ namespace Krotoboom.Game
                 float front = _lastBlastTime > Time.time - .3f ? (_lastBlast.x - m.X) * m.Facing : m.VX * m.Facing > 0 ? -1 : 1;
                 if (d.Amount >= 2) { _views[m].Hurt(d.Amount, front); Sound.At("hurt", new Vector2(m.X, m.Y), .7f, .15f, .25f); }
                 if (d.Amount >= 40) SlowMo(.35f);
+                Noticed(m.X, m.Y + 40);
                 if (_active != null && m.Team != _active.Team) { _hurtFoes += d.Amount; if (_active.Alive && d.Amount >= 5) _views[_active].Rig.Cheer(); }
                 else if (m.Team == _team) _hurtFriends += d.Amount;
             }
@@ -98,7 +104,7 @@ namespace Krotoboom.Game
                 for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(a.Points[i].x, a.Points[i].y);
                 if (_active != null) pts[0] = _views[_active].Muzzle;
                 _vfx.Arc(pts, 5, Color.white, VoltC, .5f);
-                for (int i = 1; i < pts.Length; i++) { _vfx.Sparks(pts[i].x, pts[i].y, 12, 340, 13, 0, 3.2f, VoltC); _light.Flash(pts[i], 170, VoltC, .5f, 1.3f); Seen(pts[i].x, pts[i].y); }
+                for (int i = 1; i < pts.Length; i++) { _vfx.Sparks(pts[i].x, pts[i].y, 12, 340, 13, 0, 3.2f, VoltC); _light.Flash(pts[i], 170, VoltC, .5f, 1.3f); SeenHit(pts[i], (pts[i] - pts[i - 1]).normalized); }
                 _vfx.Word("bzzz", pts[pts.Length - 1].x, pts[pts.Length - 1].y + 60, 46, 2);
             }
             w.Arcs.Clear();
@@ -123,7 +129,7 @@ namespace Krotoboom.Game
             w.NewBlocks.Clear();
             foreach (var t in w.Teleports) Teleported(t);
             w.Teleports.Clear();
-            foreach (var a in w.AcidHits) { _vfx.Puff(a.X, a.Y + 3, 12, AcidC, 0, 36, .5f, Vfx.Mid); Sound.At("hiss", new Vector2(a.X, a.Y), .35f, .15f, .18f); }
+            foreach (var a in w.AcidHits) { Noticed(a.X, a.Y); _vfx.Puff(a.X, a.Y + 3, 12, AcidC, 0, 36, .5f, Vfx.Mid); Sound.At("hiss", new Vector2(a.X, a.Y), .35f, .15f, .18f); }
             w.AcidHits.Clear();
             foreach (var a in w.FoamHits) _vfx.Puff(a.X + Random.Range(-6f, 6f), a.Y + Random.Range(-3f, 6f), Random.Range(16f, 30f), SteamC, 0, 12, Random.Range(.6f, 1.2f), Vfx.Mid, .4f);
             w.FoamHits.Clear();
@@ -140,6 +146,7 @@ namespace Krotoboom.Game
             var at = new Vector2(b.X, b.Y); var c = BlocksView.Bits(b.Mat); float r = Mathf.Sqrt(b.Size);
             string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
+            if (b.Size > 900) Noticed(b.X, b.Y);
             switch (b.Mat)
             {
                 case Mat.Glass:
@@ -180,7 +187,7 @@ namespace Krotoboom.Game
                 _vfx.Beam(a, e, 8f, Color.white, RayC, .3f);
                 for (float q = 0; q <= Mathf.Min(len, 1800); q += 90f) _light.Flash(a + d * q, 90f, RayC, .5f, 1.1f);
                 _vfx.Sparks(e.x, e.y, 16, 380, 15, 0, 3.2f, RayC); _vfx.Word("vzhuh", a.x + d.x * 90, a.y + 60, 40, 2);
-                Seen(e.x, e.y); return;
+                SeenHit(e, d); return;
             }
             float k = b.Type == WeaponType.AntiTank ? 3.4f : b.Type == WeaponType.Rifle ? 2.2f : 1.5f;
             _vfx.Beam(a, e, k, Comic.Cream, Comic.Orange, b.Type == WeaponType.AntiTank ? .16f : .075f);
@@ -190,7 +197,7 @@ namespace Krotoboom.Game
                 _vfx.Sparks(e.x, e.y, (int)(3 * k), 260, 11, Mathf.Atan2(-d.y, -d.x), 1f); _vfx.Puff(e.x - d.x * 4, e.y - d.y * 4, 9 + 6 * k, DustC, -d.x * 50, -d.y * 50 + 20, .45f);
                 if (Random.value < .4f) Sound.At("ricochet", e, .4f, .2f, .12f);
             }
-            if (b.Type != WeaponType.Shotgun) Seen(e.x, e.y);
+            if (b.Type != WeaponType.Shotgun) SeenHit(e, d);
         }
 
         void Teleported(BeamEvent t)
