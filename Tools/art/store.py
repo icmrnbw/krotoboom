@@ -14,11 +14,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, '..', '..', 'Assets', 'Resources', 'Fonts', 'Rubik-Black.ttf')
 INK, CREAM, RED = (13, 11, 12), (251, 240, 210), (210, 52, 42)
 
-# raw shot, words, where the box goes: t(op) or b(ottom), l(eft), r(ight) or the middle
+# raw shot, words, where the box goes: t(op) or b(ottom), l(eft), r(ight), m = between the buttons or the middle
 SHOTS = [
     ('salvo0_5', '33 способа сказать «БУМ!»', 'tl'),
     ('towers2', 'Каждый взрыв тут праздник', 'tr'),
-    ('aim0', 'Тяни, целься, отпускай', 'b'),
+    ('aim0', 'Тяни, целься, отпускай', 'bm'),
     ('fair3', 'Ярмарка, салют и порох', 'tr'),
     ('arsenal0', None, None),
     ('frigate3', 'Крепость против фрегата', 'tl'),
@@ -63,7 +63,7 @@ def main():
         im = Image.open(p).convert('RGBA')
         if text:
             b = box(text)
-            x = 34 if 'l' in at else im.width - b.width - 34 if 'r' in at else (im.width - b.width) // 2
+            x = 34 if 'l' in at else im.width - b.width - 34 if 'r' in at else (im.width - b.width) // 2 - (112 if 'm' in at else 0)
             y = 30 if 't' in at else im.height - b.height - 40
             im.alpha_composite(b, (x, y))
         im.convert('RGB').save(os.path.join(out, f'shot{i}.png' if i <= len(SHOTS) else f'spare{i - len(SHOTS)}.png'), optimize=True)

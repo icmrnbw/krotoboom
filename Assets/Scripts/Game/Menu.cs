@@ -381,7 +381,7 @@ namespace Krotoboom.Game
 
         // ---------------- results ----------------
 
-        Text _resTitle, _resLine, _resSub; readonly Image[] _resStar = new Image[3]; readonly Text[] _resGoal = new Text[3]; RectTransform _resBox; RawImage _resPhoto; Image _resRule;
+        Text _resTitle, _resLine, _resSub; readonly Image[] _resStar = new Image[3]; readonly Text[] _resGoal = new Text[3]; RectTransform _resBox; RawImage _resPhoto; readonly Image[] _resRule = new Image[2];
         MatchResult _res; int _popped; Btn _list;
         static readonly string[] Lost =
         {
@@ -395,7 +395,7 @@ namespace Krotoboom.Game
             _resPhoto = Ui.Photo(_resBox, null, top, new Vector2(0, -138), new Vector2(984, 260)); _resPhoto.uvRect = new Rect(0, .17f, 1, .723f);
             var f = Ui.Pic(_resBox, "frame", Ui.Mid, Vector2.zero, Vector2.zero).rectTransform;
             f.anchorMin = Vector2.zero; f.anchorMax = Vector2.one; f.offsetMin = new Vector2(-6, -6); f.offsetMax = new Vector2(6, 6);
-            _resRule = Ui.Pic(_resBox, null, top, new Vector2(0, -270), new Vector2(986, 7), Comic.Cream);
+            for (int i = 0; i < 2; i++) _resRule[i] = Ui.Pic(_resBox, null, top, Vector2.zero, Vector2.zero, Comic.Cream);
             _resTitle = Ui.Label(_resBox, "", 118, top, new Vector2(0, -258), new Vector2(980, 140), Comic.Yellow, TextAnchor.MiddleCenter, true, 6);
             _resLine = Ui.Fit(Ui.Label(_resBox, "", 36, top, new Vector2(0, -362), new Vector2(920, 56), Comic.Cream), 22);
             _resSub = Ui.Label(_resBox, "", 28, top, new Vector2(0, -408), new Vector2(900, 50), Comic.Hex("b5a68a"));
@@ -426,7 +426,9 @@ namespace Krotoboom.Game
             _resLine.text = r.Winner < 0 ? "Победила физика." : level && won ? r.Level.Won : two ? "Проигравшие готовят закуску." : won ? "Бот просит передышку." : Lost[(r.Turns + (place?.Day ?? 0)) % Lost.Length];
             string turns = $"{r.Turns} {Plural(r.Turns, "ход", "хода", "ходов")}";
             _resSub.text = level ? $"День {r.Level.Day}. {r.Level.Title}. Сделано {turns}" + (last ? $". Звёзд {Progress.Total} из {Campaign.Days.Length * 3}" : "") : (place != null ? place.Title + ". " : "") + $"Сыграно {turns}";
-            _resPhoto.gameObject.SetActive(place != null); _resRule.enabled = place != null;
+            _resPhoto.gameObject.SetActive(place != null);
+            float half = _resTitle.preferredWidth * .5f + 18, rest = Mathf.Max(0, 493 - half); // the line under the picture stops on both sides of the title
+            for (int i = 0; i < 2; i++) { _resRule[i].enabled = place != null; _resRule[i].rectTransform.sizeDelta = new Vector2(rest, 7); _resRule[i].rectTransform.anchoredPosition = new Vector2((i * 2 - 1) * (half + rest * .5f), -270); }
             if (place != null) { _resPhoto.texture = Comic.Tex($"day{place.Day:00}w"); _resPhoto.enabled = _resPhoto.texture != null; _resPhoto.color = won || two ? Color.white : new Color(.55f, .5f, .5f); }
             float up = place != null ? 0 : 160;
             _resTitle.rectTransform.anchoredPosition = new Vector2(0, -258 + up); _resLine.rectTransform.anchoredPosition = new Vector2(0, -362 + up); _resSub.rectTransform.anchoredPosition = new Vector2(0, -408 + up);

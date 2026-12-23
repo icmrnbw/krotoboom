@@ -122,7 +122,7 @@ namespace Krotoboom.Tests
             for (; turn < 60 && !Beaten(0) && !Beaten(1); turn++)
             {
                 var list = w.Moles.FindAll(m => m.Team == team && m.Alive);
-                var me = list[next[team]++ % list.Count];
+                var me = list[next[team]++ % list.Count]; w.TakeTurn(team);
                 w.Wind = rng.Next(-6, 7);
                 float miss = team == 0 ? error(turns[0] + 1) : Bot.AimError(l.BotError, day, turns[1] + 1);
                 int level = team == 0 ? knows : day;

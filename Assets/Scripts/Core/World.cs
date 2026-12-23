@@ -107,12 +107,21 @@ namespace Krotoboom.Core
         public readonly List<Projectile> Bounces = new List<Projectile>();
         public DirtyRect Dirty = DirtyRect.Empty;
 
-        /// <summary>Shots left by team and weapon; -1 = as many as one likes.</summary>
+        /// <summary>Shots left by team and weapon; -1 = as many as one likes. The heaviest things are brought only by a later turn.</summary>
         readonly int[,] _left = new int[2, 64];
+        readonly int[] _from = new int[64], _taken = new int[2];
         public int Left(int team, WeaponType t) => _left[team, (int)t];
-        public bool Has(int team, WeaponType t) => _left[team, (int)t] != 0;
-        /// <summary>Gives both teams so many shots of a weapon.</summary>
-        public void Supply(WeaponType t, int shots) => _left[0, (int)t] = _left[1, (int)t] = shots;
+        /// <summary>How many turns of its own a team still has to wait for a weapon.</summary>
+        public int Wait(int team, WeaponType t) => _left[team, (int)t] == 0 ? 0 : Math.Max(0, _from[(int)t] - _taken[team]);
+        public bool Has(int team, WeaponType t) => _left[team, (int)t] != 0 && Wait(team, t) == 0;
+        /// <summary>Gives both teams so many shots of a weapon, to be had from their n-th turn on.</summary>
+        public void Supply(WeaponType t, int shots, int from = 0) { _left[0, (int)t] = _left[1, (int)t] = shots; _from[(int)t] = from; }
+        /// <summary>A team begins its turn. What has just been brought to it goes into the list.</summary>
+        public void TakeTurn(int team, List<WeaponType> brought = null)
+        {
+            int n = ++_taken[team];
+            if (brought != null) for (int i = 0; i < 64; i++) if (_from[i] == n && n > 1 && _left[team, i] != 0) brought.Add((WeaponType)i);
+        }
         void Spend(int team, WeaponType t) { if (_left[team, (int)t] > 0) _left[team, (int)t]--; }
 
         public World(TerrainMask mask, int waterLevel)

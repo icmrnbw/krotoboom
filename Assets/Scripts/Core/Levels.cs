@@ -79,9 +79,11 @@ namespace Krotoboom.Core
             (WeaponType.MegaBomb, 1), (WeaponType.Orbital, 1), (WeaponType.Airstrike, 2), (WeaponType.Napalm, 2), (WeaponType.AcidRain, 2), (WeaponType.Barrage, 2),
             (WeaponType.Slab, 3), (WeaponType.Homing, 3), (WeaponType.Vacuum, 3), (WeaponType.Tesla, 3), (WeaponType.Blaster, 3),
         };
+        /// <summary>The two that can end a day with one shot come with the third turn.</summary>
+        const int Late = 3;
         public void Arm(World w)
         {
-            foreach (var (t, n) in Heavy) w.Supply(t, n);
+            foreach (var (t, n) in Heavy) w.Supply(t, n, t is WeaponType.MegaBomb or WeaponType.Orbital ? Late : 0);
             w.Supply(WeaponType.Teleport, Teleports);
         }
 

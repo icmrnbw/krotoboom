@@ -186,7 +186,7 @@ namespace Krotoboom.Game
                 for (int i = 0; i < _hud.BtnWeapons.Length; i++)
                     if (_hud.BtnWeapons[i].Tap(s) && CanFire)
                     {
-                        if (!AllowedWeapon(Hud.MenuWeapons[i])) { Sound.Ui("deny"); return; }
+                        if (!AllowedWeapon(Hud.MenuWeapons[i])) { _hud.Refuse(Hud.MenuWeapons[i]); Sound.Ui("deny"); return; }
                         _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select"); return;
                     }
             }
@@ -208,8 +208,8 @@ namespace Krotoboom.Game
         }
 
         bool AllowedWeapon(WeaponType w) => _world.Has(_team, w);
-        /// <summary>Shots left, -1 = as many as one likes.</summary>
-        int LeftOf(WeaponType w) => _world.Left(_team, w);
+        /// <summary>Shots left, -1 = as many as one likes, and the turn that brings the weapon if it is not there yet.</summary>
+        (int left, int turn) LeftOf(WeaponType w) => (_world.Left(_team, w), _world.Wait(_team, w) is var wait && wait > 0 ? _turns[_team] + wait : 0);
 
         bool NearActive(Vector2 screen)
         {

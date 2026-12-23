@@ -61,14 +61,14 @@ namespace Krotoboom.Core
             {
                 Day = 8, Title = "Две башни", Story = "Классика. Шесть этажей у них, шесть у нас, и порох на складе. К вечеру этажей будет меньше.",
                 Won = "Осталась одна башня. Ну, почти.",
-                Build = Maps.OldTowers, Look = "City", BlueHp = 80, Turns = 10, BotError = .05f, Hour = .15f, HourStep = .07f,
+                Build = Maps.OldTowers, Look = "City", BlueHp = 80, Turns = 12, BotError = .05f, Hour = .15f, HourStep = .07f,
             },
             new LevelDef
             {
                 Day = 9, Title = "Ледоход", Story = "Лёд тронулся. Крыша у Хвоста тронулась ещё раньше.",
                 Won = "Лёд тронулся, а с ним и противник.",
-                Build = Maps.IceFloes, Look = "Frost", BlueHp = 85, Turns = 8, BotError = .055f, Hour = .25f, HourStep = .04f,
-                Weather = new[] { WeatherKind.Snow, WeatherKind.Clear }, Music = "carnival",
+                Build = Maps.IceFloes, Look = "Frost", BlueHp = 70, Turns = 8, BotError = .07f, Hour = .25f, HourStep = .04f,
+                Weather = new[] { WeatherKind.Snow, WeatherKind.Clear }, Music = "carnival", MayLoseOne = true,
             },
             new LevelDef
             {
@@ -109,7 +109,7 @@ namespace Krotoboom.Core
             {
                 Day = 15, Title = "Вулкан", Story = "Хвост построил замок на вулкане. Вулкан против. Мы за вулкан.",
                 Won = "Карнавал окончен. Завтра начнём сначала.",
-                Build = Maps.Volcano, Look = "Blood", BlueHp = 110, BossHp = 170, Turns = 10, BotError = .042f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
+                Build = Maps.Volcano, Look = "Blood", RedHp = 135, BlueHp = 90, BossHp = 145, Turns = 10, BotError = .055f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy }, MayLoseOne = true,
             },
         };
@@ -151,7 +151,7 @@ namespace Krotoboom.Core
             k.Land(x => 330 + Rim(x, k.W, 210) + 40 * MapKit.Bump(x, 1100, 230), 40, 10);
             int a = k.Flat(300, 900), b = k.Flat(1300, 1900), c = k.Flat(960, 1240);
             k.Paint(40);
-            var ours = k.Build(330, 690, a, B(Wood, Wood), B(Wood), true, Straw, 110, false);
+            var ours = k.Build(330, 690, a, B(Brick, Brick), B(Wood), true, Wood, 110, false); // the clever one of the three little pigs
             var theirs = k.Build(1510, 1870, b, B(Wood, Wood), B(Wood), false, Straw, 110, false);
             Bales(k, 810, a, 2); Bales(k, 1390, b, 2);
             k.Kegs(1690, theirs.FloorY(0), 2, 2); k.Keg(1480, b);
@@ -322,10 +322,11 @@ namespace Krotoboom.Core
             var theirs = k.Build(1369, 1755, 330, B(Wood, Wood, Wood), B(Wood), false, 0, 0, true, true);
             k.Rope(1058, 330, 1342, 330);
             // Props in the galleries.
-            foreach (var (x, y) in new[] { (250f, 502f), (390f, 502f), (524f, 502f), (300f, 802f), (580f, 802f) })
+            foreach (var (x, y) in new[] { (250f, 502f), (390f, 502f), (524f, 502f), (300f, 802f), (598f, 802f) })
                 foreach (float q in new[] { x, k.W - x })
                 {
                     float f = 0; for (int i = -50; i <= 50; i += 2) f = Math.Max(f, k.Floor(q + i, y + 60));
+                    k.Fill(q - 50, f - 9, q + 50, f, Mat.Stone);            // stands on a slab, for the floor is rough
                     k.Pole(Wood, q - 46, f, q - 34, f + 84); k.Pole(Wood, q + 34, f, q + 46, f + 84); k.Beam(Wood, q - 56, f + 84, q + 56, f + 98);
                 }
             // Powder hangs from the ceiling.
@@ -338,7 +339,7 @@ namespace Krotoboom.Core
             // A winding tower over the shaft.
             int foot = k.Strut(Wood, 1110, day, 1172, day + 210, 16, 12), other = k.Bolt(k.Strut(Wood, 1290, day, 1228, day + 210, 16, 12), foot);
             k.Bolt(k.Pole(Wood, 1150, day + 206, 1250, day + 222), foot); k.Bolt(k.Pole(Wood, 1132, day + 90, 1268, day + 102), other);
-            k.Cart(262, k.Floor(262, 860), 2); k.Cart(2138, k.Floor(2138, 860), 2);
+            k.Cart(412, k.Floor(412, 860), 2); k.Cart(1988, k.Floor(1988, 860), 2);
             k.Kegs(990, ours.FloorY(1), 1); k.Kegs(1410, theirs.FloorY(1), 1); k.Kegs(1700, theirs.FloorY(0), 2);
             Team(k, 0, l.Reds, (740, ours.Top), (600, k.Floor(600, 860)), (430, k.Floor(430, 560)));
             Team(k, 1, l.Blues, (1660, theirs.Top), (1800, k.Floor(1800, 860)), (1970, k.Floor(1970, 560)));
@@ -416,12 +417,12 @@ namespace Krotoboom.Core
                 k.Hut(x0, x0 + 160, y, Wood, Wood, ours, 100, Ice, 46, floe[i].Seg[1]);
                 k.Loose(k.Keg(at[i] + (ours ? 100 : -100), y));
             }
-            foreach (int i in new[] { 0, 6 }) for (int r = 0; r < 3; r++) k.Loose(k.Box(Ice, at[i] - 60 + r * 4, y + r * 40, at[i] - 10 - r * 4, y + r * 40 + 40));
+            foreach (int i in new[] { 0, 6 }) for (int r = 0; r < 3; r++) { float x = at[i] + (i == 0 ? 35 : -35); k.Loose(k.Box(Ice, x - 25 + r * 4, y + r * 40, x + 25 - r * 4, y + r * 40 + 40)); } // cover for the last mole
             // Walls of ice in the middle, and a barrel for whoever gets there first.
             for (int r = 0; r < 3; r++) for (int i = 0; i < 2; i++) k.Loose(k.Box(Ice, at[3] - 52 + i * 52, y + r * 34, at[3] - 1 + i * 52, y + r * 34 + 34));
             foreach (float d in new[] { -100f, -71f, 71f, 100f }) k.Loose(k.Keg(at[3] + d, y));
             foreach (int i in new[] { 2, 4 }) k.Loose(k.Box(Ice, at[i] - 24, y, at[i] + 24, y + 44));
-            Team(k, 0, l.Reds, (at[2] - 90, y), (at[1] - 40, y), (at[0] + 60, y));
+            Team(k, 0, l.Reds, (at[2] - 90, y), (at[1] - 40, y), (at[0] - 60, y));
             Team(k, 1, l.Blues, (at[4] + 90, y), (at[5] + 40, y), (at[6] + 60, y));
             foreach (var f in floe) { f.First = floe[6].First; k.Trim(f); }
             return k.Map;

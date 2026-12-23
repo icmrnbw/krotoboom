@@ -244,7 +244,7 @@ namespace Krotoboom.Game
 
         // ---------------- arsenal ----------------
 
-        System.Func<WeaponType, int> _left;
+        System.Func<WeaponType, (int left, int turn)> _left;
         readonly Text[] _cellName = new Text[MenuWeapons.Length], _cellLeft = new Text[MenuWeapons.Length];
         RectTransform _arsenal;
         void BuildArsenal()
@@ -280,16 +280,23 @@ namespace Krotoboom.Game
 
         void Cell(int i)
         {
-            int left = _left?.Invoke(MenuWeapons[i]) ?? -1;
-            bool sel = MenuWeapons[i] == _shownWeapon, ok = left != 0;
-            _cellLeft[i].text = left > 0 ? "×" + left : "";
+            var (left, turn) = _left?.Invoke(MenuWeapons[i]) ?? (-1, 0);
+            bool sel = MenuWeapons[i] == _shownWeapon, ok = left != 0 && turn == 0;
+            _cellLeft[i].text = turn > 0 ? "ход " + turn : left > 0 ? "×" + left : "";
             BtnWeapons[i].Plate.sprite = Comic.Get(sel ? "plate_red" : "plate_dim").Sprite;
             BtnWeapons[i].Icon.color = ok ? Color.white : new Color(.12f, .10f, .10f, .85f);
             _cellName[i].color = ok ? Comic.Cream : new Color(.45f, .41f, .38f);
         }
 
-        /// <summary>Opens the arsenal: counted weapons show how many shots are left, those that have run out are dark.</summary>
-        public void OpenArsenal(System.Func<WeaponType, int> left, string note)
+        /// <summary>Why this one cannot be had now.</summary>
+        public void Refuse(WeaponType w)
+        {
+            var (_, turn) = _left?.Invoke(w) ?? (-1, 0);
+            _menuHint.text = Weapons.Name(w) + (turn > 0 ? $": подвезут к ходу {turn}" : ": больше нет");
+        }
+
+        /// <summary>Opens the arsenal: counted weapons show how many shots are left, or the turn that brings them; those that cannot be had are dark.</summary>
+        public void OpenArsenal(System.Func<WeaponType, (int left, int turn)> left, string note)
         {
             _left = left; _menuHint.text = note;
             for (int i = 0; i < BtnWeapons.Length; i++) Cell(i);

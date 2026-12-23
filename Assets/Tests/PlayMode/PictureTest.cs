@@ -55,6 +55,7 @@ namespace Krotoboom.Tests
                     case "page": yield return Page(); break;
                     case "shapes": yield return Shapes(); break;
                     case "new": yield return Newcomer(); break;
+                    case "late": yield return Late(); break;
                     case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
@@ -155,6 +156,31 @@ namespace Krotoboom.Tests
             _gm.DebugFree(Campaign.Days[6], false, 4); yield return Wait(.7f); Shot("new_free0"); _gm.DebugEndIntro(); yield return Wait(.8f); Shot("new_free1");
             _gm.DebugResult(new MatchResult { Winner = 1, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(1.6f); Shot("new_result");
             _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>What came last: heavy weapons on their way, the temper of the computer, moles in a heap, the moon on the weather plate, results.</summary>
+        IEnumerator Late()
+        {
+            var was = _rt; int nerve = Settings.BotNerve;
+            foreach (var (w, h) in new[] { (2400, 1080), (1440, 1080) })
+            {
+                _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; string n = $"late{w}_";
+                _gm.DebugMenu(); yield return Real(.2f);
+                for (int i = 0; i < 3; i++) { Settings.BotNerve = i; _gm.MenuView.ShowPlaces(true); yield return Real(i == 0 ? 1.4f : .3f); Shot(n + "bot" + i); }
+                _gm.MenuView.ShowPlaces(false); yield return Real(1.4f); Shot(n + "two");
+                _gm.DebugMatch(Campaign.Days[10], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); yield return Wait(1f); Shot(n + "moon");
+                _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot(n + "arsenal"); _gm.HudView.Refuse(WeaponType.MegaBomb); yield return null; Shot(n + "refused"); _gm.DebugWeapon(WeaponType.Rocket, false);
+                var m = _gm.SimWorld.Moles; var to = _gm.ActiveMole;
+                foreach (var o in m) if (o != to) { o.X = to.X + (o.Id - 2) * 9; o.Y = to.Y + 4; }
+                _gm.DebugFollow(210); yield return Wait(1.2f); Shot(n + "heap");
+                for (int i = 0; i < 4; i++) { _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugSkip(); for (int t = 0; t < 400 && _gm.PhaseName != "Curtain"; t++) yield return null; }
+                yield return Wait(.7f); Shot(n + "brought"); _gm.DebugDismissCurtain(); yield return Wait(.3f);
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[8], Turns = 6 }; r.Star[0] = r.Star[1] = r.Star[2] = true;
+                _gm.DebugResult(r); yield return Real(2.4f); Shot(n + "won");
+                _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[14], Turns = 9 }); yield return Real(2f); Shot(n + "lost");
+                _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(2f); Shot(n + "free");
+            }
+            Settings.BotNerve = nerve; _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
         }
 
         /// <summary>Every place in the dead of the night and in the rain: is there still something to see?</summary>
@@ -386,7 +412,7 @@ namespace Krotoboom.Tests
             {
                 _gm.DebugMatch(Campaign.Days[1], true, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f);
                 _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, false); _gm.DebugZoom(250, new Vector3(_gm.ActiveMole.X + 230, _gm.ActiveMole.Y + 90)); _gm.DebugAim(.62f, .78f); yield return Wait(.9f); Shot("store_aim0");
-                _gm.DebugMatch(Campaign.Days[1], true, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f);
+                _gm.DebugFree(Campaign.Days[1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f); // (everything is there from the start)
                 _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.4f); Shot("store_arsenal0"); _gm.DebugWeapon(WeaponType.Rocket, false);
             }
             if (Want("page"))

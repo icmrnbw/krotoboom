@@ -178,6 +178,8 @@ namespace Krotoboom.Game
 
         // ---------------- turns ----------------
 
+        readonly List<WeaponType> _brought = new List<WeaponType>();
+
         void BeginTurn()
         {
             _active = PickMole(_team);
@@ -188,7 +190,7 @@ namespace Krotoboom.Game
             _weather.Set(_world.Weather);
             _turnStart = Time.time; _acted = false;
             _timer = TurnTime;
-            _turns[_team]++;
+            _turns[_team]++; _brought.Clear(); _world.TakeTurn(_team, _brought);
             _shotFired = _aiming = _followUser = false; _aimPower = 0;
             _hurtFoes = _hurtFriends = 0;
             _weapon = _weaponOf[_team];
@@ -201,6 +203,7 @@ namespace Krotoboom.Game
             sky += _world.Weather != before && !first ? $". Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $". {World.WeatherName(_world.Weather)}";
             if (!BotTurn && !steady) sky += $". Дальше {World.WeatherName(_world.Forecast).ToLower()}";
             if (_map.Space) sky = "Луна. Ни ветра, ни совести";
+            if (_brought.Count > 0) sky = "Подвезли тяжёлое: " + string.Join(", ", _brought.ConvertAll(w => Weapons.Name(w).ToLower()));
             bool wait = !_setup.VsBot || first;
             _hud.ShowTurn(_team, _team == 0 ? "ХОД КРАСНЫХ" : "ХОД СИНИХ", _views[_active].Who, _active.Name, sky, wait && !BotTurn);
             _curtainAuto = wait && !BotTurn ? 1e9f : BotTurn ? 1.15f : 1.5f;
