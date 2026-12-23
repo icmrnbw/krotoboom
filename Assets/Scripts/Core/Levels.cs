@@ -23,6 +23,14 @@ namespace Krotoboom.Core
         public float Gravity = 1f;
         /// <summary>Height of the soil behind caves at every x, before anything was dug (null: caves show the sky).</summary>
         public float[] Back;
+
+        /// <summary>The world of this place, with its mines; the blocks have no physics yet and there is nobody in it.</summary>
+        public World Open()
+        {
+            var w = new World(Mask, Water) { G = World.Gravity * Gravity };
+            foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
+            return w;
+        }
     }
 
     /// <summary>One day of the campaign.</summary>
@@ -36,6 +44,10 @@ namespace Krotoboom.Core
         public string Music = "battle";
         public Func<int, LevelDef, GameMap> Build;
         public int Reds = 3, Blues = 3, RedHp = 100, BlueHp = 100;
+        /// <summary>Health of the last mole of the other side when it is a tough one.</summary>
+        public int BossHp;
+        /// <summary>What the place does after both teams have moved.</summary>
+        public DayEvent Event;
         /// <summary>Third star: win in this many turns of one's own.</summary>
         public int Turns = 8;
         /// <summary>Second star: nobody lost, or at most one on the hard days.</summary>
@@ -46,15 +58,12 @@ namespace Krotoboom.Core
         public WeatherKind[] Weather;
         /// <summary>How badly the other side aims, radians.</summary>
         public float BotError = .03f;
+
+        /// <summary>Health of a mole at the start, by its place in the team.</summary>
+        public int Hp(int team, int index) => team == 0 ? RedHp : BossHp > 0 && index == Blues - 1 ? BossHp : BlueHp;
     }
 
-    /// <summary>The days of the campaign in order.</summary>
-    public static class Campaign
-    {
-        public static readonly LevelDef[] Days = { new LevelDef { Day = 1, Title = "Две башни", Story = "Башня против башни.", Build = (seed, l) => Maps.TwoTowers(seed, 3) } };
-    }
-
-    public static class Maps
+    public static partial class Maps
     {
         /// <summary>The first map of the game: two mirrored towers with an island between them.</summary>
         public static GameMap TwoTowers(int seed, int molesPerTeam)

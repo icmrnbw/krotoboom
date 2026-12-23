@@ -6,7 +6,7 @@ namespace Krotoboom.Game
 {
     /// <summary>
     /// Moves building blocks with Unity's 2D physics (Box2D, the engine physics puzzle games use).
-    /// Every block is a Rigidbody2D that is always alive; the ground mask gets edge colliders that are
+    /// Every block is a Rigidbody2D that is always alive; the ground mask gets polygon colliders that are
     /// rebuilt where explosions change it. The simulation is stepped by hand from World.Step, so it
     /// runs in lockstep with moles and shots. Physics works in metres: 100 px = 1 m.
     /// </summary>
@@ -37,6 +37,7 @@ namespace Krotoboom.Game
             public Vector2 Home;
             public float Swim;                // damping it has now because of water or a parachute
             public int Calm; public bool Restless; // ticks it has lain still in the water; may not fall asleep yet
+            public float Rust;                // how badly the hinges of this body turn
             public float Load, LoadX, LoadWas, LoadXWas; // moles standing on it: sum of weights, and weight times place
         }
 
@@ -179,6 +180,9 @@ namespace Krotoboom.Game
             j.enableCollision = false;
             // A beam of 100 x 20 px of wood weighs 0.12 kg.
             if (strength > 0) j.breakForce = strength * 0.12f * _g * Scale;
+            // Chains and planks soon hang still; a big wheel goes on turning for a while.
+            var root = Root(ha); root.Rust = ha.Body.mass > 4500f * Scale * Scale ? 0.35f : 1.6f;
+            if (hb != null && hb.Block.Loose) { root = Root(hb); if (root.Rust == 0) root.Rust = hb.Body.mass > 4500f * Scale * Scale ? 0.35f : 1.6f; }
             _pins.Add(new Pin { A = ha, B = hb, Joint = j, At = p });
         }
 
@@ -422,8 +426,8 @@ namespace Krotoboom.Game
                 if (restless != h.Restless) { h.Restless = restless; h.Body.sleepMode = restless ? RigidbodySleepMode2D.NeverSleep : RigidbodySleepMode2D.StartAwake; }
                 if (still == h.Still && swim == h.Swim) continue;
                 h.Still = still; h.Swim = swim;
-                h.Body.linearDamping = Mathf.Max(still ? StillDamping : LinearDamping, swim);
-                h.Body.angularDamping = Mathf.Max(still ? StillDamping : AngularDamping, swim);
+                h.Body.linearDamping = Mathf.Max(still ? StillDamping : LinearDamping, Mathf.Max(swim, h.Rust * .4f));
+                h.Body.angularDamping = Mathf.Max(still ? StillDamping : AngularDamping, Mathf.Max(swim, h.Rust));
             }
             Physics2D.Simulate(dt);
             if (_seams.Count > 0) CheckSeams();
@@ -448,7 +452,7 @@ namespace Krotoboom.Game
                     h.Body.constraints = RigidbodyConstraints2D.None;
                     h.Body.linearVelocity = Vector2.zero; h.Body.angularVelocity = 0;
                     h.Still = !b.Loose; h.Swim = 0;
-                    h.Body.linearDamping = b.Loose ? LinearDamping : StillDamping; h.Body.angularDamping = b.Loose ? AngularDamping : StillDamping;
+                    h.Body.linearDamping = b.Loose ? Mathf.Max(LinearDamping, h.Rust * .4f) : StillDamping; h.Body.angularDamping = b.Loose ? Mathf.Max(AngularDamping, h.Rust) : StillDamping;
                     if (!b.Loose) Nail(h);
                     h.Body.Sleep();
                 }
@@ -523,8 +527,8 @@ namespace Krotoboom.Game
         public void GroundChanged(DirtyRect r)
         {
             if (r.IsEmpty) return;
-            int c0 = Mathf.Max(0, (r.XMin - 2) / Chunk), c1 = Mathf.Min((_mask.Width - 1) / Chunk, (r.XMax + 1) / Chunk);
-            int r0 = Mathf.Max(0, (r.YMin - 2) / Chunk), r1 = Mathf.Min((_mask.Height - 1) / Chunk, (r.YMax + 1) / Chunk);
+            int c0 = Mathf.Max(0, (r.XMin - Lap - 2) / Chunk), c1 = Mathf.Min((_mask.Width - 1) / Chunk, (r.XMax + Lap + 2) / Chunk);
+            int r0 = Mathf.Max(0, (r.YMin - Lap - 2) / Chunk), r1 = Mathf.Min((_mask.Height - 1) / Chunk, (r.YMax + Lap + 2) / Chunk);
             for (int cy = r0; cy <= r1; cy++)
                 for (int cx = c0; cx <= c1; cx++)
                     BuildChunk(cx, cy);
@@ -556,102 +560,110 @@ namespace Krotoboom.Game
             return false;
         }
 
-        readonly List<Vector2> _segA = new List<Vector2>(), _segB = new List<Vector2>();
+        // The ground is solid, not a mere line: a line pushes a block that has sunk into it from both sides at once,
+        // and the solver then throws it off like a rocket. Every chunk of the mask becomes a polygon of its own,
+        // overlapping its neighbours a little.
+        const int Lap = 3, Side = Chunk + 2 * Lap + 2;
+        readonly byte[] _cell = new byte[Side * Side];
+        readonly int[] _linkA = new int[Side * Side * 2], _linkB = new int[Side * Side * 2], _stamp = new int[Side * Side * 2];
+        readonly List<int> _ends = new List<int>();
+        readonly List<List<Vector2>> _rings = new List<List<Vector2>>();
+        int _stampNow;
 
-        /// <summary>Marching squares over one chunk of the mask → chains of edge colliders.</summary>
+        /// <summary>Marching squares over one chunk of the mask, with a margin of air around it: closed rings.</summary>
         void BuildChunk(int cx, int cy)
         {
-            int key = cy * 10000 + cx;
-            if (_chunks.TryGetValue(key, out var old)) { Object.DestroyImmediate(old); _chunks.Remove(key); }
-            _segA.Clear(); _segB.Clear();
-            int x0 = cx * Chunk, y0 = cy * Chunk;
-            for (int y = y0; y < y0 + Chunk; y++)
-                for (int x = x0; x < x0 + Chunk; x++)
+            int x0 = cx * Chunk - Lap - 1, y0 = cy * Chunk - Lap - 1, solid = 0;
+            for (int j = 0; j < Side; j++)
+            {
+                int y = y0 + j; bool rim = j == 0 || j == Side - 1 || y < 0 || y >= _mask.Height;
+                for (int i = 0; i < Side; i++)
                 {
-                    // Cell between pixel centres (x,y)..(x+1,y+1).
-                    int a = S(x, y), b = S(x + 1, y), c = S(x + 1, y + 1), d = S(x, y + 1);
-                    int code = a | (b << 1) | (c << 2) | (d << 3);
+                    int x = x0 + i;
+                    byte v = rim || i == 0 || i == Side - 1 || x < 0 || x >= _mask.Width || _mask.Data[y * _mask.Width + x] == 0 ? (byte)0 : (byte)1;
+                    _cell[j * Side + i] = v; solid += v;
+                }
+            }
+            int key = cy * 10000 + cx;
+            _chunks.TryGetValue(key, out var go);
+            if (solid == 0) { if (go != null) { Object.DestroyImmediate(go); _chunks.Remove(key); } return; }
+
+            _stampNow++; _ends.Clear();
+            for (int j = 0; j < Side - 1; j++)
+                for (int i = 0, q = j * Side; i < Side - 1; i++, q++)
+                {
+                    // Cell between the centres of four pixels; its sides are named by the pixel they start from.
+                    int code = _cell[q] | _cell[q + 1] << 1 | _cell[q + Side + 1] << 2 | _cell[q + Side] << 3;
                     if (code == 0 || code == 15) continue;
-                    float px = x + 0.5f, py = y + 0.5f;
-                    var bottom = new Vector2(px + 0.5f, py); var right = new Vector2(px + 1f, py + 0.5f);
-                    var topE = new Vector2(px + 0.5f, py + 1f); var left = new Vector2(px, py + 0.5f);
+                    int bottom = q * 2, top = (q + Side) * 2, left = q * 2 + 1, right = (q + 1) * 2 + 1;
                     switch (code)
                     {
                         case 1: case 14: Seg(left, bottom); break;
                         case 2: case 13: Seg(bottom, right); break;
                         case 3: case 12: Seg(left, right); break;
-                        case 4: case 11: Seg(right, topE); break;
-                        case 5: Seg(left, topE); Seg(bottom, right); break;
-                        case 6: case 9: Seg(bottom, topE); break;
-                        case 7: case 8: Seg(left, topE); break;
-                        case 10: Seg(left, bottom); Seg(right, topE); break;
+                        case 4: case 11: Seg(right, top); break;
+                        case 5: Seg(left, bottom); Seg(right, top); break;     // two corners that only touch stay apart
+                        case 6: case 9: Seg(bottom, top); break;
+                        case 7: case 8: Seg(left, top); break;
+                        case 10: Seg(left, top); Seg(bottom, right); break;
                     }
                 }
-            if (_segA.Count == 0) return;
-            var go = new GameObject($"GroundChunk_{cx}_{cy}") { layer = GroundLayer };
-            go.transform.SetParent(_groundRoot.transform, false);
-            _chunks[key] = go;
-            foreach (var chain in Chains())
+            _rings.Clear();
+            foreach (int start in _ends)
             {
-                var simple = Simplify(chain, 0.8f);
-                if (simple.Count < 2) continue;
-                var ec = go.AddComponent<EdgeCollider2D>();
-                for (int i = 0; i < simple.Count; i++) simple[i] *= Scale;
-                ec.SetPoints(simple);
-                ec.sharedMaterial = _groundMat;
-            }
-        }
-
-        int S(int x, int y) => _mask.Solid(x, y) ? 1 : 0;
-
-        void Seg(Vector2 p, Vector2 q) { _segA.Add(p); _segB.Add(q); }
-
-        /// <summary>Joins segments that share end points into polylines.</summary>
-        List<List<Vector2>> Chains()
-        {
-            var result = new List<List<Vector2>>();
-            int n = _segA.Count;
-            var used = new bool[n];
-            var byPoint = new Dictionary<long, List<int>>();
-            for (int i = 0; i < n; i++) { AddPt(byPoint, _segA[i], i); AddPt(byPoint, _segB[i], i); }
-            for (int i = 0; i < n; i++)
-            {
-                if (used[i]) continue;
-                used[i] = true;
-                var line = new List<Vector2> { _segA[i], _segB[i] };
-                Extend(line, byPoint, used, true);
-                line.Reverse();
-                Extend(line, byPoint, used, true);
-                result.Add(line);
-            }
-            return result;
-        }
-
-        static long Key(Vector2 p) => ((long)Mathf.RoundToInt(p.x * 2) << 32) ^ (uint)Mathf.RoundToInt(p.y * 2);
-
-        static void AddPt(Dictionary<long, List<int>> d, Vector2 p, int i)
-        {
-            long k = Key(p);
-            if (!d.TryGetValue(k, out var l)) d[k] = l = new List<int>(2);
-            l.Add(i);
-        }
-
-        void Extend(List<Vector2> line, Dictionary<long, List<int>> byPoint, bool[] used, bool atEnd)
-        {
-            while (true)
-            {
-                var end = line[line.Count - 1];
-                bool found = false;
-                foreach (int s in byPoint[Key(end)])
+                if (_stamp[start] != _stampNow) continue;
+                var ring = new List<Vector2>(); int at = start, from = -1;
+                do
                 {
-                    if (used[s]) continue;
-                    used[s] = true; found = true;
-                    var next = Key(_segA[s]) == Key(end) ? _segB[s] : _segA[s];
-                    line.Add(next);
-                    break;
-                }
-                if (!found) return;
+                    int p = at / 2, i = p % Side, j = p / Side;
+                    ring.Add(new Vector2(x0 + i + 0.5f + (at % 2 == 0 ? 0.5f : 0), y0 + j + 0.5f + (at % 2 == 1 ? 0.5f : 0)));
+                    _stamp[at] = -1;
+                    int next = _linkA[at] == from ? _linkB[at] : _linkA[at];
+                    from = at; at = next;
+                } while (at != start && at >= 0 && _stamp[at] == _stampNow);
+                if (ring.Count < 6) continue;
+                ring = SimplifyRing(ring, 0.8f);
+                if (ring.Count < 3 || Mathf.Abs(RingArea(ring)) < 5f) continue;
+                for (int i = 0; i < ring.Count; i++) ring[i] *= Scale;
+                _rings.Add(ring);
             }
+            if (_rings.Count == 0) { if (go != null) { Object.DestroyImmediate(go); _chunks.Remove(key); } return; }
+            PolygonCollider2D pc;
+            if (go == null)
+            {
+                go = new GameObject($"GroundChunk_{cx}_{cy}") { layer = GroundLayer };
+                go.SetActive(false);
+                go.transform.SetParent(_groundRoot.transform, false);
+                _chunks[key] = go;
+                pc = go.AddComponent<PolygonCollider2D>();
+                pc.sharedMaterial = _groundMat;
+            }
+            else { go.SetActive(false); pc = go.GetComponent<PolygonCollider2D>(); }
+            pc.pathCount = _rings.Count;
+            for (int i = 0; i < _rings.Count; i++) pc.SetPath(i, _rings[i]);
+            go.SetActive(true);
+        }
+
+        void Seg(int p, int q) { Link(p, q); Link(q, p); }
+        void Link(int p, int q)
+        {
+            if (_stamp[p] != _stampNow) { _stamp[p] = _stampNow; _linkA[p] = q; _linkB[p] = -1; _ends.Add(p); }
+            else _linkB[p] = q;
+        }
+
+        static float RingArea(List<Vector2> r) { float a = 0; for (int i = 0, j = r.Count - 1; i < r.Count; j = i++) a += r[j].x * r[i].y - r[i].x * r[j].y; return a * .5f; }
+
+        /// <summary>A closed line with the points left out that hardly matter.</summary>
+        static List<Vector2> SimplifyRing(List<Vector2> r, float eps)
+        {
+            // Cut it at two points far from each other and thin out both halves.
+            int far = 0; float best = 0;
+            for (int i = 1; i < r.Count; i++) { float d = (r[i] - r[0]).sqrMagnitude; if (d > best) { best = d; far = i; } }
+            var a = Simplify(r.GetRange(0, far + 1), eps);
+            var tail = r.GetRange(far, r.Count - far); tail.Add(r[0]);
+            var b = Simplify(tail, eps);
+            for (int i = 1; i < b.Count - 1; i++) a.Add(b[i]);
+            return a;
         }
 
         static List<Vector2> Simplify(List<Vector2> pts, float eps)

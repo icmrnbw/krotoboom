@@ -313,7 +313,7 @@ namespace Krotoboom.Tests
         public static World Attach(World w)
         {
             _current?.Dispose();
-            _current = new Krotoboom.Game.BlockPhysics(w.Mask);
+            _current = new Krotoboom.Game.BlockPhysics(w.Mask, null, w.G);
             w.Physics = _current;
             return w;
         }

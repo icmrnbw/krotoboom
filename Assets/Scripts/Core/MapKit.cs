@@ -138,7 +138,7 @@ namespace Krotoboom.Core
             for (int r = 0; r < rows && bottom - r > 0; r++)
                 for (int i = 0; i < bottom - r; i++) Keg(x + (i - (bottom - r - 1) * 0.5f) * 29f, y + r * 35f);
         }
-        public void Crate(float x, float y, float size = 36f, byte mat = Mat.Wood) => Box(mat, x - size / 2, y, x + size / 2, y + size);
+        public int Crate(float x, float y, float size = 36f, byte mat = Mat.Wood) => Box(mat, x - size / 2, y, x + size / 2, y + size);
 
         /// <summary>Bolts one piece to another; if that one breaks, this one comes off with everything bolted to it.</summary>
         public int Bolt(int piece, int to) { var s = Spec(piece); s.JointTo = to; s.JointX = s.X; s.JointY = s.Y; return piece; }
@@ -155,6 +155,8 @@ namespace Krotoboom.Core
         public sealed class House
         {
             public int X0, X1, Y, Floors; public bool OpenRight;
+            /// <summary>The way up through the topmost ceiling, if there is one.</summary>
+            public int HoleA = -1, HoleB = -1;
             public readonly List<int> Pieces = new List<int>();
             public float FloorY(int f) => Y + Slab + f * Storey;
             /// <summary>Which side the stairs of a floor are on.</summary>
@@ -166,14 +168,16 @@ namespace Krotoboom.Core
 
         /// <summary>
         /// Builds a house the way the two towers are built: beams lying on walls and on posts that stand in depth,
-        /// wooden stairs bolted to the floor above, a low sill towards the enemy. From 300 px of width; a hut of
-        /// one floor may be narrower and has no stairs.
+        /// wooden stairs bolted to the floor above, a low sill towards the enemy. With one flight of stairs it has
+        /// to be 300 px wide, with more 382 px; narrower ones have a single floor and no stairs.
         /// </summary>
-        public House Build(int x0, int x1, int y, byte[] walls, byte[] slabs, bool openRight, byte roof = Mat.Straw, int roofHeight = 90, bool stairsUp = true)
+        /// <param name="through">No solid wall at the back either: one can walk right through.</param>
+        public House Build(int x0, int x1, int y, byte[] walls, byte[] slabs, bool openRight, byte roof = Mat.Straw, int roofHeight = 90, bool stairsUp = true, bool through = false)
         {
             var h = new House { X0 = x0, X1 = x1, Y = y, Floors = walls.Length, OpenRight = openRight };
             int floors = walls.Length, first = M.BlockSpecs.Count, w = x1 - x0;
             Fill(x0 - 16, y - 46, x1 + 16, y, Mat.Stone);       // foundation
+            Fill(x0 - 2, y, x1 + 2, y + floors * Storey + Slab + Math.Max(4, roofHeight), Mat.Air); // room for it in a cave or a slope
             int stairs = -1, holeA = -1, holeB = -1; float jx = 0, jy = 0;
             for (int f = 0; f <= floors; f++)
             {
@@ -193,14 +197,18 @@ namespace Krotoboom.Core
 
                 int floor = fy + Slab, ceil = fy + Storey; byte wm = walls[f];
                 int ox = openRight ? x0 : x1 - Wall, ex = openRight ? x1 - Wall : x0;
-                Box(wm, ox, floor, ox + Wall, ceil);
+                if (through) { Pole(wm, ox, floor, ox + Wall, ceil); if (f > 0) Box(wm, ox, floor, ox + Wall, floor + 10); }
+                else Box(wm, ox, floor, ox + Wall, ceil);
                 Pole(wm, ex, floor, ex + Wall, ceil);
                 Box(wm, ex, floor, ex + Wall, floor + 10);
                 bool last = f == floors - 1 && !stairsUp || w < 300;
                 if (last)
                 {
+                    // Posts in the middle, but not over the hole the stairs come up through.
+                    int c = (x0 + x1) / 2;
+                    if (holeA >= 0 && c + Post > holeA && c - Post < holeB) { Pole(wm, holeA - Post - 1, floor, holeA - 1, ceil); Pole(wm, holeB + 1, floor, holeB + 1 + Post, ceil); }
+                    else if (w > 260) Pole(wm, c - Post / 2, floor, c + Post / 2, ceil);
                     holeA = holeB = -1;
-                    if (w > 260) { int c = (x0 + x1) / 2; Pole(wm, c - Post / 2, floor, c + Post / 2, ceil); }
                     continue;
                 }
                 bool r = h.StairsRight(f);
@@ -216,6 +224,7 @@ namespace Krotoboom.Core
                     Pole(wm, px, floor, px + Post, ceil);
                 }
             }
+            h.HoleA = holeA; h.HoleB = holeB;
             int top = y + floors * Storey + Slab;
             if (roof != 0 && roofHeight > 0) Gable(roof, x0 - 14, x1 + 14, top, roofHeight);
             for (int i = first; i < M.BlockSpecs.Count; i++) h.Pieces.Add(i);
@@ -223,10 +232,120 @@ namespace Krotoboom.Core
         }
 
         /// <summary>A pitched roof in two halves.</summary>
-        public void Gable(byte mat, float x0, float x1, float y, float h)
+        public void Gable(byte mat, float x0, float x1, float y, float h, int bolt = -1)
         {
             float mid = (x0 + x1) * 0.5f;
-            Poly(mat, (x0, y), (mid, y), (mid, y + h)); Poly(mat, (mid, y), (x1, y), (mid, y + h));
+            int a = Poly(mat, (x0, y), (mid, y), (mid, y + h)), b = Poly(mat, (mid, y), (x1, y), (mid, y + h));
+            if (bolt >= 0) { Loose(Bolt(a, bolt)); Loose(Bolt(b, bolt)); }
+        }
+
+        /// <summary>The roof of a workshop: teeth with their steep side to the left or the right.</summary>
+        public void Saw(byte mat, float x0, float x1, float y, float h, int teeth, bool steepLeft)
+        {
+            float w = (x1 - x0) / teeth;
+            for (int i = 0; i < teeth; i++) { float a = x0 + i * w; Poly(mat, (a, y), (a + w, y), (steepLeft ? a : a + w, y + h)); }
+        }
+
+        /// <summary>The teeth of a castle on the roof of a house, none over the stairs.</summary>
+        public void Merlons(byte mat, House on, float w = 30, float h = 32, float gap = 34)
+        {
+            float x0 = on.X0, x1 = on.X1, y = on.Top;
+            int n = Math.Max(2, (int)((x1 - x0 + gap) / (w + gap))); float step = (x1 - x0 - w) / (n - 1);
+            for (int i = 0; i < n; i++)
+            {
+                float x = x0 + i * step;
+                if (on.HoleA < 0 || x + w < on.HoleA || x > on.HoleB) Box(mat, x, y, x + w, y + h);
+            }
+        }
+
+        /// <summary>
+        /// A hut of one room on a floor that is there already: a solid wall at the back, open towards the enemy.
+        /// Bolted to something (a deck, a floe) it moves along with it. Returns the piece that is its ceiling.
+        /// </summary>
+        public int Hut(float x0, float x1, float y, byte wall, byte slab, bool openRight, float height = 108, byte roof = Mat.Straw, float roofHeight = 56, int bolt = -1)
+        {
+            float ox = openRight ? x0 : x1 - 20, ex = openRight ? x1 - 14 : x0;
+            int w = Box(wall, ox, y, ox + 20, y + height), p = Pole(wall, ex, y, ex + 14, y + height), s = Box(wall, ex, y, ex + 14, y + 10), c = Beam(slab, x0 - 8, y + height, x1 + 8, y + height + 18);
+            if (bolt >= 0) { Loose(Bolt(w, bolt)); Loose(Bolt(p, bolt)); Loose(Bolt(s, bolt)); Loose(Bolt(c, w)); }
+            if (roof != 0) Gable(roof, x0 - 16, x1 + 16, y + height + 18, roofHeight, bolt >= 0 ? c : -1);
+            return c;
+        }
+
+        /// <summary>A beam from one point to another, as wide as said at both ends. It stands in depth unless told otherwise.</summary>
+        public int Strut(byte mat, float x0, float y0, float x1, float y1, float w0, float w1 = -1, BlockLayer layer = BlockLayer.Frame)
+        {
+            if (w1 < 0) w1 = w0;
+            float dx = x1 - x0, dy = y1 - y0, l = (float)Math.Sqrt(dx * dx + dy * dy), nx = -dy / l * 0.5f, ny = dx / l * 0.5f;
+            int i = Poly(mat, (x0 - nx * w0, y0 - ny * w0), (x1 - nx * w1, y1 - ny * w1), (x1 + nx * w1, y1 + ny * w1), (x0 + nx * w0, y0 + ny * w0));
+            Spec(i).Layer = layer;
+            return i;
+        }
+
+        /// <summary>A dead tree in depth: it burns well and comes down in one piece.</summary>
+        public int Tree(float x, float h = 190, float lean = 0)
+        {
+            float y = 0; for (int i = -13; i <= 13; i++) y = Math.Max(y, Floor(x + i));
+            float ax = x + lean * 0.4f, ay = y + h * 0.42f, bx = x + lean, by = y + h * 0.76f, side = Flip() ? 1 : -1;
+            int foot = Poly(Mat.Wood, (x - 14, y), (x + 14, y), (ax + 9, ay), (ax - 9, ay)); Spec(foot).Layer = BlockLayer.Frame;
+            int mid = Bolt(Strut(Mat.Wood, ax, ay - 2, bx, by, 18, 11), foot);
+            Bolt(Strut(Mat.Wood, bx, by - 2, bx + lean * 0.5f + side * h * 0.13f, y + h, 11, 4), mid);
+            Bolt(Strut(Mat.Wood, ax, ay - 6, ax - side * h * 0.32f, ay + h * 0.26f, 12, 5), foot);
+            Bolt(Strut(Mat.Wood, bx - lean * 0.1f, by - 8, bx + side * h * 0.34f, by + h * 0.1f, 10, 4), mid);
+            return foot;
+        }
+
+        /// <summary>A chain hanging down from the ground above it. Returns its last link; the lower end is at y - length.</summary>
+        public int Chain(float x, float y, float length, int links)
+        {
+            int last = -1; float s = length / links;
+            for (int i = 0; i < links; i++)
+            {
+                int p = Loose(Pole(Mat.Steel, x - 3, y - (i + 1) * s + 1, x + 3, y - i * s - 1), 0, 60);
+                Pin(p, last, x, y - i * s); last = p;
+            }
+            return last;
+        }
+
+        /// <summary>A mine cart with kegs in it.</summary>
+        public void Cart(float x, float y, int kegs = 2)
+        {
+            int body = Beam(Mat.Steel, x - 38, y + 17, x + 38, y + 26);
+            Bolt(Box(Mat.Steel, x - 38, y + 26, x - 32, y + 42), body); Bolt(Box(Mat.Steel, x + 32, y + 26, x + 38, y + 42), body);
+            for (int i = -1; i <= 1; i += 2) { int w = Wheel(x + i * 24, y + 11, 11); Pin(w, body, x + i * 24, y + 11); }
+            for (int i = 0; i < kegs; i++) Keg(x + (i - (kegs - 1) * 0.5f) * 28f, y + 26);
+        }
+
+        public int Wheel(float x, float y, float r) => Round(Mat.Steel, x, y, r, "wheel");
+        /// <summary>A boulder that rolls when nothing holds it.</summary>
+        public int Boulder(float x, float y, float r) => Round(Mat.Stone, x, y, r, "boulder");
+
+        int Round(byte mat, float x, float y, float r, string pic)
+        {
+            var v = new (float, float)[8];
+            for (int i = 0; i < 8; i++) { double a = (i + 0.5) * Math.PI / 4; v[i] = ((float)Math.Cos(a) * r * 1.02f, (float)Math.Sin(a) * r * 1.02f); }
+            return Add(new BlockSpec { Mat = mat, X = x, Y = y, Verts = v, Pic = pic });
+        }
+
+        /// <summary>The piece at a point, -1 if there is none.</summary>
+        public int At(float x, float y)
+        {
+            for (int i = M.BlockSpecs.Count - 1; i >= 0; i--)
+            {
+                var s = M.BlockSpecs[i]; float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                foreach (var v in s.Verts) { x0 = Math.Min(x0, v.x); x1 = Math.Max(x1, v.x); y0 = Math.Min(y0, v.y); y1 = Math.Max(y1, v.y); }
+                if (x >= s.X + x0 && x <= s.X + x1 && y >= s.Y + y0 && y <= s.Y + y1) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Takes a bowl out of the ground: a pond, a crater.</summary>
+        public void Bowl(float x0, float x1, float y, float depth)
+        {
+            for (int x = Math.Max(0, (int)x0); x <= Math.Min(W - 1, (int)x1); x++)
+            {
+                float d = depth * (float)Math.Sin(Math.PI * (x - x0) / (x1 - x0));
+                for (int q = Math.Max(4, (int)(y - d)); q < Math.Min(H, y + 40); q++) M.Data[q * W + x] = Mat.Air;
+            }
         }
 
         /// <summary>A chimney or a mast: pieces bolted one on top of the other, so that it falls over in one piece from where it breaks.</summary>
@@ -257,27 +376,67 @@ namespace Krotoboom.Core
             Pin(last, b, x1, y1 - 4);
         }
 
+        /// <summary>Something that floats: its segments from left to right and what is known about it.</summary>
+        public sealed class Ship
+        {
+            public int[] Seg; public float X, Length, Deck; public int First;
+            public int At(float x) => Seg[Math.Max(0, Math.Min(Seg.Length - 1, (int)((x - X + Length / 2) / Length * Seg.Length)))];
+        }
+
         /// <summary>
         /// A hull floating on the water: hollow segments bolted one to the next from the middle outwards, so that a
-        /// hit lets the water in at one place, and a broken hull floats on in two halves. Returns the segments from
-        /// left to right; the deck is at Water + freeboard.
+        /// hit lets the water in at one place, and a broken hull floats on in two halves. The deck is at
+        /// Water + freeboard once Trim has been called.
         /// </summary>
-        public int[] Hull(byte mat, float cx, float length, float depth, float freeboard, float load, float hp = 260f, bool bow = true, int segments = 0)
+        public Ship Hull(byte mat, float cx, float length, float depth, float freeboard, float hp = 260f, bool bow = true, int segments = 0)
         {
             int n = segments > 0 ? segments : Math.Max(3, (int)Math.Round(length / 100f)); if (n % 2 == 0) n++;
             float seg = length / n, y1 = Water + freeboard, y0 = y1 - depth;
-            // As heavy as the water it has to push away, less what it will carry.
-            float under = (depth - freeboard) * length * (bow ? 1f - 0.6f / n : 1f), density = Math.Max(0.08f, (under - load) / (length * depth * (bow ? 1f - 0.6f / n : 1f)));
             var id = new int[n]; int mid = n / 2;
             for (int k = 0; k < n; k++)
             {
                 int i = k == 0 ? mid : k % 2 == 1 ? mid - (k + 1) / 2 : mid + k / 2;
                 float xa = cx - length / 2 + i * seg, xb = xa + seg, cut = depth * 0.7f;
                 id[i] = bow && i == 0 ? Poly(mat, (xa + seg * 0.62f, y0), (xb, y0), (xb, y1), (xa, y1)) : bow && i == n - 1 ? Poly(mat, (xa, y0), (xb - seg * 0.62f, y0), (xb, y1), (xa, y1)) : Box(mat, xa, y0, xb, y1);
-                Spec(id[i]).Layer = BlockLayer.Beam; Loose(id[i], density, hp);
+                Spec(id[i]).Layer = BlockLayer.Beam; Loose(id[i], 0.3f, hp);
                 if (i != mid) Bolt(id[i], id[i < mid ? i + 1 : i - 1]);
             }
-            return id;
+            return new Ship { Seg = id, X = cx, Length = length, Deck = y1, First = M.BlockSpecs.Count };
+        }
+
+        /// <summary>
+        /// Weighs all that has been put on a hull, moles too, and gives it the ballast to lie level and just as deep
+        /// as it was drawn.
+        /// </summary>
+        /// <param name="reach">How far things may stick out over its ends.</param>
+        public void Trim(Ship s, float reach = 10)
+        {
+            float load = 0, turn = 0, under = 0, area = 0, spread = 0, x0 = s.X - s.Length / 2, x1 = s.X + s.Length / 2;
+            for (int i = s.First; i < M.BlockSpecs.Count; i++)
+            {
+                var b = Spec(i);
+                if (b.X < x0 - reach || b.X > x1 + reach || b.Y < Water) continue;
+                float m = Area(b, 1e9f) * (b.Density > 0 ? b.Density : Materials.Density(b.Mat));
+                load += m; turn += m * (b.X - s.X);
+            }
+            foreach (var p in Map.Spawns) if (p.X > x0 && p.X < x1 && p.Y >= s.Deck) { load += World.MoleWeight; turn += World.MoleWeight * (p.X - s.X); }
+            foreach (int i in s.Seg) { var b = Spec(i); float a = Area(b, 1e9f), d = b.X - s.X; area += a; spread += a * d * d; under += Area(b, Water); }
+            float even = (under - load) / area, lean = -turn / spread;
+            foreach (int i in s.Seg) Spec(i).Density = Math.Max(0.03f, even + lean * (Spec(i).X - s.X));
+        }
+
+        /// <summary>The area of the part of a piece that is below a level.</summary>
+        static float Area(BlockSpec b, float level)
+        {
+            var p = new List<(float x, float y)>(); int n = b.Verts.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var (ax, ay) = b.Verts[i]; var (bx, by) = b.Verts[(i + 1) % n]; ay += b.Y; by += b.Y;
+                if (ay <= level) p.Add((ax, ay));
+                if (ay <= level != by <= level) p.Add((ax + (bx - ax) * (level - ay) / (by - ay), level));
+            }
+            float s = 0; for (int i = 0; i < p.Count; i++) { var q = p[(i + 1) % p.Count]; s += p[i].x * q.y - q.x * p[i].y; }
+            return Math.Abs(s) * 0.5f;
         }
 
         // ---------------- numbers ----------------

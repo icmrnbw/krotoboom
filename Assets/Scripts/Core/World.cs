@@ -157,19 +157,30 @@ namespace Krotoboom.Core
             if (!GroundDirty.IsEmpty) { _physics?.GroundChanged(GroundDirty); GroundDirty = DirtyRect.Empty; }
         }
 
-        public bool IsSettled()
+        public bool IsSettled() => Unrest() == null;
+
+        /// <summary>What the turn still waits for; null when everything has come to rest.</summary>
+        public string Unrest()
         {
-            if (Projectiles.Count > 0 || Islands.Count > 0 || BlocksMoving() || KegsLit() || WaterMoving || _volley.Count > 0) return false;
-            if (Bursts.Count > 0 || Vortices.Count > 0 || Tugs.Count > 0) return false;
-            foreach (var g in GasClouds) if (!g.Marsh) return false;
-            foreach (var d in AcidDrops) if (d.From == null) return false;
-            foreach (var n in Mines) if (n.Beep >= 0) return false;
+            if (Projectiles.Count > 0) return "shots";
+            if (Islands.Count > 0) return "falling ground";
+            if (BlocksMoving()) return "blocks";
+            if (KegsLit()) return "kegs";
+            if (WaterMoving) return "water";
+            if (_volley.Count > 0) return "volley";
+            if (Bursts.Count > 0) return "bursts";
+            if (Vortices.Count > 0) return "vortex";
+            if (Tugs.Count > 0) return "tug";
+            foreach (var g in GasClouds) if (!g.Marsh) return "gas";
+            foreach (var d in AcidDrops) if (d.From == null) return "acid";
+            foreach (var n in Mines) if (n.Beep >= 0) return "mine";
             foreach (var m in Moles)
             {
                 if (!m.Alive && m.Drowned) continue;
-                if (!m.Grounded || m.Knocked || m.DigTime > 0 || m.Gliding) return false;
+                if (!m.Grounded) return "mole in the air";
+                if (m.Knocked || m.DigTime > 0 || m.Gliding) return "mole busy";
             }
-            return true;
+            return null;
         }
 
         // ---------------- moles ----------------

@@ -371,7 +371,7 @@ namespace Krotoboom.Core
                 b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
                 Splash(b);
                 // What is heavier than water sinks out of sight; light things bob up again. Walls that stand in a flood stay.
-                bool floats = b.Density < 0.98f;
+                bool floats = b.Density < 0.98f || b.Loose;
                 if (b.Y + b.Radius < WaterLevel - (floats ? 140 : 10) && !b.InPlace || b.X < -400 || b.X > Mask.Width + 400)
                 {
                     b.Broken = true; b.Burning = false; _physics.Remove(b);
