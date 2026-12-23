@@ -436,6 +436,7 @@ namespace Krotoboom.Game
         }
 
         public bool NewsOn => _news.gameObject.activeSelf;
+        public void HideNews() => _news.gameObject.SetActive(false);
         void TickNews(float dt)
         {
             if (!_news.gameObject.activeSelf) return;

@@ -113,7 +113,7 @@ namespace Krotoboom.Game
             _map = lv != null ? lv.Build(setup.Seed, lv) : Maps.TwoTowers(setup.Seed, MolesPerTeam);
             _world = _map.Open();
             _world.InitWeather(_rng);
-            if (lv?.Weather != null) { _world.Weather = Allowed(_world.Weather); _world.Forecast = Allowed(_world.Forecast); }
+            if (lv != null) _world.Weather = _world.Forecast = lv.Weather?[0] ?? WeatherKind.Clear; // the first turn shows a place as it is meant to look
             var count = new int[2];
             foreach (var s in _map.Spawns)
             {
@@ -165,7 +165,7 @@ namespace Krotoboom.Game
             _physics?.Dispose(); _physics = null;
             DropViews();
             if (_root != null) Destroy(_root.gameObject);
-            _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.WeaponMenuGo.SetActive(false);
+            _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.HideNews(); _hud.WeaponMenuGo.SetActive(false);
             _acc = 0; _settleTime = _settleTotal = 0; _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }

@@ -17,7 +17,13 @@ namespace Krotoboom.Game
         public static bool Off;
         public static bool Knows(Step s) => Off || (Done & (int)s) != 0;
         public static void Learned(Step s) { if (Knows(s)) return; _done = Done | (int)s; PlayerPrefs.SetInt("coach", _done); PlayerPrefs.Save(); }
-        public static void Forget() { _done = 0; PlayerPrefs.DeleteKey("coach"); }
+        public static void Forget() { _done = _shots = 0; PlayerPrefs.DeleteKey("coach"); PlayerPrefs.DeleteKey("shots"); }
+
+        static int _shots = -1; const int Enough = 6;
+        static int Shots { get { if (_shots < 0) _shots = PlayerPrefs.GetInt("shots", 0); return _shots; } }
+        /// <summary>Has aimed so often that the line about how to aim is only in the way.</summary>
+        public static bool Skilled => Off || Shots >= Enough;
+        public static void Shot() { if (Skilled) return; _shots = Shots + 1; PlayerPrefs.SetInt("shots", _shots); PlayerPrefs.Save(); }
 
         readonly Hud _hud;
         readonly RectTransform _root, _plate, _hand;

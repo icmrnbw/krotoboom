@@ -409,7 +409,7 @@ namespace Krotoboom.Game
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;
             if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
-            if (_timer > TurnTime - 6f) return "Тяните от крота назад, чтобы прицелиться";
+            if (_timer > TurnTime - 6f && !Coach.Skilled) return "Тяните от крота назад, чтобы прицелиться";
             return null;
         }
 

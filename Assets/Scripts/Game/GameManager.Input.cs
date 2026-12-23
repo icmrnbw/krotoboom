@@ -117,7 +117,7 @@ namespace Krotoboom.Game
                         _aimPointer = int.MinValue;
                         bool shoot = _aiming && _aimPower > .06f && _phase == Phase.Play;
                         _aiming = false;
-                        if (shoot) { Fire(); Teach(Coach.Step.Aim); }
+                        if (shoot) { Fire(); Teach(Coach.Step.Aim); Coach.Shot(); }
                     }
                 }
                 else if (p.Id == _panPointer && _free.Count < 2)
