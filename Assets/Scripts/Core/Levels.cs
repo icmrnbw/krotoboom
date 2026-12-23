@@ -36,6 +36,12 @@ namespace Krotoboom.Core
         public float BotError = .03f;
     }
 
+    /// <summary>The days of the campaign in order.</summary>
+    public static class Campaign
+    {
+        public static readonly LevelDef[] Days = { new LevelDef { Day = 1, Title = "Две башни", Story = "Башня против башни.", Build = (seed, l) => Maps.TwoTowers(seed, 3) } };
+    }
+
     public static class Maps
     {
         /// <summary>The first map of the game: two mirrored towers with an island between them.</summary>

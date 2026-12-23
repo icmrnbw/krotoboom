@@ -116,7 +116,58 @@ def w_fog(cv):
         cv.part(LN(6, (a, y), (b, y)), '#c9bda6', 2, tex=.6, ow=2.2, bias=.1)
 
 
-ICONS = dict(left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
+def star(cv, on=True):
+    """A torn paper star for the results; empty = a dark socket."""
+    p = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5 + (.05 if i % 2 else -.02)
+        q = 41 if i % 2 == 0 else 19
+        p.append((q * math.cos(a), q * math.sin(a) - 3))
+    if on:
+        cv.part(P(*p), '#ffd16e', 13, tex=.9, ow=4.2, bias=.12)
+        cv.flat(P((-7, 18), (-2, 26), (1, 12), (-8, 8)), '#fff3cf')
+    else:
+        cv.flat(P(*[(x * 1.06, y * 1.06) for x, y in p]), INK)
+        cv.flat(P(*[(x * .90, y * .90) for x, y in p]), '#3a302b')
+
+
+def lock(cv):
+    cv.flat(LN(17, (-17, 2), (-17, 16), (-10, 29), (0, 33), (10, 29), (17, 16), (17, 2)), INK)
+    cv.flat(LN(9, (-17, 2), (-17, 16), (-10, 29), (0, 33), (10, 29), (17, 16), (17, 2)), '#a89a86')
+    cv.part(P((-29, 6), (29, 6), (29, -34), (-29, -34)), '#c9a24a', 9, tex=.9, ow=3.4, bias=.1)
+    cv.flat(EL(0, -10, 6.5, 6.5), INK)
+    cv.flat(P((-3.4, -12), (3.4, -12), (5, -25), (-5, -25)), INK)
+
+
+def again(cv):
+    p = [(27 * math.cos(math.radians(t)), 27 * math.sin(math.radians(t))) for t in range(38, 322, 18)]
+    cv.flat(LN(19, *p), INK)
+    cv.flat(LN(11, *p), CREAM)
+    x, y = 27 * math.cos(math.radians(24)), 27 * math.sin(math.radians(24))
+    cv.part(P((x - 24, y + 1), (x + 16, y - 2), (x + 3, y + 30)), CREAM, 4, tex=.4, ow=3, bias=.15)
+
+
+def home(cv):
+    cv.part(P((-24, 6), (-24, -32), (24, -32), (24, 6)), CREAM, 5, tex=.8, ow=3, bias=.15)
+    cv.part(P((-40, 2), (0, 38), (40, 2), (32, -5), (0, 22), (-32, -5)), CREAM, 5, tex=.6, ow=3, bias=.15)
+    cv.flat(P((-8, -32), (8, -32), (8, -10), (-8, -10)), INK)
+
+
+def grid(cv):
+    for x in (-26, 0, 26):
+        for y in (-26, 0, 26):
+            cv.part(P((x - 9, y - 9), (x + 9, y - 9), (x + 9, y + 9), (x - 9, y + 9)), CREAM, 3, tex=.5, ow=2.4, bias=.15)
+
+
+def tick(cv):
+    cv.part(P((-36, 2), (-24, 14), (-9, -3), (25, 34), (37, 22), (-9, -27)), '#ffd16e', 5, tex=.7, ow=3.4, bias=.15)
+
+
+def cross(cv):
+    cv.part(P((-32, 22), (-22, 32), (0, 10), (22, 32), (32, 22), (10, 0), (32, -22), (22, -32), (0, -10), (-22, -32), (-32, -22), (-10, 0)), '#d2342a', 5, tex=.7, ow=3.4, bias=.15)
+
+
+ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again, home=home, grid=grid, tick=tick, cross=cross, left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
              clear=w_clear, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog)
 
 

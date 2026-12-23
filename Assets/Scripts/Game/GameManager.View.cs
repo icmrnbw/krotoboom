@@ -1,0 +1,375 @@
+using System.Collections.Generic;
+using Krotoboom.Core;
+using UnityEngine;
+
+namespace Krotoboom.Game
+{
+    /// <summary>The picture: moles, blocks, ground, sky, camera, daylight and the plates on top.</summary>
+    public sealed partial class GameManager
+    {
+        Camera _cam;
+        Transform _root;
+        Hud _hud;
+        Menu _menu;
+        Vfx _vfx;
+        BlocksView _blocks;
+        GroundView _ground;
+        ShotView _shots;
+        Scenery _scenery;
+        Lighting _light;
+        WeatherView _weather;
+        readonly Dictionary<Mole, MoleView> _views = new Dictionary<Mole, MoleView>();
+        readonly Dictionary<Mole, float> _walked = new Dictionary<Mole, float>(), _hpShown = new Dictionary<Mole, float>();
+        readonly List<(float x, float y)> _pred = new List<(float, float)>();
+        readonly int[] _fullHp = new int[2];
+
+        static readonly Dictionary<string, Palette> Looks = new Dictionary<string, Palette>
+        {
+            ["City"] = Palette.City, ["Powder"] = Palette.Powder, ["Sea"] = Palette.Sea, ["Swamp"] = Palette.Swamp, ["Hills"] = Palette.Hills, ["Iron"] = Palette.Iron, ["Frost"] = Palette.Frost, ["Blood"] = Palette.Blood,
+        };
+
+        void BuildViews()
+        {
+            var look = Looks[Level?.Look ?? "City"];
+            _scenery = new Scenery(_world, _root, _map.Ground, look, _setup.Seed, _map.City);
+            _blocks = new BlocksView(_root);
+            foreach (var b in _world.Blocks) _blocks.Add(b);
+            _ground = new GroundView(_map.Mask, _root, _map.Water, look.Mud);
+            _world.Dirty = DirtyRect.Empty;
+            _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water };
+            _shots = new ShotView(_world, _vfx, _root) { MuzzleOf = MuzzleOf };
+            _light = new Lighting(_root);
+            _weather = new WeatherView(_root);
+            _weather.Set(_world.Weather, true);
+            DayTargets(_dayClock, out _night, out _dusk);
+            var count = new int[2];
+            foreach (var m in _world.Moles)
+                _views[m] = new MoleView(MoleView.WhoIs(m.Name, m.Team, count[m.Team]++), _root, Order.Moles + m.Id % 7, _setup.Seed + m.Id * 7, m.Facing);
+            _menu.Stage = new Stage(_root);
+            _menu.Stage.Show(false);
+        }
+
+        void DropViews()
+        {
+            foreach (var v in _views.Values) v.Destroy();
+            _views.Clear(); _walked.Clear(); _hpShown.Clear();
+            _menu.Stage?.Clear(); _menu.Stage = null;
+            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy();
+            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null;
+        }
+
+        Vector2? MuzzleOf(int mole)
+        {
+            var v = _views[_world.Moles[mole]];
+            return v.Rig.WeaponOut ? v.Muzzle : (Vector2?)null;
+        }
+
+        float Mirror(float deg) { if (_active.Facing < 0) deg = 180 - deg; return Mathf.DeltaAngle(0, deg); }
+
+        void UpdateViews(float dt)
+        {
+            UpdateAim();
+            foreach (var m in _world.Moles) UpdateMole(m, dt);
+            _blocks.Update();
+            _ground.MoveLumps(_world.Islands);
+            _ground.Update();
+            UpdateCamera(dt);
+            var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
+            _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
+            _vfx.Wind = _weather.Wind = _world.Wind;
+            _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
+            _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
+            _shots.Update(dt);
+            UpdateDaylight(dt);
+            _vfx.Update(dt);
+            _scenery.Update(dt, _cam, _at);
+            _weather.Update(dt, _cam);
+            _light.Update(dt, _cam);
+            if (_weather.Flash > .5f) _hud.Flash(_weather.Flash * .55f);
+            _menu.Tick(dt, _cam);
+        }
+
+        // ---------------- moles ----------------
+
+        void UpdateMole(Mole m, float dt)
+        {
+            var v = _views[m];
+            bool active = m == _active;
+            if (!m.Alive)
+            {
+                if (v.Dead < 0) v.Die();
+                v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel);
+                Tagged(m, v, false);
+                return;
+            }
+            bool turn = active && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle && Time.time - _shotAt < 1.4f);
+            _walked.TryGetValue(m, out float walked);
+            walked = m.WalkingThisTick ? .1f : Mathf.Max(0, walked - dt); _walked[m] = walked;
+            var i = new MoleInput
+            {
+                X = m.X, Y = m.Y, VX = m.VX, VY = m.VY, Facing = m.Facing, Grounded = m.Grounded, Knocked = m.Knocked, Climbing = m.Climbing, Walking = walked > 0,
+                Digging = m.DigTime > 0, Active = active, Aiming = active && _aiming, Armed = turn && _weapon != WeaponType.Skip, Firing = active && Bursting,
+                Dance = _phase == Phase.GameOver && m.Team == _winner, Weapon = active ? _weapon : WeaponType.Skip, Wind = _world.Wind,
+            };
+            if (active) { i.Aim = Mirror(_aimAngle * Mathf.Rad2Deg); i.Charge = _aimPower; }
+            if (m.DigTime > 0) i.DigAngle = Mathf.Atan2(m.DigDY, m.DigDX * m.Facing) * Mathf.Rad2Deg;
+            Surroundings(m, ref i);
+            v.Mesh.Renderer.sortingOrder = active ? Order.Active : Order.Moles + m.Id % 7;
+            v.Update(dt, ref i, _world.SolidAt);
+            Cues.Play(v, _vfx, m.Facing, !_menu.Open);
+            Tagged(m, v, _phase != Phase.Curtain && _phase != Phase.Menu && !(_phase == Phase.GameOver && _overShown));
+        }
+
+        /// <summary>What the mole sees and feels: fire, gas, bombs flying at it, a barrel pointed its way.</summary>
+        void Surroundings(Mole m, ref MoleInput i)
+        {
+            float cy = m.Y + 28, best = 900 * 900, fear = 0;
+            Vector2 look = default; float lookW = 0;
+            foreach (var g in _world.GroundFires) if (Mathf.Abs(g.X - m.X) < 15 && Mathf.Abs(g.Y - m.Y) < 26) i.InFire = true;
+            foreach (var g in _world.GasClouds) if ((g.X - m.X) * (g.X - m.X) + (g.Y - cy) * (g.Y - cy) < g.R * g.R) i.InGas = true;
+            foreach (var p in _world.Projectiles)
+            {
+                if (p.Type is WeaponType.Foam or WeaponType.FoamBlob) continue;
+                float dx = p.X - m.X, dy = p.Y - cy, d = dx * dx + dy * dy;
+                if (d < best) { best = d; look = new Vector2(dx, dy); lookW = 1; }
+                bool coming = dx * p.VX + dy * p.VY < 0;
+                if (p.OwnerId != m.Id || p.Age > .6f)
+                    if (d < 150 * 150 || coming && d < 420 * 420 && Mathf.Abs(dx * p.VY - dy * p.VX) < 150 * Mathf.Sqrt(p.VX * p.VX + p.VY * p.VY)) fear = 1;
+            }
+            foreach (var n in _world.Mines) if (n.Beep >= 0 && Mathf.Abs(n.X - m.X) < 130 && Mathf.Abs(n.Y - m.Y) < 90) fear = 1;
+            if (_aiming && m != _active)
+            {
+                if (lookW == 0) { look = new Vector2(_active.X - m.X, _active.Y - m.Y); lookW = .8f; }
+                foreach (var q in _pred) if (Mathf.Abs(q.x - m.X) < 46 && Mathf.Abs(q.y - cy) < 60) { fear = 1; break; }
+            }
+            else if (lookW == 0 && m == _active && _aiming) { look = new Vector2(Mathf.Cos(_aimAngle), Mathf.Sin(_aimAngle)); lookW = .9f; }
+            else if (lookW == 0 && Time.time - _lastBlastTime < 1.2f) { look = _lastBlast - new Vector2(m.X, cy); lookW = .8f; }
+            if (lookW > 0 && look.sqrMagnitude > 1) { look.Normalize(); i.LookX = look.x * m.Facing; i.LookY = look.y; i.LookW = lookW; }
+            i.Fear = fear;
+        }
+
+        void Tagged(Mole m, MoleView v, bool show)
+        {
+            var tag = _hud.TagOf(m.Id, m.Name, m.Team);
+            if (!_hpShown.TryGetValue(m, out float hp)) hp = m.Hp;
+            hp = Mathf.MoveTowards(hp, Mathf.Max(0, m.Hp), Time.deltaTime * Mathf.Max(40, Mathf.Abs(hp - m.Hp) * 3)); _hpShown[m] = hp;
+            float scale = Mathf.Clamp(230f / _cam.orthographicSize, .62f, 1.05f);
+            _hud.PlaceTag(tag, Mathf.CeilToInt(hp), _cam, new Vector3(m.X, m.Y + v.Unit * 108 + 9 * _cam.orthographicSize / 230f, 0), show, scale);
+        }
+
+        // ---------------- aiming ----------------
+
+        void UpdateAim()
+        {
+            _pred.Clear();
+            bool on = _aiming && _active != null && _aimPower > .02f, straight = Weapons.Straight(_weapon);
+            if (on)
+            {
+                float seconds = (.35f + .25f * _aimPower) * (_world.Weather == WeatherKind.Fog ? .55f : 1f); // fog hides the path
+                _world.Predict(_active, _weapon, _aimAngle, _aimPower, seconds, _pred);
+            }
+            Vector2? mark = null;
+            if (_active != null && _active.Alive && _phase == Phase.Play && !_aiming)
+                mark = new Vector2(_active.X, _active.Y + _views[_active].Unit * 108 + 40 * Mathf.Clamp(_cam.orthographicSize / 230f, .8f, 2.6f));
+            var from = _active != null ? new Vector2(_active.X, _active.Y + World.HandY) : Vector2.zero;
+            _shots.DrawAim(on, from, _aimAngle, _aimPower, straight, _pred, mark, Comic.Team(_team), _cam.orthographicSize);
+        }
+
+        // ---------------- time of day and lights ----------------
+
+        float _dayClock, _night, _dusk;
+
+        static float Bump(float c, float at, float width)
+        {
+            float d = Mathf.Abs(c - at); d = Mathf.Min(d, 1f - d);
+            return Mathf.Exp(-d * d / (width * width));
+        }
+
+        /// <summary>A day lasts 14 turns: day, sunset, night, dawn.</summary>
+        static void DayTargets(float c, out float night, out float dusk)
+        {
+            night = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.55f, .65f, c)) * (1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.86f, .94f, c)));
+            dusk = Mathf.Clamp01(Bump(c, .52f, .06f) + Bump(c, .96f, .045f) * .8f) * (1f - night * .7f);
+        }
+
+        static string TimeOfDayName(float c)
+        {
+            DayTargets(c, out float n, out float d);
+            if (n > .5f) return "Ночь";
+            if (d > .4f) return c > .75f || c < .1f ? "Рассвет" : "Закат";
+            return c < .3f ? "Утро" : "День";
+        }
+
+        static readonly Color Warm = new Color(1f, .78f, .42f), FireC = new Color(1f, .55f, .2f);
+
+        void UpdateDaylight(float dt)
+        {
+            DayTargets(_dayClock, out float nT, out float dT);
+            float f = 1f - Mathf.Exp(-dt * .7f);
+            _night = Mathf.Lerp(_night, nT, f); _dusk = Mathf.Lerp(_dusk, dT, f);
+            if (!_light.On) return;
+            foreach (var p in _scenery.Lamps) _light.Add(p, 165f, Warm, 1.15f);
+            foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, FireC, 1f + .15f * Mathf.Sin(Time.time * 13f + b.Id));
+            foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 78f, FireC, .9f);
+            foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
+            foreach (var m in _world.Moles) if (m.Alive && !m.Drowned) _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 125f : 74f, new Color(1f, .95f, .75f), m == _active ? 1f : .7f);
+        }
+
+        // ---------------- camera ----------------
+
+        Vector2 _at;                    // where the camera is without the shaking
+        bool _followUser, _autoWide;    // the player moved the camera; a shot or falling debris needs a wider view
+        float _zoom = 185f, _wide = 360f;
+        bool InMenu => _phase == Phase.Menu;
+
+        void JumpCamera()
+        {
+            _followUser = false; _zoom = 185f; _autoWide = false; _wide = 360;
+            _at = _active != null ? new Vector2(_active.X, _active.Y + 60) : new Vector2(_map.Mask.Width * .5f, _map.Ground + 200);
+            _cam.orthographicSize = InMenu ? 430 : 260;
+            if (InMenu) _at = new Vector2(_map.Mask.Width * .5f, _map.Ground + 230);
+            _cam.transform.position = new Vector3(_at.x, _at.y, -10);
+        }
+
+        void UpdateCamera(float dt)
+        {
+            if (InMenu)
+            {
+                // A slow drift over the burning city.
+                float t = Time.time * .035f;
+                _at = new Vector2(_map.Mask.Width * .5f + Mathf.Sin(t) * 330, _map.Ground + 235 + Mathf.Sin(t * 1.7f) * 26);
+                _cam.orthographicSize = 430; _cam.transform.position = new Vector3(_at.x, _at.y, -10);
+                return;
+            }
+            float want = _zoom;
+            if (!_followUser)
+            {
+                // What to watch, most exciting first: shots in the air, falling debris, moles
+                // sent flying, then the blast site until the turn is over, then the active mole.
+                Vector2 target = _at; Vector2? biggest = null; float bigMass = 0;
+                foreach (var f in _world.Islands) if (f.Island.Count > bigMass) { bigMass = f.Island.Count; biggest = new Vector2(f.X, f.Y); }
+                foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
+                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive);
+                Projectile shot = null;
+                foreach (var p in _world.Projectiles) if (p.Type is not (WeaponType.Flame or WeaponType.Foam or WeaponType.FoamBlob)) { shot = p; break; }
+                bool afterShot = _shotFired || _phase is Phase.Settle or Phase.GameOver;
+                _autoWide = shot != null || biggest != null || flying != null;
+                _wide = 360;
+                if (shot != null)
+                {
+                    float v = Mathf.Sqrt(shot.VX * shot.VX + shot.VY * shot.VY);
+                    // Looks a little ahead of the shot; bombers are waited for near the ground.
+                    target = new Vector2(shot.X + shot.VX * .16f, shot.Y + shot.VY * .10f);
+                    if (shot.Y > _map.Mask.Height - 200) target.y = Mathf.Min(target.y, _at.y + 260);
+                    _wide = Mathf.Lerp(330, 430, v / 900f);
+                }
+                else if (biggest != null) { target = biggest.Value; _wide = 400; }
+                else if (flying != null) target = new Vector2(flying.X, flying.Y);
+                else if (_phase == Phase.GameOver && _winner >= 0) { var m = _world.Moles.Find(q => q.Team == _winner && q.Alive); if (m != null) { target = new Vector2(m.X, m.Y + 50); want = 150; } }
+                else if (afterShot && _lastBlastTime > _turnStart && !Bursting) target = _lastBlast + new Vector2(0, 40);
+                else if (_active != null)
+                {
+                    target = new Vector2(_active.X, _active.Y + 60);
+                    if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255), Mathf.Clamp01(_aimPower * 1.6f)); }
+                }
+                if (_autoWide) want = Mathf.Max(_zoom, _wide);
+                _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
+            }
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, want, 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
+            ClampCamera();
+
+            // Shake (visual only): grows with its square, so small knocks stay small.
+            Vector2 off = default;
+            if (_vfx.Shake > .01f && Settings.Shake)
+            {
+                float s = _vfx.Shake * _vfx.Shake * _cam.orthographicSize * .055f, t = Time.unscaledTime * 31f;
+                off = new Vector2(Mathf.PerlinNoise(t, 1.7f) - .5f, Mathf.PerlinNoise(4.1f, t) - .5f) * (2 * s);
+            }
+            _cam.transform.position = new Vector3(_at.x + off.x, _at.y + off.y, -10);
+        }
+
+        void ClampCamera()
+        {
+            float h = _cam.orthographicSize, w = h * _cam.aspect, W = _world.Mask.Width, H = _world.Mask.Height;
+            _at.x = w * 2 >= W + 500 ? W / 2 : Mathf.Clamp(_at.x, w - 250, W + 250 - w);
+            _at.y = h * 2 >= H + 60 ? H / 2 : Mathf.Clamp(_at.y, h - 60, Mathf.Max(h - 60, H - h));
+        }
+
+        // ---------------- plates ----------------
+
+        string _said; float _saidUntil;
+        /// <summary>A short remark in the hint line.</summary>
+        void Say(string s) { _said = s; _saidUntil = Time.time + 1.8f; }
+
+        void UpdateHud(float dt)
+        {
+            bool match = _phase is not (Phase.Menu or Phase.Loading) && !(_phase == Phase.GameOver && _overShown);
+            if (_hud.Match.gameObject.activeSelf != match) _hud.Match.gameObject.SetActive(match);
+            bool mine = !BotTurn && _phase is Phase.Play or Phase.Retreat && !BotTurn;
+            _hud.ShowControls(mine, Time.unscaledDeltaTime);
+            _hud.SetTimer(Mathf.CeilToInt(Mathf.Max(0, _timer)), _phase == Phase.Retreat || _timer <= 6, _phase is Phase.Settle or Phase.GameOver);
+            _hud.SetWind(_world.Wind, _world.Weather);
+            _hud.SetTurn(Level != null ? $"ХОД {_turns[0]}/{Level.Turns}" : $"ХОД {Mathf.Max(_turns[0], _turns[1])}");
+            int red = 0, blue = 0;
+            foreach (var m in _world.Moles) if (m.Alive) { if (m.Team == 0) red += Mathf.Max(0, m.Hp); else blue += Mathf.Max(0, m.Hp); }
+            _hud.SetTeams(red / (float)Mathf.Max(1, _fullHp[0]), blue / (float)Mathf.Max(1, _fullHp[1]));
+
+            if (_phase != Phase.Play || _shotFired || BotTurn) _hud.WeaponMenuGo.SetActive(false);
+            _hud.SetWeapon(_weapon, _weapon == WeaponType.Soda ? "×" + _world.SodaLeft[_team] : "");
+            _hud.SetFuse(_fuse, _weapon == WeaponType.Grenade && !_hud.WeaponMenuGo.activeSelf && _phase == Phase.Play);
+            _hud.SetHint(Hint());
+
+            // Hits on one mole add up for a moment before the number flies off.
+            foreach (var m in _world.Moles)
+            {
+                if (!_hurt.TryGetValue(m, out var h) || h.Sum == 0) continue;
+                if (Time.time - h.Last < .16f && Time.time - h.First < .7f) continue;
+                _hud.Popup("-" + h.Sum, new Vector3(m.X, m.Y + 74, 0), h.Sum >= 40 ? Comic.Hex("ff6a4a") : Comic.Yellow, h.Sum >= 40 ? 78 : h.Sum >= 20 ? 62 : 48);
+                _hurt.Remove(m);
+            }
+            _hud.Tick(_cam, dt);
+            UpdateAmbience();
+        }
+
+        string Hint()
+        {
+            if (Time.time < _saidUntil) return _said;
+            if (_menu.Open || _phase is Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
+            if (_phase == Phase.Retreat) return BotTurn ? null : Bursting ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
+            if (BotTurn) return null;
+            if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
+            if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;
+            if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
+            if (_timer > TurnTime - 6f) return "Тяните от крота назад, чтобы прицелиться";
+            return null;
+        }
+
+        // ---------------- time and background sounds ----------------
+
+        float _slowUntil;
+        int _lastTickSecond = -1;
+        /// <summary>A short slow-motion beat on a mighty hit (real seconds).</summary>
+        void SlowMo(float seconds) { _slowUntil = Mathf.Max(_slowUntil, Time.unscaledTime + seconds); }
+
+        void UpdateTimeScale()
+        {
+            if (_hud.PauseGo.activeSelf || _hud.SettingsGo.activeSelf && Time.timeScale == 0f) return;
+            Time.timeScale = Time.unscaledTime < _slowUntil ? .3f : 1f;
+        }
+
+        void UpdateAmbience()
+        {
+            if (Sound.I == null) return;
+            int fires = _world.GroundFires.Count;
+            foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) fires++;
+            Sound.I.FireLevel = Mathf.Clamp01(fires / 6f) * (_menu.Open ? .3f : 1f);
+            Sound.I.RainLevel = _menu.Open ? 0 : _weather.Rain; Sound.I.WindLevel = _menu.Open ? .25f : Mathf.Clamp01(Mathf.Abs(_world.Wind) / 10f);
+            bool fuse = false;
+            foreach (var p in _world.Projectiles) if (p.Type is WeaponType.Dynamite or WeaponType.Grenade or WeaponType.Rat or WeaponType.Molotov) { fuse = true; break; }
+            Sound.I.FuseLevel = fuse ? 1f : 0f;
+            int sec = Mathf.CeilToInt(_timer);
+            if (_phase == Phase.Play && !BotTurn && sec <= 5 && sec > 0 && sec != _lastTickSecond) Sound.Ui("tick", .8f);
+            _lastTickSecond = sec;
+        }
+    }
+}

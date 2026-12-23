@@ -1,0 +1,314 @@
+using System.Collections.Generic;
+using Krotoboom.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+
+namespace Krotoboom.Game
+{
+    /// <summary>Fingers, mouse and keys: aiming like a slingshot, moving the camera, pressing plates.</summary>
+    public sealed partial class GameManager
+    {
+        struct Ptr { public int Id; public Vector2 Pos; public bool Began, Ended; }
+        readonly List<Ptr> _ptrs = new List<Ptr>(), _free = new List<Ptr>();
+        readonly HashSet<int> _uiPointers = new HashSet<int>();
+        int _aimPointer = int.MinValue, _panPointer = int.MinValue, _tapPointer = int.MinValue;
+        bool _aiming;
+        float _aimAngle, _aimPower, _pinchDist, _tapStartTime, _lastJumpTap = -1;
+        Vector2 _lastPan, _tapStart;
+        int _walkDir;
+        bool _jumpQueued, _flipQueued;
+
+        void CollectPointers()
+        {
+            _ptrs.Clear();
+            foreach (var t in Touch.activeTouches)
+            {
+                var ph = t.phase;
+                _ptrs.Add(new Ptr
+                {
+                    Id = t.touchId, Pos = t.screenPosition,
+                    Began = ph == UnityEngine.InputSystem.TouchPhase.Began,
+                    Ended = ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled
+                });
+            }
+            if (_ptrs.Count == 0 && Mouse.current != null)
+            {
+                var m = Mouse.current;
+                if (m.leftButton.isPressed || m.leftButton.wasReleasedThisFrame)
+                    _ptrs.Add(new Ptr { Id = -1, Pos = m.position.ReadValue(), Began = m.leftButton.wasPressedThisFrame, Ended = m.leftButton.wasReleasedThisFrame });
+                float scroll = m.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > .01f) _zoom = Mathf.Clamp(_zoom * (scroll > 0 ? .9f : 1.1f), 120f, 1300f);
+            }
+        }
+
+        void HandleInput()
+        {
+            CollectPointers();
+            _walkDir = 0;
+            var kb = Keyboard.current;
+            bool back = kb != null && kb.escapeKey.wasPressedThisFrame; // also the Back key of a phone
+            if (HandlePanels(back)) return;
+            if (_menu.Open) { HandleMenu(back); return; }
+            if (_phase == Phase.GameOver) return;
+            if (back) { SetPaused(true); return; }
+
+            if (_phase == Phase.Curtain)
+            {
+                foreach (var p in _ptrs) if (p.Began) { if (_hud.BtnPause.Tap(p.Pos)) SetPaused(true); else { LiftCurtain(); Sound.Ui("click", .6f); } break; }
+                if (kb != null && kb.spaceKey.wasPressedThisFrame) LiftCurtain();
+                return;
+            }
+
+            bool canAct = (_phase == Phase.Play || _phase == Phase.Retreat) && !BotTurn;
+            bool pouring = canAct && Bursting;
+
+            // Pinch zoom with two fingers that press nothing.
+            _free.Clear();
+            foreach (var p in _ptrs) if (!_uiPointers.Contains(p.Id) && p.Id != _aimPointer && !(p.Began && IsOverUi(p.Pos))) _free.Add(p);
+            if (_free.Count >= 2)
+            {
+                float d = Vector2.Distance(_free[0].Pos, _free[1].Pos); Vector2 mid = (_free[0].Pos + _free[1].Pos) * .5f;
+                if (_pinchDist > 0)
+                {
+                    ZoomAt(mid, Mathf.Clamp(_zoom * _pinchDist / Mathf.Max(1, d), 120f, 1300f));
+                    Pan(mid - _lastPan);
+                }
+                _pinchDist = d; _lastPan = mid;
+                _panPointer = _tapPointer = int.MinValue;
+            }
+            else _pinchDist = 0;
+
+            foreach (var p in _ptrs)
+            {
+                if (p.Began)
+                {
+                    bool near = canAct && CanFire && _aimPointer == int.MinValue && NearActive(p.Pos);
+                    if (IsOverUi(p.Pos)) { _uiPointers.Add(p.Id); OnUiTap(p.Pos); }
+                    else if (pouring && _aimPointer == int.MinValue) _aimPointer = p.Id; // the hose is still running: swing it round
+                    else if (near && _hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false);
+                    else if (near && Weapons.Placed(_weapon)) Fire();       // put it down at the mole's feet
+                    else if (near && Weapons.Aimed(_weapon)) { _aimPointer = p.Id; _aiming = true; _aimPower = 0; _hud.WeaponMenuGo.SetActive(false); }
+                    else if (_free.Count < 2)
+                    {
+                        _panPointer = p.Id; _lastPan = p.Pos;
+                        _tapPointer = p.Id; _tapStart = p.Pos; _tapStartTime = Time.unscaledTime;
+                    }
+                }
+
+                if (_uiPointers.Contains(p.Id))
+                {
+                    if (canAct && !p.Ended && _hud.BtnLeft.Hit(p.Pos)) _walkDir = -1;
+                    if (canAct && !p.Ended && _hud.BtnRight.Hit(p.Pos)) _walkDir = 1;
+                }
+                else if (p.Id == _aimPointer)
+                {
+                    UpdateAim(p.Pos);
+                    if (!_aiming && pouring && _aimPower > .06f) _world.Steer(_active, _aimAngle, _aimPower);
+                    if (p.Ended)
+                    {
+                        _aimPointer = int.MinValue;
+                        bool shoot = _aiming && _aimPower > .06f && _phase == Phase.Play;
+                        _aiming = false;
+                        if (shoot) Fire();
+                    }
+                }
+                else if (p.Id == _panPointer && _free.Count < 2)
+                {
+                    Vector2 delta = p.Pos - _lastPan;
+                    if (_followUser || (p.Pos - _tapStart).magnitude > Screen.height * .012f) { Pan(delta); _lastPan = p.Pos; }
+                }
+
+                if (p.Ended && p.Id == _tapPointer)
+                {
+                    _tapPointer = int.MinValue;
+                    if (Vector2.Distance(p.Pos, _tapStart) < Screen.height * .03f && Time.unscaledTime - _tapStartTime < .5f) OnMapTap(p.Pos, canAct);
+                }
+                if (p.Ended)
+                {
+                    _uiPointers.Remove(p.Id);
+                    if (p.Id == _panPointer) _panPointer = int.MinValue;
+                }
+            }
+            if (_ptrs.Count == 0) { _uiPointers.Clear(); _panPointer = _tapPointer = int.MinValue; if (_aimPointer != int.MinValue) { _aimPointer = int.MinValue; _aiming = false; } }
+
+            // Keyboard (editor and desktop testing)
+            if (kb != null && canAct)
+            {
+                if (kb.leftArrowKey.isPressed || kb.aKey.isPressed) _walkDir = -1;
+                if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) _walkDir = 1;
+                if (kb.enterKey.wasPressedThisFrame) _jumpQueued = true;
+                if (kb.backspaceKey.wasPressedThisFrame) _flipQueued = true;
+            }
+        }
+
+        void Pan(Vector2 pixels)
+        {
+            float k = _cam.orthographicSize * 2f / Screen.height;
+            _at -= pixels * k; _followUser = true;
+        }
+
+        void ZoomAt(Vector2 screen, float zoom)
+        {
+            // What is under the fingers stays there.
+            Vector2 off = (screen - new Vector2(Screen.width, Screen.height) * .5f) * (2f / Screen.height);
+            _at += off * (_cam.orthographicSize - zoom);
+            _zoom = zoom; _cam.orthographicSize = zoom; _followUser = true;
+        }
+
+        bool IsOverUi(Vector2 s)
+        {
+            if (_hud.WeaponMenuGo.activeSelf && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_hud.WeaponMenuGo.transform, s, Ui.HitCamera)) return true;
+            return _hud.BtnLeft.Hit(s) || _hud.BtnRight.Hit(s) || _hud.BtnJump.Hit(s) || _hud.BtnWeapon.Hit(s) || _hud.BtnFuse.Hit(s) || _hud.BtnSkip.Hit(s) || _hud.BtnPause.Hit(s);
+        }
+
+        void OnMapTap(Vector2 screen, bool canAct)
+        {
+            if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
+            if (!canAct || !CanFire || !Weapons.Targeted(_weapon)) return;
+            var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
+            CallAt(w.x, w.y);
+        }
+
+        void OnUiTap(Vector2 s)
+        {
+            if (_hud.BtnPause.Tap(s)) { SetPaused(true); return; }
+            if (BotTurn) return;
+            if (_hud.WeaponMenuGo.activeSelf)
+            {
+                for (int i = 0; i < _hud.BtnWeapons.Length; i++)
+                    if (_hud.BtnWeapons[i].Tap(s) && CanFire)
+                    {
+                        if (!AllowedWeapon(Hud.MenuWeapons[i])) { Sound.Ui("deny"); return; }
+                        _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select"); return;
+                    }
+            }
+            bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
+            if (canAct && _hud.BtnJump.Tap(s))
+            {
+                if (_active != null && _active.Grounded) Sound.At("jump", new Vector2(_active.X, _active.Y), .7f);
+                if (Time.time - _lastJumpTap < .3f) _flipQueued = true; else _jumpQueued = true;
+                _lastJumpTap = Time.time;
+            }
+            if (canAct) { _hud.BtnLeft.Tap(s); _hud.BtnRight.Tap(s); }
+            if (CanFire && _hud.BtnWeapon.Tap(s))
+            {
+                if (_hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false); else _hud.OpenArsenal(AllowedWeapon, Weapons.Def(_weapon).Hint);
+                Sound.Ui("pop"); return;
+            }
+            if (_phase == Phase.Play && _hud.BtnFuse.Tap(s)) { _fuse = _fuse % 5 + 1; Sound.Ui("click"); }
+            if (CanFire && _hud.BtnSkip.Tap(s)) { Settle(); Sound.Ui("click"); }
+        }
+
+        bool AllowedWeapon(WeaponType w) => w != WeaponType.Soda || _world.SodaLeft[_team] > 0;
+
+        bool NearActive(Vector2 screen)
+        {
+            if (_active == null || !_active.Alive) return false;
+            Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.Y + World.HandY, 0));
+            return Vector2.Distance(ms, screen) < Screen.height * .12f; // a generous finger
+        }
+
+        void UpdateAim(Vector2 finger)
+        {
+            Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.Y + World.HandY, 0));
+            Vector2 pull = ms - finger; // slingshot: pull back to shoot forward
+            float len = pull.magnitude;
+            if (len < Screen.height * .03f) { _aimPower = 0; return; }
+            _aimAngle = Mathf.Atan2(pull.y, pull.x);
+            _aimPower = Mathf.Clamp01(len / (Screen.height * .32f));
+            Face(_aimAngle);
+        }
+
+        void Face(float angle) { if (Mathf.Abs(Mathf.Cos(angle)) > .05f) _active.Facing = Mathf.Cos(angle) > 0 ? 1 : -1; }
+
+        // ---------------- menu, pause, settings ----------------
+
+        void ShowMenu()
+        {
+            _phase = Phase.Menu;
+            _menu.ShowMain();
+            Sound.I?.PlayMusic("menu");
+        }
+
+        void HandleMenu(bool back)
+        {
+            var act = MenuAct.None;
+            foreach (var p in _ptrs) if (p.Began) { act = _menu.Tap(p.Pos); break; }
+            if (back && !_menu.Back()) act = _menu.OnDays || _menu.OnResult ? MenuAct.Home : MenuAct.None;
+            if (act == MenuAct.None) return;
+            Sound.Ui("click");
+            int seed = System.Environment.TickCount;
+            switch (act)
+            {
+                case MenuAct.Settings: OpenSettings(false); break;
+                case MenuAct.Campaign or MenuAct.Levels: _menu.ShowDays(); break;
+                case MenuAct.VsBot: Open(new MatchSetup { VsBot = true, Seed = seed }, false); break;
+                case MenuAct.HotSeat: Open(new MatchSetup { VsBot = false, Seed = seed }, false); break;
+                case MenuAct.Play: Open(new MatchSetup { VsBot = true, Seed = seed, Level = _menu.Picked }, false); break;
+                case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Seed = seed, Level = Level }, false); break;
+                case MenuAct.Next: _menu.ShowDays(); _menu.ShowCard(Campaign.Days[Level.Day]); break;
+                case MenuAct.Home: if (_phase == Phase.Menu) _menu.ShowMain(); else Open(new MatchSetup { VsBot = true, Seed = seed }, true); break;
+            }
+        }
+
+        bool _settingsFromPause;
+
+        void OpenSettings(bool fromPause)
+        {
+            _settingsFromPause = fromPause;
+            _hud.PauseGo.SetActive(false);
+            _hud.RefreshSettings();
+            _hud.SettingsGo.SetActive(true);
+            Sound.Ui("pop");
+        }
+        void CloseSettings() { _hud.SettingsGo.SetActive(false); if (_settingsFromPause) _hud.PauseGo.SetActive(true); Sound.Ui("click"); }
+
+        void SetPaused(bool on)
+        {
+            _hud.PauseGo.SetActive(on);
+            Time.timeScale = on ? 0f : 1f;
+            _aiming = false; _aimPointer = int.MinValue; _uiPointers.Clear();
+            Sound.Ui(on ? "pop" : "click");
+        }
+
+        void OnApplicationPause(bool away)
+        {
+            if (away && _world != null && !_menu.Open && (_phase == Phase.Play || _phase == Phase.Retreat) && !_hud.PauseGo.activeSelf && !_hud.SettingsGo.activeSelf) SetPaused(true);
+        }
+
+        /// <summary>Taps on the pause or settings panel. Returns true when one of them is open.</summary>
+        bool HandlePanels(bool back)
+        {
+            if (!_hud.SettingsGo.activeSelf && !_hud.PauseGo.activeSelf) return false;
+            if (back) { if (_hud.SettingsGo.activeSelf) CloseSettings(); else SetPaused(false); return true; }
+            foreach (var p in _ptrs)
+            {
+                if (!p.Began) continue;
+                var s = p.Pos;
+                if (_hud.SettingsGo.activeSelf)
+                {
+                    bool changed = true;
+                    if (_hud.BtnMusic.Tap(s)) Settings.Music = !Settings.Music;
+                    else if (_hud.BtnSfx.Tap(s)) Settings.Sfx = !Settings.Sfx;
+                    else if (_hud.BtnVibro.Tap(s)) { Settings.Vibration = !Settings.Vibration; Sound.Vibrate(); }
+                    else if (_hud.BtnShake.Tap(s)) Settings.Shake = !Settings.Shake;
+                    else if (_hud.BtnHints.Tap(s)) Settings.Hints = !Settings.Hints;
+                    else if (_hud.BtnMusicMinus.Tap(s)) Settings.MusicVolume = Mathf.Round(Settings.MusicVolume * 10 - 1) / 10f;
+                    else if (_hud.BtnMusicPlus.Tap(s)) Settings.MusicVolume = Mathf.Round(Settings.MusicVolume * 10 + 1) / 10f;
+                    else if (_hud.BtnSfxMinus.Tap(s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 - 1) / 10f;
+                    else if (_hud.BtnSfxPlus.Tap(s)) Settings.SfxVolume = Mathf.Round(Settings.SfxVolume * 10 + 1) / 10f;
+                    else if (_hud.BtnSettingsDone.Tap(s)) { CloseSettings(); changed = false; }
+                    else changed = false;
+                    if (changed) { _hud.RefreshSettings(); Sound.Ui("click"); }
+                }
+                else if (_hud.BtnResume.Tap(s)) SetPaused(false);
+                else if (_hud.BtnPauseSettings.Tap(s)) OpenSettings(true);
+                else if (_hud.BtnRestart.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = _setup.VsBot, Seed = System.Environment.TickCount, Level = Level }, false); }
+                else if (_hud.BtnToMenu.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = true, Seed = System.Environment.TickCount }, true); }
+                break;
+            }
+            return true;
+        }
+    }
+}

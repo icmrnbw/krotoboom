@@ -39,13 +39,14 @@ namespace Krotoboom.Game
         static readonly Color32 White = SpriteMesh.White;
         static readonly Color32 Ember0 = Comic.Hex("ffd16e"), Ember1 = Comic.Hex("f0972e"), Ember2 = Comic.Hex("d2342a"), SmokeGrey = Comic.Hex("8d8171"), Pale = Comic.Hex("f4e6c4"), InkC = Comic.Ink;
 
-        public Vfx(Transform parent)
+        /// <param name="lift">Added to every drawing order: effects of the menu lie above the whole match.</param>
+        public Vfx(Transform parent, int lift = 0)
         {
             var mat = Comic.Mat("fx");
             int[] order = { Order.FxBack, Order.FxMid, Order.FxFront, Order.FxTop };
-            for (int i = 0; i < 4; i++) _mesh[i] = new SpriteMesh("Fx" + i, parent, mat, order[i]);
-            _wordMesh = new SpriteMesh("Words", parent, Comic.Mat("words"), Order.Words);
-            _impactMesh = new SpriteMesh("Impact", parent, mat, Order.Specks + 1);
+            for (int i = 0; i < 4; i++) _mesh[i] = new SpriteMesh("Fx" + i, parent, mat, order[i] + lift);
+            _wordMesh = new SpriteMesh("Words", parent, Comic.Mat("words"), Order.Words + lift);
+            _impactMesh = new SpriteMesh("Impact", parent, mat, Order.Specks + 1 + lift);
         }
 
         public void Destroy() { foreach (var m in _mesh) m.Destroy(); _wordMesh.Destroy(); _impactMesh.Destroy(); }

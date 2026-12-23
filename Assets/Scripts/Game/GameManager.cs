@@ -318,6 +318,7 @@ namespace Krotoboom.Game
             if (Mathf.Abs(dt - World.Dt) < .004f) dt = World.Dt;   // a steady picture on a steady screen
             HandleInput();
             if (_phase == Phase.Loading) return;
+            if (Time.time < _debugWalkUntil) _walkDir = _debugWalk;
             if (_phase == Phase.Curtain) { _curtainAuto -= dt; if (_curtainAuto <= 0) LiftCurtain(); }
             if (_phase == Phase.Play && BotTurn && !_shotFired) BotUpdate(dt);
 

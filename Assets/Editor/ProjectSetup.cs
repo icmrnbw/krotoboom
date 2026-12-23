@@ -19,7 +19,9 @@ namespace Krotoboom.EditorTools
         {
             PlayerSettings.companyName = CompanyName;
             PlayerSettings.productName = ProductName;
-            PlayerSettings.bundleVersion = "0.14.0";
+            PlayerSettings.bundleVersion = "0.15.0";
+            // The pictures are flat inks mixed like on paper: blending and colours as in any paint program.
+            PlayerSettings.colorSpace = ColorSpace.Gamma;
 
             var android = NamedBuildTarget.Android;
             PlayerSettings.SetApplicationIdentifier(android, AndroidPackage);
@@ -27,7 +29,7 @@ namespace Krotoboom.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
-            PlayerSettings.Android.bundleVersionCode = 19;
+            PlayerSettings.Android.bundleVersionCode = 20;
 
             // Landscape game: lock to landscape both ways.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

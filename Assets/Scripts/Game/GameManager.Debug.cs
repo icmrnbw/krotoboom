@@ -1,0 +1,53 @@
+using Krotoboom.Core;
+using UnityEngine;
+
+namespace Krotoboom.Game
+{
+    /// <summary>Handles for the automatic tests and for taking pictures.</summary>
+    public sealed partial class GameManager
+    {
+        public bool IsReady => _phase != Phase.Loading && _world != null;
+        public World SimWorld => _world;
+        public GameMap Map => _map;
+        public Camera Cam => _cam;
+        public Hud HudView => _hud;
+        public Menu MenuView => _menu;
+        public Canvas HudCanvas => _hud.Root.GetComponent<Canvas>();
+        public Mole ActiveMole => _active;
+        public bool IsBotTurn => BotTurn;
+        public bool ShotFired => _shotFired;
+        public bool IsAiming => _aiming;
+        public bool IsOver => _phase == Phase.GameOver;
+        public string PhaseName => _phase.ToString();
+        public int Team => _team;
+        public Vfx Fx => _vfx;
+        public MoleView ViewOf(Mole m) => _views[m];
+
+        public void DebugMatch(LevelDef level, bool vsBot, int seed = 1) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed }, false);
+        public void DebugNewMatch(bool vsBot) => DebugMatch(null, vsBot, System.Environment.TickCount);
+        public void DebugMenu() => NewMatch(new MatchSetup { VsBot = true, Seed = 5 }, true);
+        public void DebugDismissCurtain()
+        {
+            if (_phase == Phase.Menu) { _setup.VsBot = false; _menu.Hide(); BeginTurn(); JumpCamera(); }
+            LiftCurtain();
+        }
+        public void DebugSkip() { if (_phase == Phase.Play) Settle(); }
+        public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; if (_active != null) Face(angle); }
+        public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; if (_active != null) Face(angle); Fire(); }
+        public void DebugCall(WeaponType w, float x, float y) { _weapon = w; _aiming = false; CallAt(x, y); }
+        public void DebugWeapon(WeaponType w, bool menu) { _weapon = w; if (menu) _hud.OpenArsenal(AllowedWeapon, Weapons.Def(w).Hint); else _hud.WeaponMenuGo.SetActive(false); }
+        public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _at = at; }
+        public void DebugFollow(float zoom = 185) { _followUser = false; _zoom = zoom; }
+        public void DebugSettings(bool open) { if (open) OpenSettings(false); else _hud.SettingsGo.SetActive(false); }
+        public void DebugPause(bool on) => SetPaused(on);
+        public void DebugDayTime(float c) { _dayClock = c; DayTargets(c, out _night, out _dusk); }
+        public void DebugWeather(WeatherKind k) { _world.Weather = k; _weather.Set(k, true); }
+        public void DebugStrike(float x) => _world.Strike(x);
+        public void DebugWalk(int dir, float seconds) { _debugWalk = dir; _debugWalkUntil = Time.time + seconds; }
+        int _debugWalk; float _debugWalkUntil;
+        public void DebugJump() => _jumpQueued = true;
+        public void DebugResult(MatchResult r) { _phase = Phase.GameOver; _overShown = true; _winner = r.Winner; _hud.Curtain.SetActive(false); _menu.ShowResult(r); }
+        public void DebugFreezeTimer() => _timer = 9999;
+        public void DebugTurn(int team) { _team = team; _active = _world.Moles.Find(m => m.Team == team && m.Alive); }
+    }
+}

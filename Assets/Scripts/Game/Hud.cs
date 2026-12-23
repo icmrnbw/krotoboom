@@ -35,6 +35,10 @@ namespace Krotoboom.Game
         public readonly RectTransform Root;
         /// <summary>Plates and buttons of the match; hidden behind the menu.</summary>
         public readonly RectTransform Match;
+        /// <summary>The screens around the match go here.</summary>
+        public readonly RectTransform Menus;
+        /// <summary>Buttons at the bottom: slide away when there is nothing to press.</summary>
+        public readonly RectTransform Controls;
         readonly RectTransform _tags, _pops;
         public Btn BtnLeft, BtnRight, BtnJump, BtnWeapon, BtnFuse, BtnSkip, BtnPause;
         public readonly Btn[] BtnWeapons = new Btn[MenuWeapons.Length];
@@ -54,9 +58,10 @@ namespace Krotoboom.Game
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
             Root = go.GetComponent<RectTransform>();
             _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
-            Match = Ui.Fill(Root, "Match");
+            Match = Ui.Fill(Root, "Match"); Controls = Ui.Fill(Match, "Controls");
             BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain();
             _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
+            Menus = Ui.Fill(Root, "Menus");
             Frame();
             BuildPause(); BuildSettings();
         }
@@ -138,6 +143,16 @@ namespace Krotoboom.Game
                     }
         }
 
+        float _slide = 1;
+        /// <summary>Brings the buttons in or sends them away.</summary>
+        public void ShowControls(bool on, float dt)
+        {
+            _slide = Mathf.MoveTowards(_slide, on ? 0 : 1, dt * 4.5f);
+            if (Controls.gameObject.activeSelf != _slide < 1) Controls.gameObject.SetActive(_slide < 1);
+            float y = -330 * _slide * _slide * (3 - 2 * _slide);
+            Controls.offsetMin = new Vector2(0, y); Controls.offsetMax = new Vector2(0, y);
+        }
+
         public void SetTeams(float red, float blue) { _barAt[0] = red; _barAt[1] = blue; }
 
         int _lastSec = -1;
@@ -181,15 +196,15 @@ namespace Krotoboom.Game
         void BuildButtons()
         {
             Vector2 bl = Vector2.zero, br = new Vector2(1, 0);
-            BtnLeft = Ui.Button(Match, bl, new Vector2(112, 112), new Vector2(156, 156), icon: "ic_left", iconSize: .5f, alpha: .88f);
-            BtnRight = Ui.Button(Match, bl, new Vector2(284, 112), new Vector2(156, 156), icon: "ic_right", iconSize: .5f, alpha: .88f);
-            BtnJump = Ui.Button(Match, br, new Vector2(-112, 112), new Vector2(156, 156), icon: "ic_up", iconSize: .54f, alpha: .88f);
-            BtnWeapon = Ui.Button(Match, br, new Vector2(-398, 99), new Vector2(392, 130), alpha: .93f);
+            BtnLeft = Ui.Button(Controls, bl, new Vector2(112, 112), new Vector2(156, 156), icon: "ic_left", iconSize: .5f, alpha: .88f);
+            BtnRight = Ui.Button(Controls, bl, new Vector2(284, 112), new Vector2(156, 156), icon: "ic_right", iconSize: .5f, alpha: .88f);
+            BtnJump = Ui.Button(Controls, br, new Vector2(-112, 112), new Vector2(156, 156), icon: "ic_up", iconSize: .54f, alpha: .88f);
+            BtnWeapon = Ui.Button(Controls, br, new Vector2(-398, 99), new Vector2(392, 130), alpha: .93f);
             _weaponIcon = Ui.Pic(BtnWeapon.Rt, "wp_rocket", new Vector2(0, .5f), new Vector2(96, 0), new Vector2(148, 86));
             _weaponName = Ui.Fit(Ui.Label(BtnWeapon.Rt, "", 31, new Vector2(1, .5f), new Vector2(-108, 0), new Vector2(194, 96), Comic.Cream, TextAnchor.MiddleLeft), 18);
             _weaponNote = Ui.Label(BtnWeapon.Rt, "", 27, new Vector2(1, 0), new Vector2(-34, 24), new Vector2(60, 40), Comic.Yellow, TextAnchor.MiddleRight, true);
-            BtnSkip = Ui.Button(Match, br, new Vector2(-90, 246), new Vector2(112, 88), icon: "ic_skip", iconSize: .58f, alpha: .88f);
-            BtnFuse = Ui.Button(Match, br, new Vector2(-470, 212), new Vector2(248, 76), "Таймер 3 с", 30, alpha: .93f);
+            BtnSkip = Ui.Button(Controls, br, new Vector2(-90, 246), new Vector2(112, 88), icon: "ic_skip", iconSize: .58f, alpha: .88f);
+            BtnFuse = Ui.Button(Controls, br, new Vector2(-470, 212), new Vector2(248, 76), "Таймер 3 с", 30, alpha: .93f);
         }
 
         WeaponType _shownWeapon = (WeaponType)(-1);

@@ -25,7 +25,7 @@ namespace Krotoboom.Game
         readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
         readonly List<AudioSource> _pool = new List<AudioSource>();
         readonly Dictionary<string, float> _last = new Dictionary<string, float>();
-        AudioSource _musicA, _musicB, _fire, _fuse;
+        AudioSource _musicA, _musicB, _fire, _fuse, _rain, _wind;
         string _track;
         float _fade = 1f;
         public Camera Cam;
@@ -42,7 +42,7 @@ namespace Krotoboom.Game
         void Awake()
         {
             _musicA = NewSource(true); _musicB = NewSource(true);
-            _fire = NewSource(true); _fuse = NewSource(true);
+            _fire = NewSource(true); _fuse = NewSource(true); _rain = NewSource(true); _wind = NewSource(true);
             for (int i = 0; i < 20; i++) _pool.Add(NewSource(false));
         }
 
@@ -112,8 +112,8 @@ namespace Krotoboom.Game
         }
         AudioSource _from, _to;
 
-        /// <summary>Crackling of fires and hiss of a fuse, while there are any.</summary>
-        public float FireLevel, FuseLevel;
+        /// <summary>Crackling of fires, hiss of a fuse, rain and wind, while there are any.</summary>
+        public float FireLevel, FuseLevel, RainLevel, WindLevel;
 
         void Update()
         {
@@ -127,6 +127,8 @@ namespace Krotoboom.Game
             }
             Loop(_fire, "fire_loop", Settings.Sfx ? FireLevel * Settings.SfxVolume * 0.7f : 0f, dt);
             Loop(_fuse, "fuse", Settings.Sfx ? FuseLevel * Settings.SfxVolume * 0.5f : 0f, dt);
+            Loop(_rain, "rain_loop", Settings.Sfx ? RainLevel * Settings.SfxVolume * 0.5f : 0f, dt);
+            Loop(_wind, "wind_loop", Settings.Sfx ? WindLevel * Settings.SfxVolume * 0.35f : 0f, dt);
         }
 
         void Loop(AudioSource s, string clip, float target, float dt)
