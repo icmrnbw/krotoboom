@@ -44,7 +44,9 @@ namespace Krotoboom.Game
         readonly Spr _white = Comic.Get("white");
         readonly List<Actor> _cast = new List<Actor>();
         /// <summary>Height of the black strip they stand on, interface units from the bottom; 0 = none.</summary>
-        public float Strip = 132;
+        public float Strip = 96;
+        /// <summary>How dark everything behind them is.</summary>
+        public float Dim;
 
         public Stage(Transform parent)
         {
@@ -72,9 +74,10 @@ namespace Krotoboom.Game
             var p = cam.transform.position; float h = cam.orthographicSize, k = h / 540f * K, half = 540f / K;
             _root.position = new Vector3(p.x, p.y, 0); _root.localScale = new Vector3(k, k, 1);
             _floor.Clear();
+            float w = half * cam.aspect + 20, top = -half + Strip / K;
+            if (Dim > 0) Quad(-w, -half - 20, w, half + 20, new Color(.05f, .04f, .045f, Dim));
             if (Strip > 0)
             {
-                float w = half * cam.aspect + 20, top = -half + Strip / K;
                 Quad(-w, -half - 20, w, top + 2.2f, Comic.Ink); Quad(-w, top - .2f, w, top + .7f, Comic.Red);
             }
             _floor.Flush();
@@ -142,9 +145,9 @@ namespace Krotoboom.Game
             _main.gameObject.SetActive(true);
             _total.text = $"звёзд: {Progress.Total} из {Campaign.Days.Length * 3}";
             float w = _hud.Root.rect.width * .5f, d = Mathf.Min(250, (w - 330) / 3.2f);
-            Stage.Clear(); Stage.Strip = 132; Stage.Show(true);
-            Stage.Add("bur", -w + d * 1.75f, 118, 1); Stage.Add("kopusha", -w + d * .72f, 112, 1); Stage.Add("nyuh", -w + d * 2.75f, 108, 1);
-            Stage.Add("hvost", w - d * 1.75f, 118, -1); Stage.Add("yamka", w - d * .72f, 112, -1); Stage.Add("lopuh", w - d * 2.75f, 108, -1);
+            Stage.Clear(); Stage.Strip = 96; Stage.Dim = 0; Stage.Show(true);
+            Stage.Add("bur", -w + d * 1.75f, 84, 1); Stage.Add("kopusha", -w + d * .72f, 78, 1); Stage.Add("nyuh", -w + d * 2.75f, 74, 1);
+            Stage.Add("hvost", w - d * 1.75f, 84, -1); Stage.Add("yamka", w - d * .72f, 78, -1); Stage.Add("lopuh", w - d * 2.75f, 74, -1);
         }
 
         // ---------------- the days ----------------
@@ -217,7 +220,7 @@ namespace Krotoboom.Game
         {
             "Победить",
             l.MayLoseOne ? "Потерять не больше одного крота" : "Никого не потерять",
-            $"Справиться за {l.Turns} {Plural(l.Turns, "ход", "хода", "ходов")}",
+            $"Уложиться в {l.Turns} {Plural(l.Turns, "ход", "хода", "ходов")}",
         };
         public static string Plural(int n, string one, string few, string many)
         {
@@ -241,7 +244,6 @@ namespace Krotoboom.Game
 
         void BuildResult()
         {
-            Ui.Cover(_result, "Dim", new Color(.05f, .04f, .045f, .45f));
             _resBox = Ui.Pic(_result, "plate", Ui.Mid, new Vector2(0, 0), new Vector2(980, 820)).rectTransform;
             _resTitle = Ui.Label(_resBox, "", 88, new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(940, 110), Comic.Yellow, TextAnchor.MiddleCenter, true);
             _resSub = Ui.Label(_resBox, "", 34, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(900, 60), Comic.Bone);
@@ -275,7 +277,7 @@ namespace Krotoboom.Game
             _next.Label.text = level ? more ? "Дальше" : "К дням" : "Ещё раз";
             _again.Show(level);
             float w = _hud.Root.rect.width * .5f, x = Mathf.Min(w - 170, 490 + (w - 490) * .46f);
-            Stage.Clear(); Stage.Strip = 96; Stage.Show(true);
+            Stage.Clear(); Stage.Strip = 96; Stage.Dim = .5f; Stage.Show(true);
             if (r.Winner >= 0)
                 for (int i = 0; i < 3; i++)
                 {

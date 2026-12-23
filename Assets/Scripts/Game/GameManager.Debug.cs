@@ -47,7 +47,8 @@ namespace Krotoboom.Game
         int _debugWalk; float _debugWalkUntil;
         public void DebugJump() => _jumpQueued = true;
         public void DebugResult(MatchResult r) { _phase = Phase.GameOver; _overShown = true; _winner = r.Winner; _hud.Curtain.SetActive(false); _menu.ShowResult(r); }
-        public void DebugFreezeTimer() => _timer = 9999;
+        public void DebugFreezeTimer() => _frozen = true;
+        bool _frozen;
         public void DebugTurn(int team) { _team = team; _active = _world.Moles.Find(m => m.Team == team && m.Alive); }
     }
 }

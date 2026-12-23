@@ -120,6 +120,7 @@ namespace Krotoboom.Game
 
             _centerPlate = Ui.Pic(Match, "tag", top, new Vector2(0, -186), new Vector2(700, 54), new Color(1, 1, 1, .88f));
             _center = Ui.Label(_centerPlate.transform, "", 30, Ui.Mid, new Vector2(0, 1), new Vector2(1400, 50), Comic.Cream);
+            _centerPlate.gameObject.SetActive(false);
         }
 
         Vector2 _size;
@@ -128,7 +129,7 @@ namespace Krotoboom.Game
         {
             var s = Root.rect.size;
             if (s == _size || s.x < 10) return;
-            _size = s;
+            _size = s; LayoutArsenal(s);
             float w = Mathf.Clamp((s.x - 750) * .5f - 44, 380, 640);
             _barWidth = w - 236;
             foreach (var p in _teamPlates) p.sizeDelta = new Vector2(w, 78);
@@ -225,20 +226,35 @@ namespace Krotoboom.Game
 
         System.Func<WeaponType, bool> _allowed;
         readonly Text[] _cellName = new Text[MenuWeapons.Length];
+        RectTransform _arsenal;
         void BuildArsenal()
         {
-            const int cols = 9; const float cw = 154, ch = 122, gap = 7;
-            var panel = Ui.Pic(Match, "plate", new Vector2(.5f, 0), new Vector2(0, 208), new Vector2(cols * (cw + gap) + 54, 4 * (ch + gap) + 128), null, new Vector2(.5f, 0)).rectTransform;
-            _menuTitle = Ui.Label(panel, "ЧЕМ БАБАХНЕМ?", 38, new Vector2(0, 1), new Vector2(34, -36), new Vector2(500, 50), Comic.Yellow, TextAnchor.MiddleLeft, true, 0, new Vector2(0, .5f));
-            _menuHint = Ui.Label(panel, "", 25, new Vector2(1, 1), new Vector2(-34, -36), new Vector2(900, 50), Comic.Bone, TextAnchor.MiddleRight, false, 0, new Vector2(1, .5f));
+            _arsenal = Ui.Pic(Match, "plate", new Vector2(.5f, 0), new Vector2(0, 200), new Vector2(100, 100), null, new Vector2(.5f, 0)).rectTransform;
+            _menuTitle = Ui.Label(_arsenal, "ЧЕМ БАБАХНЕМ?", 40, new Vector2(0, 1), new Vector2(38, -42), new Vector2(500, 54), Comic.Yellow, TextAnchor.MiddleLeft, true, 0, new Vector2(0, .5f));
+            _menuHint = Ui.Label(_arsenal, "", 28, new Vector2(1, 1), new Vector2(-38, -42), new Vector2(1100, 54), Comic.Bone, TextAnchor.MiddleRight, false, 0, new Vector2(1, .5f));
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
-                int c = i % cols, r = i / cols;
-                var b = BtnWeapons[i] = Ui.Button(panel, new Vector2(.5f, 1), new Vector2((c - (cols - 1) * .5f) * (cw + gap), -68 - ch * .5f - r * (ch + gap)), new Vector2(cw, ch), plate: "plate_dim");
-                b.Icon = Ui.Pic(b.Rt, Icon(MenuWeapons[i]), Ui.Mid, new Vector2(0, 15), new Vector2(118, 64));
-                _cellName[i] = Ui.Fit(Ui.Label(b.Rt, Weapons.Name(MenuWeapons[i]), 18, new Vector2(.5f, 0), new Vector2(0, 26), new Vector2(cw - 18, 36), Comic.Cream), 12);
+                var b = BtnWeapons[i] = Ui.Button(_arsenal, new Vector2(.5f, 1), Vector2.zero, new Vector2(100, 100), plate: "plate_dim");
+                b.Icon = Ui.Pic(b.Rt, Icon(MenuWeapons[i]), Ui.Mid, new Vector2(0, 19), new Vector2(118, 64));
+                _cellName[i] = Ui.Fit(Ui.Label(b.Rt, Weapons.Name(MenuWeapons[i]), 23, new Vector2(.5f, 0), new Vector2(0, 29), new Vector2(100, 44), Comic.Cream), 14);
             }
-            WeaponMenuGo = panel.gameObject; WeaponMenuGo.SetActive(false);
+            WeaponMenuGo = _arsenal.gameObject; WeaponMenuGo.SetActive(false);
+        }
+
+        /// <summary>The arsenal takes the whole width it can get, so that the names stay readable on a phone.</summary>
+        void LayoutArsenal(Vector2 screen)
+        {
+            const int cols = 9; const float gap = 7, ch = 146;
+            float cw = Mathf.Clamp((screen.x - 170) / cols - gap, 120, 222);
+            _arsenal.sizeDelta = new Vector2(cols * (cw + gap) + 48, 4 * (ch + gap) + 102);
+            float k = Mathf.Min(1.42f, cw / 126f);
+            for (int i = 0; i < BtnWeapons.Length; i++)
+            {
+                int c = i % cols, r = i / cols; var b = BtnWeapons[i];
+                b.Rt.anchoredPosition = new Vector2((c - (cols - 1) * .5f) * (cw + gap), -78 - ch * .5f - r * (ch + gap)); b.Rt.sizeDelta = new Vector2(cw, ch);
+                b.Icon.rectTransform.sizeDelta = new Vector2(118, 64) * k;
+                _cellName[i].rectTransform.sizeDelta = new Vector2(cw - 16, 46);
+            }
         }
 
         void Cell(int i)

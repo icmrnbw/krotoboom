@@ -325,7 +325,7 @@ namespace Krotoboom.Game
             if (_phase == Phase.Play || _phase == Phase.Retreat)
             {
                 if (_phase == Phase.Retreat && Bursting) _timer = Mathf.Max(_timer, RetreatTime * .8f);
-                else _timer -= dt;
+                else if (!_frozen) _timer -= dt;
                 if (_timer <= 0) Settle();
                 // A mole that drops to zero health (a fall, fire, its own blast) dies at once and the turn ends.
                 if (_active != null && _active.Alive && _active.Hp <= 0) Kill(_active);

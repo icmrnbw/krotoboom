@@ -26,6 +26,10 @@ namespace Krotoboom.Game
         /// <summary>Colours right now.</summary>
         public Palette Now = Palette.City;
         public float Night, Dusk, Rain, Fog, Snow;
+        /// <summary>Lightning: for a blink the sky is paper and the city is ink, 0..1.</summary>
+        public float Flash;
+        /// <summary>Where the moon stands: x, y and radius in the world; radius 0 by day.</summary>
+        public Vector3 Moon;
 
         /// <param name="ground">Height of the ground the horizon lines up with.</param>
         public Scenery(World w, Transform parent, float ground, Palette day, int seed, bool city = true)
@@ -92,13 +96,20 @@ namespace Krotoboom.Game
             var cp = (Vector2)cam.transform.position;
             _view = new Rect(cp.x - w - 40, cp.y - h - 40, w * 2 + 80, h * 2 + 80);
             Now = Palette.At(Day, Dusk, Night, Rain, Fog, Snow);
+            if (Flash > 0)
+            {
+                Now.Low = Color.Lerp(Now.Low, Comic.Cream, Flash); Now.High = Color.Lerp(Now.High, Comic.Cream, Flash * .9f);
+                Now.City0 = Color.Lerp(Now.City0, Comic.Ink, Flash * .7f); Now.City1 = Color.Lerp(Now.City1, Comic.Ink, Flash); Now.Front = Color.Lerp(Now.Front, Comic.Ink, Flash);
+            }
 
             Place(_sky, cam);
             float W = _w.Mask.Width, ax = at.x - W * .5f, ay = at.y - _ground - 187;
             _skyMat.SetColor("_Low", Now.Low); _skyMat.SetColor("_High", Now.High);
             var dc = Now.Disc; dc.a = Now.DiscA; _skyMat.SetColor("_DiscColor", dc);
             float s0 = Mathf.Pow(h / 383f, .35f);
-            _skyMat.SetVector("_Disc", new Vector4(.5f - ax / (W + 2000) * .5f, .5f - ay / 4200f + Now.Moon * .16f, Now.DiscR / Mathf.Max(.8f, s0) * 1.05f, Now.Moon));
+            var disc = new Vector4(.5f - ax / (W + 2000) * .5f, .5f - ay / 4200f + Now.Moon * .16f, Now.DiscR / Mathf.Max(.8f, s0) * 1.05f, Now.Moon);
+            _skyMat.SetVector("_Disc", disc);
+            Moon = Now.Moon > .1f && Now.DiscA > .2f ? new Vector3(cp.x + (disc.x * 2 - 1) * w, cp.y + (disc.y * 2 - 1) * h, disc.z * 2 * h) : Vector3.zero;
             _skyMat.SetVector("_Shape", new Vector4(.18f - ay / 5200f, 1.0f - ay / 9000f, 118, cam.aspect));
 
             Stars(cp, w, h, t);
@@ -147,7 +158,7 @@ namespace Krotoboom.Game
                 for (int i = 0; i < _starAt.Count; i++)
                 {
                     var p = _starAt[i];
-                    float k = h * (.006f + .008f * p.z) * a * (.75f + .35f * Mathf.Sin(t * (1.3f + p.z * 3) + i));
+                    float k = h * (.008f + .012f * p.z) * a * (.75f + .35f * Mathf.Sin(t * (1.3f + p.z * 3) + i));
                     _stars.Add(_ember, cp.x + (p.x * 2 - 1) * w, cp.y + (p.y * 1.25f - .25f) * h, 45, k, k, Now.Disc);
                 }
             _stars.Flush();

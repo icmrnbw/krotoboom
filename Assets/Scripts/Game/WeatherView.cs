@@ -7,13 +7,13 @@ namespace Krotoboom.Game
     /// <summary>Rain as slanting ink strokes, snow, banks of dotted fog, lightning. Changes come over a couple of seconds.</summary>
     public sealed class WeatherView
     {
-        const int Drops = 230, Flakes = 170, Banks = 9;
-        readonly SpriteMesh _rainMesh, _fogMesh, _bolt;
+        const int Drops = 230, Flakes = 170;
+        readonly SpriteMesh _rainMesh, _bolt;
+        readonly Material _mistFar, _mistNear;
+        readonly Transform _far, _near;
         readonly Vector2[] _drop = new Vector2[Drops];
         readonly Vector3[] _flake = new Vector3[Flakes];
-        readonly Vector3[] _bank = new Vector3[Banks];
-        readonly Spr _white = Comic.Get("white"), _flakeSpr = Comic.Get("flake"), _halo = Comic.Get("halo");
-        readonly Spr[] _dust = Comic.Set("dust", 3);
+        readonly Spr _white = Comic.Get("white"), _flakeSpr = Comic.Get("flake");
         WeatherKind _kind;
         Rect _view;
         bool _ready;
@@ -24,14 +24,21 @@ namespace Krotoboom.Game
         /// <summary>White-out after a lightning strike, 0..1.</summary>
         public float Flash;
 
-        public WeatherView(Transform parent)
+        /// <param name="ground">Height of the ground: that is where mist lies thickest.</param>
+        public WeatherView(Transform parent, float ground)
         {
+            _mistFar = Comic.NewMaterial("ComicFog"); _mistNear = Comic.NewMaterial("ComicFog");
+            _mistFar.SetVector("_Bank", new Vector4(ground - 60, 1500, .50f, 3.3f)); _mistNear.SetVector("_Bank", new Vector4(ground - 60, 900, .28f, 41.7f));
+            _far = Scenery.ScreenQuad("Mist behind", parent, _mistFar, Order.Shade - 1); _near = Scenery.ScreenQuad("Mist before", parent, _mistNear, Order.Moles - 1);
             _rainMesh = new SpriteMesh("Rain", parent, Comic.Mat("fx"), Order.Rain);
-            _fogMesh = new SpriteMesh("Fog", parent, Comic.Mat("fx"), Order.Fog);
             _bolt = new SpriteMesh("Lightning", parent, Comic.Mat("fx"), Order.FxTop + 1);
         }
 
-        public void Destroy() { _rainMesh.Destroy(); _fogMesh.Destroy(); _bolt.Destroy(); }
+        public void Destroy()
+        {
+            _rainMesh.Destroy(); _bolt.Destroy();
+            Object.Destroy(_mistFar); Object.Destroy(_mistNear);
+        }
 
         static float RainOf(WeatherKind k) => k == WeatherKind.Storm ? 1f : k == WeatherKind.Rain ? .6f : 0f;
 
@@ -95,14 +102,13 @@ namespace Krotoboom.Game
                 _ready = true;
                 for (int i = 0; i < Drops; i++) _drop[i] = In(r);
                 for (int i = 0; i < Flakes; i++) { var q = In(r); _flake[i] = new Vector3(q.x, q.y, Random.value * 6); }
-                for (int i = 0; i < Banks; i++) _bank[i] = new Vector3(Random.value, Random.value, Random.value);
             }
             float z = Mathf.Pow(h / 300f, .75f);
             _rainMesh.Clear();
             RainStrokes(dt, r, z);
             SnowFlakes(dt, r, z);
             _rainMesh.Flush();
-            FogBanks(dt, r, h);
+            Mist(dt, cam);
             DrawBolt(dt);
         }
 
@@ -143,26 +149,23 @@ namespace Krotoboom.Game
             }
         }
 
-        void FogBanks(float dt, Rect r, float h)
+        float _drift;
+
+        /// <summary>Pale banks behind the buildings and thin wisps before them; the moles always stand in front of it.</summary>
+        void Mist(float dt, Camera cam)
         {
-            _fogMesh.Clear();
-            if (Fog > .02f)
+            _drift += dt * (10 - Wind * 6f);
+            bool on = Fog > .02f;
+            if (_far.gameObject.activeSelf != on) { _far.gameObject.SetActive(on); _near.gameObject.SetActive(on); }
+            if (!on) return;
+            Color c = Color.Lerp(new Color(.86f, .79f, .67f), new Color(.27f, .28f, .37f), Night);
+            var at = new Vector4(cam.transform.position.x, cam.transform.position.y, cam.orthographicSize, _drift);
+            void One(Transform q, Material m, float a, float k)
             {
-                Color c = Color.Lerp(new Color(.80f, .74f, .64f), new Color(.24f, .25f, .33f), Night);
-                c.a = .30f * Fog;
-                _fogMesh.Rect(r.xMin, r.yMin, r.xMax, r.yMax, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2, c);
-                c.a = .62f * Fog;
-                for (int i = 0; i < Banks; i++)
-                {
-                    var b = _bank[i];
-                    b.x += (Wind * .006f + .012f + .01f * b.z) * dt; b.x -= Mathf.Floor(b.x + .2f) == 0 ? 0 : 1.4f * Mathf.Sign(b.x);
-                    if (b.x > 1.2f) b.x = -.2f; else if (b.x < -.2f) b.x = 1.2f;
-                    _bank[i] = b;
-                    float k = h * (.75f + .5f * b.z);
-                    _fogMesh.Add(_halo, r.xMin + b.x * r.width, r.yMin + (.08f + .62f * b.y) * r.height, 0, k * 1.9f, k * .62f, c);
-                }
+                Scenery.Place(q, cam);
+                c.a = a; m.SetColor("_Color", c); m.SetVector("_Cam", at); m.SetVector("_Shape", new Vector4(Fog, 118, cam.aspect, k));
             }
-            _fogMesh.Flush();
+            One(_far, _mistFar, .78f, .6f); One(_near, _mistNear, .52f, 1f);
         }
     }
 }

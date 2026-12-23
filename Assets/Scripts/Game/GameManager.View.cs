@@ -39,7 +39,7 @@ namespace Krotoboom.Game
             _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water };
             _shots = new ShotView(_world, _vfx, _root) { MuzzleOf = MuzzleOf };
             _light = new Lighting(_root);
-            _weather = new WeatherView(_root);
+            _weather = new WeatherView(_root, _map.Ground);
             _weather.Set(_world.Weather, true);
             DayTargets(_dayClock, out _night, out _dusk);
             var count = new int[2];
@@ -78,6 +78,7 @@ namespace Krotoboom.Game
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
             _vfx.Wind = _weather.Wind = _world.Wind;
             _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
+            _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= 1 - _scenery.Flash * .8f;
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
             _shots.Update(dt);
             UpdateDaylight(dt);
@@ -85,7 +86,7 @@ namespace Krotoboom.Game
             _scenery.Update(dt, _cam, _at);
             _weather.Update(dt, _cam);
             _light.Update(dt, _cam);
-            if (_weather.Flash > .5f) _hud.Flash(_weather.Flash * .55f);
+            if (_weather.Flash > .8f) _hud.Flash(_weather.Flash * .22f);
             _menu.Tick(dt, _cam);
         }
 
@@ -208,6 +209,7 @@ namespace Krotoboom.Game
             float f = 1f - Mathf.Exp(-dt * .7f);
             _night = Mathf.Lerp(_night, nT, f); _dusk = Mathf.Lerp(_dusk, dT, f);
             if (!_light.On) return;
+            if (_scenery.Moon.z > 0) _light.Add(_scenery.Moon, _scenery.Moon.z * 1.5f, new Color(.80f, .84f, .92f), 3f * _night);
             foreach (var p in _scenery.Lamps) _light.Add(p, 165f, Warm, 1.15f);
             foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, FireC, 1f + .15f * Mathf.Sin(Time.time * 13f + b.Id));
             foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 78f, FireC, .9f);

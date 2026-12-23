@@ -400,8 +400,15 @@ namespace Krotoboom.Game
                 bool paper = _impactT > .035f;
                 _impactMesh.Rect(View.xMin - 60, View.yMin - 60, View.xMax + 60, View.yMax + 60, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2,
                     paper ? Pale : Ember2);
-                _impactMesh.Add(_rays, _impactX, _impactY, _impactFlip ? 20 : 200, View.width * .62f, View.width * .62f, InkC);
-                _impactMesh.Add(_rays, _impactX, _impactY, _impactFlip ? 110 : 75, View.width * .4f, View.width * .4f, InkC);
+                // Wedges of ink running from the edges of the picture towards the blast.
+                var old = UnityEngine.Random.state; UnityEngine.Random.InitState((_impactFlip ? 17 : 91) + (paper ? 0 : 5));
+                var c = new Vector2(_impactX, _impactY); float far = View.width * 1.1f; int n = 46;
+                for (int i = 0; i < n; i++)
+                {
+                    var d = Dir((i + R(-.45f, .45f)) / n * 6.283f);
+                    _impactMesh.Line(_white, c + d * far, c + d * View.height * R(.42f, .95f), far * R(.02f, .085f), InkC, 0);
+                }
+                UnityEngine.Random.state = old;
             }
             _impactMesh.Flush();
         }
