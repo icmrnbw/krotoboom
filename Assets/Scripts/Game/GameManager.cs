@@ -105,6 +105,8 @@ namespace Krotoboom.Game
             NewMatch(setup, showMenu);
         }
 
+        bool _covered;   // the loading picture stays until everything behind it has taken its place: see the end of Update
+
         void NewMatch(MatchSetup setup, bool showMenu)
         {
             CloseMatch();
@@ -137,7 +139,7 @@ namespace Krotoboom.Game
             _nextMole[0] = _nextMole[1] = _turns[0] = _turns[1] = 0;
             _weaponOf[0] = _weaponOf[1] = _weapon = WeaponType.Rocket;
             _active = _world.Moles.Find(m => m.Team == _team);
-            _hud.LoadingGo.SetActive(false);
+            _covered = true;
             if (showMenu) ShowMenu();
             else { _menu.Hide(); if (lv != null) Introduce(); else BeginTurn(); }
             JumpCamera();
@@ -382,7 +384,7 @@ namespace Krotoboom.Game
         {
             if (_phase == Phase.Loading || _world == null) { _hud.Tick(_cam, Time.deltaTime); return; }
             UpdateTimeScale();
-            float dt = Time.deltaTime;
+            float dt = _covered ? World.Dt : Time.deltaTime;       // the time of loading is not a part of the match
             if (Mathf.Abs(dt - World.Dt) < .004f) dt = World.Dt;   // a steady picture on a steady screen
             HandleInput();
             if (_phase == Phase.Loading) return;
@@ -426,6 +428,7 @@ namespace Krotoboom.Game
             UpdateViews(dt);
             using (HudTime.Auto()) UpdateHud(dt);
             KeepAwake();
+            if (_covered) { _covered = false; _hud.LoadingGo.SetActive(false); }
         }
 
         // Shown by the profiler; next to nothing in a release build.
