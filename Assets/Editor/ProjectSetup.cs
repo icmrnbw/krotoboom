@@ -32,6 +32,7 @@ namespace Krotoboom.EditorTools
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.Android.bundleVersionCode = VersionCode;
+            PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
 
             // Landscape game: lock to landscape both ways.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

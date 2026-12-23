@@ -206,6 +206,19 @@ def render(job):
     return atlas, name, im, piv, r[2], border
 
 
+def two(n):
+    """The next power of two. Only pictures with such sides may have both smaller copies (mipmaps) and ASTC packing on a phone."""
+    return 1 << (n - 1).bit_length()
+
+
+def save(a, name):
+    """A picture on its own, in the bottom left corner of the next power of two."""
+    h, w = a.shape[:2]
+    b = np.zeros((two(h), two(w), 4), np.uint8)
+    b[-h:, :w] = a
+    Image.fromarray(b, 'RGBA').save(os.path.join(OUT, name + '.png'))
+
+
 def pack(items, W):
     """Shelf packing, tallest first. Returns the atlas and each sprite's (x, y from the bottom)."""
     items = sorted(items, key=lambda q: -q[2].shape[0])
@@ -218,7 +231,7 @@ def pack(items, W):
         pos.append((x + 1, y + 1))
         x += w + 2
         sh = max(sh, h + 2)
-    Hh = (y + sh + 3) // 4 * 4
+    Hh = two(y + sh)
     A = np.zeros((Hh, W, 4), np.uint8)
     A[..., :3] = (13, 11, 12)
     out = []
@@ -232,7 +245,7 @@ def pack(items, W):
     return A, out
 
 
-WIDTH = dict(cast=4096, world=2048, fx=2048, words=2048, ui=2048, title=2048)
+WIDTH = dict(cast=4096, world=4096, fx=2048, words=2048, ui=2048, title=2048)
 
 
 def skeletons():
@@ -272,17 +285,17 @@ def backdrop(n):
     else:
         f = bg.airship(4)
     a = f.out(G, L, 1.0 if n[:4] == 'city' or n == 'airship' else 0)
-    Image.fromarray(a, 'RGBA').save(os.path.join(OUT, n + '.png'))
+    save(a, n)
     if n == 'front_fair':       # every bulb burns
         w = cv2.resize(cv2.min(f.win, f.al), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
-        Image.fromarray(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), 'RGBA').save(os.path.join(OUT, n + '_lit.png'))
+        save(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), n + '_lit')
     if n[:4] == 'city':         # lit windows for the night: a third of the openings
         w = cv2.resize(cv2.min(f.win, f.al), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
         cnt, lab = cv2.connectedComponents((w > 90).astype(np.uint8))
         keep = np.random.default_rng(4).random(cnt) < .33
         keep[0] = False
         w = np.where(cv2.dilate(keep[lab].astype(np.uint8), np.ones((3, 3))) > 0, w, 0)
-        Image.fromarray(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), 'RGBA').save(os.path.join(OUT, n + '_lit.png'))
+        save(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), n + '_lit')
     return n
 
 
@@ -302,7 +315,7 @@ def water():
     for i in range(16):
         a, b, L = r.uniform(4, 226), r.uniform(6, 40), r.uniform(8, 24)
         cv.flat(LN(1.2, (a, b), (a + L, b)), '#5a4a42' if i % 3 else BONE)
-    Image.fromarray(cv.out(3), 'RGBA').save(os.path.join(OUT, 'water.png'))
+    save(cv.out(4), 'water')
 
 
 def lava():
@@ -331,7 +344,7 @@ def lava():
         a = i * 23.3 + r.uniform(0, 7)
         L = r.uniform(8, 17)
         cv.flat(LN(2.0, *[(q, np.interp(q, x, top) - .6) for q in np.linspace(a, min(a + L, 262), 6)]), '#ffd16e' if i % 2 else '#f0972e')
-    Image.fromarray(cv.out(3), 'RGBA').save(os.path.join(OUT, 'water_lava.png'))
+    save(cv.out(4), 'water_lava')
 
 
 def sky():

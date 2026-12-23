@@ -53,6 +53,9 @@ namespace Krotoboom.Game
 
         // ---------------- pictures ----------------
 
+        /// <summary>The used part of the skylines and of the airship: they lie in the corner of the next power of two, or a phone could not keep them packed.</summary>
+        public const float BandV = 672f / 1024, ShipU = 920f / 1024, ShipV = 360f / 512;
+
         static void Load()
         {
             _sprites = new Dictionary<string, Spr>();

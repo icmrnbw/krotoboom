@@ -3,7 +3,8 @@
 1. Take the shots:   KROTO_SHOTS=<raw> KROTO_SCENES=store, run the PlayMode test PictureTest (needs a display).
 2. Finish them:      python3 store.py <raw> <out>
 
-icon-512.png, feature-1024x500.png and shot1.png ... shot8.png (1920 x 1080) with a word in the box of a comic narrator.
+icon-512.png, feature-1024x500.png and shot1.png ... shot8.png (1920 x 1080) with a word in the box of a comic
+narrator; spare1.png and so on to swap them for.
 """
 import os
 import sys
@@ -13,17 +14,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, '..', '..', 'Assets', 'Resources', 'Fonts', 'Rubik-Black.ttf')
 INK, CREAM, RED = (13, 11, 12), (251, 240, 210), (210, 52, 42)
 
-# raw shot, words, where the box goes (a corner or the middle of an edge)
+# raw shot, words, where the box goes: t(op) or b(ottom), l(eft), r(ight) or the middle
 SHOTS = [
-    ('towers4', 'Каждый взрыв тут праздник', 'tl'),
-    ('page0', None, None),
-    ('volcano6', 'Вулкан играет сам за себя', 'tl'),
-    ('arsenal0', None, None),
-    ('fair8', 'Ярмарка, салют и порох', 'tl'),
-    ('moon6', 'На Луне всё летит втрое дальше', 'tl'),
+    ('salvo0_5', '33 способа сказать «БУМ!»', 'tl'),
+    ('towers2', 'Каждый взрыв тут праздник', 'tr'),
     ('aim0', 'Тяни, целься, отпускай', 'b'),
-    ('frigate4', 'Крепость против фрегата', 'tl'),
+    ('fair3', 'Ярмарка, салют и порох', 'tr'),
+    ('arsenal0', None, None),
+    ('frigate3', 'Крепость против фрегата', 'tl'),
+    ('volcano8', 'Вулкан играет сам за себя', 'tr'),
+    ('page0', None, None),
 ]
+SPARE = [('salvo1_4', 'Не играй с огнём. Хотя играй', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, не курить', 'tr'), ('result0', None, None)]
 
 
 def box(text, size=58):
@@ -50,10 +52,10 @@ def main():
     raw, out = sys.argv[1:3]
     os.makedirs(out, exist_ok=True)
     Image.open(os.path.join(HERE, '..', '..', 'Assets', 'Icon', 'full.png')).convert('RGB').resize((512, 512), Image.LANCZOS).save(os.path.join(out, 'icon-512.png'), optimize=True)
-    t = os.path.join(raw, 'store_title3.png')
+    t = os.path.join(raw, 'store_title0.png')
     if os.path.exists(t):
         Image.open(t).convert('RGB').resize((1024, 500), Image.LANCZOS).save(os.path.join(out, 'feature-1024x500.png'), optimize=True)
-    for i, (name, text, at) in enumerate(SHOTS, 1):
+    for i, (name, text, at) in enumerate(SHOTS + SPARE, 1):
         p = os.path.join(raw, f'store_{name}.png')
         if not os.path.exists(p):
             print('no', p)
@@ -61,10 +63,10 @@ def main():
         im = Image.open(p).convert('RGBA')
         if text:
             b = box(text)
-            x = 34 if at == 'tl' else (im.width - b.width) // 2
-            y = 30 if at == 'tl' else im.height - b.height - 40
+            x = 34 if 'l' in at else im.width - b.width - 34 if 'r' in at else (im.width - b.width) // 2
+            y = 30 if 't' in at else im.height - b.height - 40
             im.alpha_composite(b, (x, y))
-        im.convert('RGB').save(os.path.join(out, f'shot{i}.png'), optimize=True)
+        im.convert('RGB').save(os.path.join(out, f'shot{i}.png' if i <= len(SHOTS) else f'spare{i - len(SHOTS)}.png'), optimize=True)
 
 
 if __name__ == '__main__':

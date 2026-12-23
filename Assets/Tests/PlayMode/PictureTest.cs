@@ -345,34 +345,49 @@ namespace Krotoboom.Tests
                 Size(2048, 1000); _gm.DebugMenu(); yield return Real(.4f);
                 var main = _gm.HudCanvas.transform.Find("Menus/Main"); var off = new List<GameObject>();
                 for (int i = 1; i < main.childCount; i++) if (main.GetChild(i).gameObject.activeSelf) { off.Add(main.GetChild(i).gameObject); main.GetChild(i).gameObject.SetActive(false); }
-                for (int i = 0; i < 6; i++) { yield return Real(.5f); Shot("store_title" + i); }
+                main.GetChild(0).localScale = Vector3.one * 1.22f; var logo = (RectTransform)main.GetChild(0); var at = logo.anchoredPosition; logo.anchoredPosition = new Vector2(0, -290);
+                var st = _gm.MenuView.Stage; st.Clear(); st.Strip = 46;
+                st.Add("bur", -742, 34, 1); st.Add("kopusha", -955, 28, 1); st.Add("nyuh", -520, 24, 1); st.Add("hvost", 742, 34, -1); st.Add("yamka", 955, 28, -1); st.Add("lopuh", 520, 24, -1);
+                for (int i = 0; i < 8; i++) { yield return Real(.5f); Shot("store_title" + i); }
                 foreach (var g in off) g.SetActive(true);
+                logo.localScale = Vector3.one; logo.anchoredPosition = at;
             }
             Size(1920, 1080);
-            // Day, sort of weather and hour; where to look; what blows up, how big; which frames to keep.
-            IEnumerator Scene(string name, int day, WeatherKind sky, float hour, Vector3 look, System.Action<World> act, int first, int step, int shots, bool hud = false)
+            // Day and hour; where to look; who stands where before it starts; what happens; which frames to keep.
+            IEnumerator Scene(string name, int day, float hour, Vector3 look, System.Action<World> before, System.Action<World> act, int first, int step, int shots)
             {
                 if (!Want(name)) yield break;
-                _gm.DebugMatch(Campaign.Days[day - 1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = hud;
-                _gm.DebugWeather(sky); _gm.DebugDayTime(hour); yield return Wait(1.6f);
-                _gm.DebugWeather(sky); _gm.DebugDayTime(hour); _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); yield return Wait(.4f);
+                _gm.DebugMatch(Campaign.Days[day - 1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false;
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour); yield return Wait(1f);
+                before?.Invoke(_gm.SimWorld); _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); yield return Wait(1f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour); _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); yield return null;
                 act?.Invoke(_gm.SimWorld);
                 for (int f = 0, i = 0; i < shots; f++) { _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); if (f == first + step * i) Shot($"store_{name}{i++}"); yield return null; }
                 _gm.HudCanvas.enabled = true;
             }
-            yield return Scene("towers", 8, WeatherKind.Clear, .2f, new Vector3(640, 1360, 470), w => { w.Explode(735, 1450, 85, 50, 1f, 6f); w.Explode(700, 1300, 60, 50, 1f, 6f); }, 5, 5, 10);
-            yield return Scene("volcano", 15, WeatherKind.Clear, .52f, new Vector3(1500, 760, 420), w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 12);
-            yield return Scene("fair", 11, WeatherKind.Clear, .74f, new Vector3(1300, 660, 420), w => w.Explode(1500, 420, 60, 50, 1f, 5f), 4, 8, 14);
-            yield return Scene("moon", 13, WeatherKind.Clear, .25f, new Vector3(1445, 700, 400), w => w.Happen(DayEvent.Meteors, _gm.Map, 4), 80, 12, 12);
-            yield return Scene("frigate", 14, WeatherKind.Clear, .3f, new Vector3(2000, 700, 440), w => { w.Explode(1960, 485, 60, 50, 1f, 4f); w.Explode(2160, 520, 50, 50, 1f, 4f); }, 4, 6, 12);
-            yield return Scene("powder", 4, WeatherKind.Clear, .45f, new Vector3(1400, 650, 400), w => w.Explode(1300, 430, 50, 50, 1f, 3f), 4, 6, 12);
-            yield return Scene("mine", 6, WeatherKind.Clear, .3f, new Vector3(1200, 660, 430), w => w.Explode(1200, 790, 50, 50, 1f, 3f), 4, 5, 10);
-            yield return Scene("night", 3, WeatherKind.Clear, .74f, new Vector3(1100, 560, 330), w => { w.DropKeg(1000, 800); w.DropKeg(1250, 760); }, 40, 16, 12);
+            void Put(World w, int team, int n, float x, float y) { foreach (var m in w.Moles) if (m.Team == team && n-- == 0) { m.X = x; m.Y = y; m.VX = m.VY = 0; return; } }
+            yield return Scene("towers", 8, .2f, new Vector3(690, 1470, 300), w => { Put(w, 0, 0, 690, 1420); Put(w, 0, 1, 560, 1600); }, w => { w.Explode(745, 1400, 85, 40, 1f, 6f); w.Explode(700, 1290, 60, 40, 1f, 6f); }, 5, 5, 14);
+            yield return Scene("volcano", 15, .52f, new Vector3(1500, 860, 330), w => { Put(w, 0, 0, 1300, 900); Put(w, 1, 0, 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
+            yield return Scene("fair", 11, .74f, new Vector3(1330, 620, 300), w => { Put(w, 0, 0, 1240, 380); Put(w, 1, 0, 1440, 380); }, w => w.Explode(1500, 420, 60, 40, 1f, 5f), 4, 8, 20);
+            yield return Scene("moon", 13, .25f, new Vector3(1445, 660, 320), w => { Put(w, 0, 0, 1200, 640); Put(w, 1, 0, 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, 1000, 1500, 1445, 760, 1.7f, .6f); }, 50, 8, 20);
+            yield return Scene("frigate", 14, .3f, new Vector3(2010, 665, 330), null, w => { w.Explode(1960, 485, 60, 40, 1f, 4f); w.Explode(2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
+            yield return Scene("powder", 4, .45f, new Vector3(1430, 620, 320), w => { Put(w, 0, 0, 1290, 700); Put(w, 1, 0, 1590, 400); }, w => w.Explode(1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
+            if (Want("salvo"))
+                foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
+                {
+                    _gm.DebugMatch(Campaign.Days[day - 1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour);
+                    _gm.DebugWeapon(gun, false); yield return Wait(1.6f);
+                    var m = _gm.ActiveMole; var look = new Vector3(m.X + 130, m.Y + 60); _gm.DebugZoom(150, look); _gm.DebugAim(.5f, .8f); yield return Wait(.6f);
+                    _gm.DebugFire(gun, .5f, .8f);
+                    for (int f = 0; f < 60; f++) { _gm.DebugZoom(150, look); if (f % 6 == 3) Shot($"store_salvo{n}_{f / 6}"); yield return null; }
+                    _gm.HudCanvas.enabled = true;
+                }
             if (Want("aim"))
             {
                 _gm.DebugMatch(Campaign.Days[1], true, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f);
                 _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, false); _gm.DebugZoom(250, new Vector3(_gm.ActiveMole.X + 230, _gm.ActiveMole.Y + 90)); _gm.DebugAim(.62f, .78f); yield return Wait(.9f); Shot("store_aim0");
-                _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.4f); Shot("store_arsenal0"); _gm.DebugWeapon(WeaponType.Rocket, false);
+                _gm.DebugMatch(Campaign.Days[1], true, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.4f); Shot("store_arsenal0"); _gm.DebugWeapon(WeaponType.Rocket, false);
             }
             if (Want("page"))
             {

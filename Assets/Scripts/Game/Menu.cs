@@ -394,11 +394,11 @@ namespace Krotoboom.Game
             f.anchorMin = Vector2.zero; f.anchorMax = Vector2.one; f.offsetMin = new Vector2(-6, -6); f.offsetMax = new Vector2(6, 6);
             _resRule = Ui.Pic(_resBox, null, top, new Vector2(0, -270), new Vector2(986, 7), Comic.Cream);
             _resTitle = Ui.Label(_resBox, "", 118, top, new Vector2(0, -258), new Vector2(980, 140), Comic.Yellow, TextAnchor.MiddleCenter, true, 6);
-            _resLine = Ui.Fit(Ui.Label(_resBox, "", 36, top, new Vector2(0, -368), new Vector2(920, 56), Comic.Cream), 22);
-            _resSub = Ui.Label(_resBox, "", 28, top, new Vector2(0, -416), new Vector2(900, 50), Comic.Hex("b5a68a"));
+            _resLine = Ui.Fit(Ui.Label(_resBox, "", 36, top, new Vector2(0, -362), new Vector2(920, 56), Comic.Cream), 22);
+            _resSub = Ui.Label(_resBox, "", 28, top, new Vector2(0, -408), new Vector2(900, 50), Comic.Hex("b5a68a"));
             for (int i = 0; i < 3; i++)
             {
-                _resStar[i] = Ui.Pic(_resBox, "ic_star0", top, new Vector2((i - 1) * 250, -528 + (i == 1 ? 12 : 0)), new Vector2(i == 1 ? 196 : 172, i == 1 ? 196 : 172));
+                _resStar[i] = Ui.Pic(_resBox, "ic_star0", top, new Vector2((i - 1) * 250, -531 + (i == 1 ? 5 : 0)), new Vector2(i == 1 ? 188 : 172, i == 1 ? 188 : 172));
                 _resGoal[i] = Ui.Fit(Ui.Label(_resBox, "", 27, top, new Vector2((i - 1) * 300, -666), new Vector2(280, 76), Comic.Cream), 18);
             }
             var low = new Vector2(.5f, 0);
@@ -426,7 +426,7 @@ namespace Krotoboom.Game
             _resPhoto.gameObject.SetActive(place != null); _resRule.enabled = place != null;
             if (place != null) { _resPhoto.texture = Comic.Tex($"day{place.Day:00}w"); _resPhoto.enabled = _resPhoto.texture != null; _resPhoto.color = won || two ? Color.white : new Color(.55f, .5f, .5f); }
             float up = place != null ? 0 : 160;
-            _resTitle.rectTransform.anchoredPosition = new Vector2(0, -258 + up); _resLine.rectTransform.anchoredPosition = new Vector2(0, -368 + up); _resSub.rectTransform.anchoredPosition = new Vector2(0, -416 + up);
+            _resTitle.rectTransform.anchoredPosition = new Vector2(0, -258 + up); _resLine.rectTransform.anchoredPosition = new Vector2(0, -362 + up); _resSub.rectTransform.anchoredPosition = new Vector2(0, -408 + up);
             for (int i = 0; i < 3; i++)
             {
                 _resStar[i].gameObject.SetActive(level); _resGoal[i].gameObject.SetActive(level);

@@ -156,10 +156,10 @@ namespace Krotoboom.Game
             if (y0 > _view.yMax) y1 = y0;
             Color32 tint = new Color(Mathf.Min(1, c.r / .66f), Mathf.Min(1, c.g / .66f), Mathf.Min(1, c.b / .66f), 1);
             float u0 = (_view.xMin - off) / (period * s), u1 = (_view.xMax - off) / (period * s);
-            m.Rect(_view.xMin, y0, _view.xMax, y1, u0, 0, u1, 1, tint);
+            m.Rect(_view.xMin, y0, _view.xMax, y1, u0, 0, u1, Comic.BandV, tint);
             if (y0 > _view.yMin) m.Rect(_view.xMin, _view.yMin - 10, _view.xMax, y0 + .5f, 0, .004f, 0, .004f, tint);
             float glow = Mathf.Clamp01(Night * 1.5f - .15f);
-            if (lit != null && glow > .02f) lit.Rect(_view.xMin, y0, _view.xMax, y1, u0, 0, u1, 1, new Color(1, 1, 1, glow));
+            if (lit != null && glow > .02f) lit.Rect(_view.xMin, y0, _view.xMax, y1, u0, 0, u1, Comic.BandV, new Color(1, 1, 1, glow));
         }
 
         void Stars(Vector2 cp, float w, float h, float t)
@@ -314,7 +314,7 @@ namespace Krotoboom.Game
                 float lap = 5200 * s, x = at.x * k + _w.Mask.Width * (1 - k) * .5f + ((t * 9 * s + 900) % lap) - lap * .5f, y = _ground + 330 * s + ay * k + Mathf.Sin(t * .3f) * 8;
                 float hw = 105 * s, hh = 41 * s;
                 Color c = Color.Lerp(Now.High, Comic.Ink, .22f); c = new Color(Mathf.Min(1, c.r / .66f), Mathf.Min(1, c.g / .66f), Mathf.Min(1, c.b / .66f), 1);
-                _ship.Rect(x - hw, y - hh, x + hw, y + hh, 1, 0, 0, 1, c);
+                _ship.Rect(x - hw, y - hh, x + hw, y + hh, Comic.ShipU, 0, 0, Comic.ShipV, c);
             }
             _ship.Flush();
         }

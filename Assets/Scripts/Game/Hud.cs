@@ -219,7 +219,7 @@ namespace Krotoboom.Game
             BtnJump = Ui.Button(Controls, br, new Vector2(-112, 112), new Vector2(156, 156), icon: "ic_up", iconSize: .54f, alpha: .88f);
             BtnWeapon = Ui.Button(Controls, br, new Vector2(-398, 99), new Vector2(392, 130), alpha: .93f);
             _weaponIcon = Ui.Pic(BtnWeapon.Rt, "wp_rocket", new Vector2(0, .5f), new Vector2(96, 0), new Vector2(148, 86));
-            _weaponName = Ui.Fit(Ui.Label(BtnWeapon.Rt, "", 31, new Vector2(1, .5f), new Vector2(-108, 0), new Vector2(194, 96), Comic.Cream, TextAnchor.MiddleLeft), 18);
+            _weaponName = Ui.Fit(Ui.Label(BtnWeapon.Rt, "", 31, new Vector2(1, .5f), new Vector2(-114, 0), new Vector2(180, 96), Comic.Cream, TextAnchor.MiddleLeft), 18);
             _weaponNote = Ui.Label(BtnWeapon.Rt, "", 27, new Vector2(1, 0), new Vector2(-34, 24), new Vector2(60, 40), Comic.Yellow, TextAnchor.MiddleRight, true);
             BtnSkip = Ui.Button(Controls, br, new Vector2(-90, 246), new Vector2(112, 88), icon: "ic_skip", iconSize: .58f, alpha: .88f);
             BtnFuse = Ui.Button(Controls, br, new Vector2(-470, 212), new Vector2(248, 76), "Таймер 3 с", 30, alpha: .93f);

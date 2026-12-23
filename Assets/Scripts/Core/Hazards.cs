@@ -290,7 +290,7 @@ namespace Krotoboom.Core
         }
 
         /// <summary>Throws something from a point so that it comes down at another one after so many seconds.</summary>
-        void Lob(WeaponType type, float x, float y, float tx, float ty, float seconds, float wait)
+        public void Lob(WeaponType type, float x, float y, float tx, float ty, float seconds, float wait)
         {
             float g = G * Weapons.Def(type).Gravity, vx = (tx - x) / seconds, vy = (ty - y) / seconds + 0.5f * g * seconds;
             _volley.Add(new Late { Wait = wait, P = new Projectile { Type = type, X = x, Y = y, VX = vx, VY = vy, OwnerId = -1, Age = 1f, Angle = (float)Math.Atan2(vy, vx) } });
