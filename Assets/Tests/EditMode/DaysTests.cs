@@ -29,6 +29,17 @@ namespace Krotoboom.Tests
             w.Explosions.Clear(); w.Damages.Clear(); w.NewIslands.Clear(); w.LandedIslands.Clear(); w.Bounces.Clear(); w.Splashes.Clear(); w.Breaks.Clear(); w.Shots.Clear(); w.Spits.Clear(); w.MarshBangs.Clear(); w.Beeps.Clear();
         }
 
+        /// <summary>What the cards of the days say is true: so many kegs, so many floors, no wind on the moon.</summary>
+        [Test]
+        public void StoriesKeepTheirWord()
+        {
+            GameMap Map(int day) => Campaign.Days[day - 1].Build(1, Campaign.Days[day - 1]);
+            Assert.That(Map(4).Mask.BlockSpecs.Count(s => s.Mat == Mat.Keg), Is.EqualTo(22), Campaign.Days[3].Story);
+            Assert.That(TwoTowersMap.FloorCount, Is.EqualTo(6), Campaign.Days[7].Story);
+            var moon = Map(13).Open(); var rng = new Random(1);
+            for (int i = 0; i < 40; i++) { moon.NextTurnWeather(rng); Assert.That(moon.Wind, Is.EqualTo(0), Campaign.Days[12].Story); }
+        }
+
         [Test]
         public void EveryDayStartsCalm([ValueSource(nameof(All))] int day)
         {
@@ -124,7 +135,7 @@ namespace Krotoboom.Tests
             {
                 var list = w.Moles.FindAll(m => m.Team == team && m.Alive);
                 var me = list[next[team]++ % list.Count]; w.TakeTurn(team);
-                w.Wind = rng.Next(-6, 7);
+                w.Wind = w.Airless ? 0 : rng.Next(-6, 7);
                 float miss = team == 0 ? error(turns[0] + 1) : Bot.AimError(l.BotError, day, turns[1] + 1);
                 int level = team == 0 ? knows : day;
                 var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, miss, true, recent[team], level); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);

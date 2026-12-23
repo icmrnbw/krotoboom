@@ -31,7 +31,7 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 4, Title = "Пороховой завод", Story = "Восемнадцать бочек, две трубы и табличка «Не курить». Нюх не умеет читать.",
+                Day = 4, Title = "Пороховой завод", Story = "Двадцать две бочки, две трубы и табличка «Не курить». Нюх не умеет читать.",
                 Won = "Завод выполнил годовой план. За один вечер.",
                 Build = Maps.PowderWorks, Look = "Powder", BlueHp = 80, Turns = 7, BotError = .06f, Hour = .3f, HourStep = .06f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
@@ -93,7 +93,7 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, совести тоже. Снаряды летят втрое дальше, кроты тоже.",
+                Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, ветра нет совсем, совести тоже. Снаряды летят вдвое дальше, кроты за ними.",
                 Won = "Маленький шаг для крота, большой бабах для Луны.",
                 Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 10, BotError = .04f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,

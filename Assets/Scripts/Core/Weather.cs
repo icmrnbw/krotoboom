@@ -58,8 +58,12 @@ namespace Krotoboom.Core
             if (Weather == WeatherKind.Storm) _lightningTimer = 3f + (float)rng.NextDouble() * 5f;
         }
 
+        /// <summary>No air, no wind.</summary>
+        public bool Airless;
+
         float RollWind(Random rng)
         {
+            if (Airless) return 0;
             int max = Weather switch
             {
                 WeatherKind.Clear => 4, WeatherKind.Windy => 10, WeatherKind.Rain => 6, WeatherKind.Storm => 10,

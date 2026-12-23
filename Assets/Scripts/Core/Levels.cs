@@ -31,7 +31,7 @@ namespace Krotoboom.Core
         /// <summary>The world of this place, with its mines; the blocks have no physics yet and there is nobody in it.</summary>
         public World Open()
         {
-            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep };
+            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
             return w;
         }

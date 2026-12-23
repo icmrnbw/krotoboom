@@ -162,8 +162,11 @@ namespace Krotoboom.Game
                 case DayEvent.Eruption: Sound.Ui("eruption"); Sound.Vibrate(300, .7f); _vfx.Shake = 1; Seen(_map.CraterX, _map.CraterY + 60); break;
                 case DayEvent.Meteors: Sound.Ui("meteor", .8f); break;
                 case DayEvent.Doom: Sound.Ui("eruption", .8f); Sound.Vibrate(200, .6f); _vfx.Shake = .6f; break;
-                case DayEvent.Flood: Sound.Ui("flood", .9f); break;
-                case DayEvent.MarshGas: Sound.Ui("marsh", .9f); break;
+                case DayEvent.Flood: Sound.Ui("flood", .9f); Seen(_at.x, _world.WaterY + 90); break;   // look at the water rising
+                case DayEvent.MarshGas:
+                    Sound.Ui("marsh", .9f);
+                    var gas = _world.GasClouds.FindLast(g => g.Marsh); if (gas != null) Seen(gas.X, gas.Y + 50);
+                    break;
                 case DayEvent.Kegs: Sound.Ui("plane", .9f); break;
             }
         }
