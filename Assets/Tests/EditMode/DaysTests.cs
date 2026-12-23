@@ -93,67 +93,106 @@ namespace Krotoboom.Tests
             Assert.That(worst, Is.GreaterThanOrEqualTo(10));
         }
 
+        sealed class Outcome { public int Turn, Stuck, RedTurns, Reds; public bool RedLost, BlueLost; public string Said; }
+
         /// <summary>The computer plays both sides to the end, events of the place included.</summary>
+        /// <param name="error">How badly Red aims on its n-th turn.</param>
+        /// <param name="knows">Red uses what the computer knows by this day.</param>
+        static Outcome Fight(int day, int seed, Func<int, float> error, int knows)
+        {
+            var w = Open(day, seed, out var map, out var l);
+            var rng = new Random(seed * 100 + day);
+            for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
+            var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var next = new int[2]; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
+            bool Beaten(int t) => !w.Moles.Exists(m => m.Team == t && m.Alive);
+            void Calm(float max)
+            {
+                int calm = 0, t = 0;
+                for (; t < 60 * max && calm < 40; t++)
+                {
+                    var sw = Stopwatch.StartNew(); w.Step(null, 0, false, false); worst = Math.Max(worst, sw.Elapsed.TotalMilliseconds);
+                    booms += w.Explosions.Count; Clear(w);
+                    calm = w.IsSettled(t / 60f) ? calm + 1 : 0;
+                }
+                longest = Math.Max(longest, t / 60.0); wait += t / 60.0;
+                if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}"))}>"; }
+                foreach (var m in w.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
+            }
+            int turn = 0;
+            for (; turn < 60 && !Beaten(0) && !Beaten(1); turn++)
+            {
+                var list = w.Moles.FindAll(m => m.Team == team && m.Alive);
+                var me = list[next[team]++ % list.Count];
+                w.Wind = rng.Next(-6, 7);
+                float miss = team == 0 ? error(turns[0] + 1) : Bot.AimError(l.BotError, day, turns[1] + 1);
+                int level = team == 0 ? knows : day;
+                var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, miss, true, recent[team], level); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);
+                if (plan.WalkDir != 0)
+                {
+                    walks++;
+                    for (int i = 0; i < 210 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) w.Step(me, plan.WalkDir, false, false);
+                    if (me.Alive) plan = Bot.Plan(w, me, rng, miss, false, recent[team], level);
+                }
+                if (me.Alive)
+                {
+                    used += " " + plan.Weapon;
+                    recent[team].Enqueue(plan.Weapon); if (recent[team].Count > 3) recent[team].Dequeue();
+                    me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
+                    if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
+                    else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+                }
+                turns[team]++;
+                Calm(18);
+                bool doom = turns[0] >= LevelDef.DoomAfter;
+                if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }
+                team = 1 - team;
+            }
+            int left(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => m.Hp);
+            return new Outcome
+            {
+                Turn = turn, Stuck = stuck, RedLost = Beaten(0), BlueLost = Beaten(1), RedTurns = turns[0], Reds = w.Moles.Count(m => m.Team == 0 && m.Alive),
+                Said = $"day {day} seed {seed}: {(Beaten(0) ? Beaten(1) ? "nobody" : "blue" : Beaten(1) ? "red" : "NOBODY YET")} after {turns[0]}+{turns[1]} turns, red {w.Moles.Count(m => m.Team == 0 && m.Alive)} moles {left(0)} hp, blue {w.Moles.Count(m => m.Team == 1 && m.Alive)} moles {left(1)} hp, drowned {w.Moles.Count(m => m.Drowned)}, blocks left {w.Blocks.Count(b => !b.Broken)}/{blocks}, {booms} blasts, walks {walks}, not calm {stuck}, longest wait {longest:0.0} mean {wait / Math.Max(1, turns[0] + turns[1]):0.0} s, worst tick {worst:0.0} ms, thinking up to {think:0} ms;{used}",
+            };
+        }
+
         [Test, Timeout(900000)]
         public void BotsFinishEveryDay([ValueSource(nameof(All))] int day)
         {
             var bad = new List<string>();
             for (int seed = 1; seed <= 2; seed++)
             {
-                var w = Open(day, seed, out var map, out var l);
-                var rng = new Random(seed * 100 + day);
-                for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
-                var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var next = new int[2]; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0, swam = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
-                bool Beaten(int t) => !w.Moles.Exists(m => m.Team == t && m.Alive);
-                void Calm(float max)
-                {
-                    int calm = 0, t = 0;
-                    for (; t < 60 * max && calm < 40; t++)
-                    {
-                        var sw = Stopwatch.StartNew(); w.Step(null, 0, false, false); worst = Math.Max(worst, sw.Elapsed.TotalMilliseconds);
-                        booms += w.Explosions.Count; Clear(w);
-                        calm = w.IsSettled(t / 60f) ? calm + 1 : 0;
-                    }
-                    longest = Math.Max(longest, t / 60.0); wait += t / 60.0;
-                    if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}"))}>"; }
-                    foreach (var m in w.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
-                }
-                int turn = 0;
-                for (; turn < 60 && !Beaten(0) && !Beaten(1); turn++)
-                {
-                    var list = w.Moles.FindAll(m => m.Team == team && m.Alive);
-                    var me = list[next[team]++ % list.Count];
-                    w.Wind = rng.Next(-6, 7);
-                    float error = team == 0 ? .03f : l.BotError;
-                    int knows = team == 0 ? 99 : day;
-                    var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, error, true, recent[team], knows); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);
-                    if (plan.WalkDir != 0)
-                    {
-                        walks++;
-                        for (int i = 0; i < 210 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) w.Step(me, plan.WalkDir, false, false);
-                        if (me.Alive) plan = Bot.Plan(w, me, rng, error, false, recent[team], knows);
-                    }
-                    if (me.Alive)
-                    {
-                        used += " " + plan.Weapon;
-                        recent[team].Enqueue(plan.Weapon); if (recent[team].Count > 3) recent[team].Dequeue();
-                        me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
-                        if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
-                        else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
-                    }
-                    turns[team]++;
-                    Calm(18);
-                    bool doom = turns[0] >= LevelDef.DoomAfter;
-                    if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }
-                    team = 1 - team;
-                }
-                int left(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => m.Hp);
-                swam = w.Moles.Count(m => m.Drowned);
-                TestContext.Out.WriteLine($"day {day} seed {seed}: {(Beaten(0) ? Beaten(1) ? "nobody" : "blue" : Beaten(1) ? "red" : "NOBODY YET")} after {turns[0]}+{turns[1]} turns, red {w.Moles.Count(m => m.Team == 0 && m.Alive)} moles {left(0)} hp, blue {w.Moles.Count(m => m.Team == 1 && m.Alive)} moles {left(1)} hp, drowned {swam}, blocks left {w.Blocks.Count(b => !b.Broken)}/{blocks}, {booms} blasts, walks {walks}, not calm {stuck}, longest wait {longest:0.0} mean {wait / Math.Max(1, turns[0] + turns[1]):0.0} s, worst tick {worst:0.0} ms, thinking up to {think:0} ms;{used}");
-                if (turn >= 60) bad.Add($"seed {seed}: no end after 60 turns");
-                if (stuck > 2) bad.Add($"seed {seed}: {stuck} times not calm in time");
+                var o = Fight(day, seed, n => .03f, 99);
+                TestContext.Out.WriteLine(o.Said);
+                if (o.Turn >= 60) bad.Add($"seed {seed}: no end after 60 turns");
+                if (o.Stuck > 2) bad.Add($"seed {seed}: {o.Stuck} times not calm in time");
             }
             Assert.That(bad, Is.Empty, string.Join("\n", bad));
+        }
+
+        /// <summary>
+        /// How hard the days are, for the eye, not a rule: KROTO_FIGHTS fights a day against the computer of that day.
+        /// KROTO_WHO: a newcomer aims badly and uses simple things, a regular finds the range soon, a skilled one hardly misses.
+        /// </summary>
+        [Test, Timeout(1800000)]
+        public void HowHardADayIs([ValueSource(nameof(All))] int day)
+        {
+            if (!int.TryParse(Environment.GetEnvironmentVariable("KROTO_FIGHTS"), out int n)) Assert.Ignore("set KROTO_FIGHTS");
+            var l = Campaign.Days[day - 1]; string said = $"day {day}:";
+            foreach (var (who, error, knows) in new (string, Func<int, float>, int)[] { ("newcomer", t => .07f + .12f / t, 3), ("regular", t => .045f + .08f / t, 99), ("skilled", t => .03f + .03f / t, 99) })
+            {
+                if (!(Environment.GetEnvironmentVariable("KROTO_WHO") ?? "regular").Contains(who)) continue;
+                int won = 0, whole = 0, quick = 0, turns = 0;
+                for (int seed = 11; seed < 11 + n; seed++)
+                {
+                    var o = Fight(day, seed, error, knows);
+                    if (Environment.GetEnvironmentVariable("KROTO_TALK") != null) TestContext.Out.WriteLine(o.Said);
+                    turns += o.RedTurns;
+                    if (!o.BlueLost || o.RedLost) continue;
+                    won++; if (o.Reds >= l.Reds - (l.MayLoseOne ? 1 : 0)) whole++; if (o.RedTurns <= l.Turns) quick++;
+                }
+                said += $" {who} won {won}/{n}, whole {whole}, within {l.Turns} turns {quick}, {turns / (float)n:0.0} turns on average;";
+            }
+            TestContext.Out.WriteLine(said);
         }
     }
 }

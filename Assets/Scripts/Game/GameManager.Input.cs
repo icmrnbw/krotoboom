@@ -255,9 +255,9 @@ namespace Krotoboom.Game
                 case MenuAct.Levels: if (_setup.Free) _menu.ShowPlaces(_setup.VsBot); else _menu.ShowDays(); break;
                 case MenuAct.VsBot: _menu.ShowPlaces(true); break;
                 case MenuAct.HotSeat: _menu.ShowPlaces(false); break;
-                case MenuAct.Place: Open(new MatchSetup { VsBot = _menu.FreeBot, Free = true, Seed = seed, Level = _menu.Picked }, false); break;
+                case MenuAct.Place: Open(new MatchSetup { VsBot = _menu.FreeBot, Free = true, Nerve = Settings.BotNerve, Seed = seed, Level = _menu.Picked }, false); break;
                 case MenuAct.Play: Open(new MatchSetup { VsBot = true, Seed = seed, Level = _menu.Picked }, false); break;
-                case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Seed = seed, Level = Level }, false); break;
+                case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Nerve = _setup.Nerve, Seed = seed, Level = Level }, false); break;
                 case MenuAct.Quit: Leave(); break;
                 case MenuAct.Next: _menu.ShowNext(Level.Day + 1); break;
                 case MenuAct.Home: if (_phase == Phase.Menu) _menu.ShowMain(); else Open(new MatchSetup { VsBot = true, Seed = seed }, true); break;
@@ -341,7 +341,7 @@ namespace Krotoboom.Game
                 }
                 else if (_hud.BtnResume.Tap(s)) SetPaused(false);
                 else if (_hud.BtnPauseSettings.Tap(s)) OpenSettings(true);
-                else if (_hud.BtnRestart.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Seed = System.Environment.TickCount, Level = Level }, false); }
+                else if (_hud.BtnRestart.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Nerve = _setup.Nerve, Seed = System.Environment.TickCount, Level = Level }, false); }
                 else if (_hud.BtnToMenu.Tap(s)) { SetPaused(false); Open(new MatchSetup { VsBot = true, Seed = System.Environment.TickCount }, true); }
                 break;
             }

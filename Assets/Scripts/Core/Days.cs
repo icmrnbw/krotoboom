@@ -12,104 +12,104 @@ namespace Krotoboom.Core
             {
                 Day = 1, Title = "Соседи", Story = "Сосед поставил мельницу и бочки с порохом прямо у забора. Сам напросился.",
                 Won = "Мельница больше не мелет. Соседи тоже.",
-                Build = Maps.Neighbours, Look = "City", Reds = 2, Blues = 2, BlueHp = 60, Turns = 5, BotError = .075f, Hour = .12f, HourStep = .05f,
+                Build = Maps.Neighbours, Look = "City", Reds = 2, Blues = 2, BlueHp = 60, Turns = 4, BotError = .075f, Hour = .12f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef
             {
                 Day = 2, Title = "Мост", Story = "Кто-то расставил порох под каждой опорой. Кто-то забыл, на какой стороне стоит.",
                 Won = "Мост закрыт на ремонт. Навсегда.",
-                Build = Maps.Bridge, Look = "Sea", Reds = 3, Blues = 3, BlueHp = 70, Turns = 6, BotError = .065f, Hour = .2f, HourStep = .05f,
+                Build = Maps.Bridge, Look = "Sea", Reds = 3, Blues = 2, BlueHp = 70, Turns = 6, BotError = .07f, Hour = .2f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
             },
             new LevelDef
             {
                 Day = 3, Title = "Голые холмы", Story = "Ни стен, ни крыш. Зато под ногами мины, а с неба идёт гуманитарная помощь: порох.",
                 Won = "Холмы стали ещё голее.",
-                Build = Maps.BareHills, Look = "Hills", BlueHp = 75, Turns = 7, BotError = .06f, Hour = .42f, HourStep = .05f, Event = DayEvent.Kegs,
+                Build = Maps.BareHills, Look = "Hills", BlueHp = 75, Turns = 8, BotError = .065f, Hour = .42f, HourStep = .05f, Event = DayEvent.Kegs,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain }, Music = "carnival",
             },
             new LevelDef
             {
                 Day = 4, Title = "Пороховой завод", Story = "Восемнадцать бочек, две трубы и табличка «Не курить». Нюх не умеет читать.",
                 Won = "Завод выполнил годовой план. За один вечер.",
-                Build = Maps.PowderWorks, Look = "Powder", BlueHp = 80, Turns = 7, BotError = .055f, Hour = .3f, HourStep = .06f,
+                Build = Maps.PowderWorks, Look = "Powder", BlueHp = 80, Turns = 7, BotError = .06f, Hour = .3f, HourStep = .06f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
             },
             new LevelDef
             {
                 Day = 5, Title = "Болото", Story = "Болото булькает газом. Одна искра, и хутор поедет к соседям по воздуху.",
                 Won = "Болото довольно рыгнуло.",
-                Build = Maps.Swamp, Look = "Swamp", BlueHp = 85, Turns = 7, BotError = .05f, Hour = .45f, HourStep = .04f, Event = DayEvent.MarshGas,
+                Build = Maps.Swamp, Look = "Swamp", BlueHp = 85, Turns = 5, BotError = .055f, Hour = .45f, HourStep = .04f, Event = DayEvent.MarshGas,
                 Weather = new[] { WeatherKind.Fog, WeatherKind.Clear },
             },
             new LevelDef
             {
                 Day = 6, Title = "Шахта", Story = "Авиация сюда не долетит. Зато долетит всё, что висит под потолком.",
                 Won = "Свет в конце туннеля оказался взрывом.",
-                Build = Maps.Mine, Look = "Iron", BlueHp = 75, Turns = 8, BotError = .045f, Hour = .3f, HourStep = .02f, Darkness = .5f,
+                Build = Maps.Mine, Look = "Iron", BlueHp = 75, Turns = 6, BotError = .055f, Hour = .3f, HourStep = .02f, Darkness = .5f,
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef
             {
                 Day = 7, Title = "Баржи", Story = "Две баржи, один канал и никакой страховки. Кто первый пробьёт дно?",
                 Won = "Груз доставлен. На дно.",
-                Build = Maps.Barges, Look = "Sea", BlueHp = 90, Turns = 8, BotError = .042f, Hour = .5f, HourStep = .03f,
+                Build = Maps.Barges, Look = "Sea", BlueHp = 90, Turns = 9, BotError = .052f, Hour = .5f, HourStep = .03f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain },
             },
             new LevelDef
             {
                 Day = 8, Title = "Две башни", Story = "Классика. Шесть этажей у них, шесть у нас, и порох на складе. К вечеру этажей будет меньше.",
                 Won = "Осталась одна башня. Ну, почти.",
-                Build = Maps.OldTowers, Look = "City", RedHp = 85, BlueHp = 80, Turns = 10, BotError = .038f, Hour = .15f, HourStep = .07f,
+                Build = Maps.OldTowers, Look = "City", BlueHp = 80, Turns = 10, BotError = .05f, Hour = .15f, HourStep = .07f,
             },
             new LevelDef
             {
                 Day = 9, Title = "Ледоход", Story = "Лёд тронулся. Крыша у Хвоста тронулась ещё раньше.",
                 Won = "Лёд тронулся, а с ним и противник.",
-                Build = Maps.IceFloes, Look = "Frost", BlueHp = 90, Turns = 8, BotError = .035f, Hour = .25f, HourStep = .04f,
+                Build = Maps.IceFloes, Look = "Frost", BlueHp = 85, Turns = 8, BotError = .055f, Hour = .25f, HourStep = .04f,
                 Weather = new[] { WeatherKind.Snow, WeatherKind.Clear }, Music = "carnival",
             },
             new LevelDef
             {
                 Day = 10, Title = "Домино", Story = "Толкни одну плиту и отойди. Дальше всё сделает физика.",
                 Won = "Партия! Кто следующий?",
-                Build = Maps.Domino, Look = "Powder", BlueHp = 100, Turns = 8, BotError = .032f, Hour = .52f, HourStep = .03f,
+                Build = Maps.Domino, Look = "Powder", BlueHp = 100, Turns = 9, BotError = .046f, Hour = .52f, HourStep = .03f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
             },
             new LevelDef
             {
                 Day = 11, Title = "Чёртово колесо", Story = "Ночь, ярмарка, салют. Билет в один конец: колесо держится на одном болте.",
                 Won = "Аттракцион закрыт, билеты не возвращаем.",
-                Build = Maps.Fair, Look = "Hills", BlueHp = 100, Turns = 8, BotError = .03f, Hour = .74f, HourStep = 0f, Darkness = .62f, Music = "carnival",
+                Build = Maps.Fair, Look = "Hills", BlueHp = 90, Turns = 8, BotError = .055f, Hour = .74f, HourStep = 0f, Darkness = .62f, Music = "carnival",
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef
             {
                 Day = 12, Title = "Потоп", Story = "Вода прибывает каждый ход. Кто живёт на первом этаже, тот учится плавать.",
                 Won = "Кто не умел плавать, тот научился.",
-                Build = Maps.Flood, Look = "Sea", BlueHp = 100, Turns = 8, BotError = .028f, Hour = .4f, HourStep = .03f, Event = DayEvent.Flood, Teleports = 6,
+                Build = Maps.Flood, Look = "Sea", BlueHp = 100, Turns = 7, BotError = .042f, Hour = .4f, HourStep = .03f, Event = DayEvent.Flood, Teleports = 6,
                 Weather = new[] { WeatherKind.Rain, WeatherKind.Storm }, MayLoseOne = true,
             },
             new LevelDef
             {
                 Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, совести тоже. Снаряды летят втрое дальше, кроты тоже.",
                 Won = "Маленький шаг для крота, большой бабах для Луны.",
-                Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 9, BotError = .025f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
+                Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 10, BotError = .04f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,
             },
             new LevelDef
             {
                 Day = 14, Title = "Крепость и фрегат", Story = "Лопух украл военный корабль. У нас каменные стены и плохое настроение.",
                 Won = "Фрегат переведён в подводный флот.",
-                Build = Maps.Siege, Look = "Sea", BlueHp = 120, Turns = 9, BotError = .022f, Hour = .5f, HourStep = .05f,
+                Build = Maps.Siege, Look = "Sea", BlueHp = 135, Turns = 8, BotError = .024f, Hour = .5f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain, WeatherKind.Storm }, MayLoseOne = true,
             },
             new LevelDef
             {
                 Day = 15, Title = "Вулкан", Story = "Хвост построил замок на вулкане. Вулкан против. Мы за вулкан.",
                 Won = "Карнавал окончен. Завтра начнём сначала.",
-                Build = Maps.Volcano, Look = "Blood", BlueHp = 110, BossHp = 200, Turns = 10, BotError = .018f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
+                Build = Maps.Volcano, Look = "Blood", BlueHp = 110, BossHp = 170, Turns = 10, BotError = .042f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy }, MayLoseOne = true,
             },
         };
@@ -154,7 +154,7 @@ namespace Krotoboom.Core
             var ours = k.Build(330, 690, a, B(Wood, Wood), B(Wood), true, Straw, 110, false);
             var theirs = k.Build(1510, 1870, b, B(Wood, Wood), B(Wood), false, Straw, 110, false);
             Bales(k, 810, a, 2); Bales(k, 1390, b, 2);
-            k.Kegs(1690, theirs.FloorY(0), 2, 2); k.Keg(1480, b); k.Keg(510, ours.FloorY(0));
+            k.Kegs(1690, theirs.FloorY(0), 2, 2); k.Keg(1480, b);
             // The windmill between them; its sails turn round one bolt.
             int body = k.Stack(Brick, 1100, c, 124, 80, 84, 3);
             int cap = k.Bolt(k.Poly(Wood, (1052, c + 252), (1148, c + 252), (1128, c + 284), (1072, c + 284)), body);

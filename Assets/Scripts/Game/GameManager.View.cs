@@ -75,6 +75,9 @@ namespace Krotoboom.Game
             using (BlockTime.Auto()) _blocks.Update();
             using (GroundTime.Auto()) { _ground.MoveLumps(_world.Islands); _ground.Update(); }
             UpdateCamera(dt);
+            bool named = _phase != Phase.Curtain && _phase != Phase.Menu && !(_phase == Phase.GameOver && _overShown);
+            foreach (var m in _world.Moles) Tagged(m, _views[m], named && m.Alive);                       // after the camera, or they would trail behind it
+            _hud.StackTags(dt);
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
             _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _weather.Water = _world.WaterLevel;
@@ -115,7 +118,6 @@ namespace Krotoboom.Game
             {
                 if (v.Dead < 0) v.Die();
                 v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel);
-                Tagged(m, v, false);
                 return;
             }
             bool turn = active && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle && Time.time - _shotAt < 1.4f);
@@ -133,7 +135,6 @@ namespace Krotoboom.Game
             v.Mesh.Renderer.sortingOrder = active ? Order.Active : Order.Moles + m.Id % 7;
             v.Update(dt, ref i, _world.SolidAt);
             Cues.Play(v, _vfx, m.Facing, !_menu.Open);
-            Tagged(m, v, _phase != Phase.Curtain && _phase != Phase.Menu && !(_phase == Phase.GameOver && _overShown));
         }
 
         /// <summary>What the mole sees and feels: fire, gas, bombs flying at it, a barrel pointed its way.</summary>

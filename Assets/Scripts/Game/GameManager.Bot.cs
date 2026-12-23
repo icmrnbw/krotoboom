@@ -29,7 +29,8 @@ namespace Krotoboom.Game
                         return;
                     }
                     var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = _botWalks < 2;
-                    float error = Today?.BotError ?? .03f; var recent = _botRecent.ToArray(); int day = Today?.Day ?? 99;
+                    var recent = _botRecent.ToArray();
+                    var (own, like, day) = Today != null ? (Today.BotError, Today.Day, Today.Day) : Bot.Temper(_setup.Nerve); float error = Bot.AimError(own, like, _turns[_team]);
                     _botTask = System.Threading.Tasks.Task.Run(() => Bot.Plan(world, me, rng, error, walk, recent, day));
                     _botStage = 1; _botT = 0;
                     break;

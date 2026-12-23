@@ -15,6 +15,8 @@ namespace Krotoboom.Game
         /// <summary>The place is only borrowed for a free match: no goals, no stars, everybody equally strong, no counting of shots.</summary>
         public bool Free;
         public bool VsBot;
+        /// <summary>The computer of a free match: 0 = kind, 1 = usual, 2 = mean.</summary>
+        public int Nerve = 1;
         /// <summary>The computer plays both teams (for the tests).</summary>
         public bool Demo;
         public int Seed;

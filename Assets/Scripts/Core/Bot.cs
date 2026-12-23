@@ -57,6 +57,16 @@ namespace Krotoboom.Core
             _ => 1,
         };
 
+        /// <summary>
+        /// How badly it aims, in radians, on its n-th turn. It zeroes in like a gunner: the first shots go wide, wider
+        /// still on the first days, so that a newcomer has time to find out how things work.
+        /// </summary>
+        /// <param name="own">What is left of the error once it has found the range.</param>
+        public static float AimError(float own, int day, int turn) => own * (1f + Math.Max(.35f, 2.3f - .16f * day) * (float)Math.Pow(.5, Math.Max(0, turn - 1)));
+
+        /// <summary>The computer of a free match: 0 = kind, 1 = usual, 2 = mean. How badly it aims, how it starts and what it knows, as if it were that day of the campaign.</summary>
+        public static (float error, int day, int knows) Temper(int nerve) => nerve switch { 0 => (.075f, 1, 4), 2 => (.012f, 15, 99), _ => (.034f, 9, 99) };
+
         /// <param name="recent">What it has used in its last turns: it likes a change.</param>
         /// <param name="day">Day of the campaign; the later, the more weapons it knows.</param>
         public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99)
@@ -87,6 +97,7 @@ namespace Krotoboom.Core
             _drowns = new bool[w.Moles.Count, 2];
             foreach (var m in w.Moles) if (m.Alive) for (int s = 0; s < 2; s++) _drowns[m.Id, s] = w.WaterBeside(m, s == 0 ? -1 : 1);
             FindPiles(); FindHulls();
+            if (day < 3) foreach (var p in _piles) p.Worth = Math.Min(p.Worth, 0f); // only keeps away from its own powder, has not thought of ours yet
         }
 
         void Offer(WeaponType weapon, float score, float angle, float power, float x, float y)

@@ -25,7 +25,7 @@ SHOTS = [
     ('volcano8', 'Вулкан играет сам за себя', 'tr'),
     ('page0', None, None),
 ]
-SPARE = [('salvo1_4', 'Не играй с огнём. Хотя играй', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, не курить', 'tr'), ('result0', None, None)]
+SPARE = [('salvo1_4', 'Тёплый приём обеспечен', 'br'), ('moon13', 'На Луне всё летит дальше', 'tl'), ('powder3', 'Пороховой завод, не курить', 'tr'), ('result0', None, None)]
 
 
 def box(text, size=58):
@@ -51,7 +51,7 @@ def box(text, size=58):
 def main():
     raw, out = sys.argv[1:3]
     os.makedirs(out, exist_ok=True)
-    Image.open(os.path.join(HERE, '..', '..', 'Assets', 'Icon', 'full.png')).convert('RGB').resize((512, 512), Image.LANCZOS).save(os.path.join(out, 'icon-512.png'), optimize=True)
+    Image.open(os.path.join(HERE, '..', '..', 'Assets', 'Icon', 'full.png')).convert('RGBA').resize((512, 512), Image.LANCZOS).save(os.path.join(out, 'icon-512.png'), optimize=True)
     t = os.path.join(raw, 'store_title0.png')
     if os.path.exists(t):
         Image.open(t).convert('RGB').resize((1024, 500), Image.LANCZOS).save(os.path.join(out, 'feature-1024x500.png'), optimize=True)

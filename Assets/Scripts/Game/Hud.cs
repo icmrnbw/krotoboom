@@ -298,7 +298,7 @@ namespace Krotoboom.Game
 
         // ---------------- name tags ----------------
 
-        public sealed class Tag { public RectTransform Rt; public Text Name, Hp; public Image Stripe, Plate; public int ShownHp = -1; public float Pop, Ghost; }
+        public sealed class Tag { public RectTransform Rt; public Text Name, Hp; public Image Stripe, Plate; public int ShownHp = -1; public float Pop, Ghost, Lift, Y; public Vector2 At; }
         readonly Dictionary<int, Tag> _tag = new Dictionary<int, Tag>();
 
         public Tag TagOf(int id, string name, int team)
@@ -328,7 +328,32 @@ namespace Krotoboom.Game
             t.Hp.color = Color.Lerp(Comic.Yellow, Comic.Hex("ff5a3c"), Mathf.Max(t.Pop, hp <= 25 ? .75f : 0));
             float s = scale * (1 + .22f * Mathf.Sin(t.Pop * Mathf.PI));
             t.Rt.localScale = new Vector3(s, s, 1);
-            PlaceAt(t.Rt, cam, world);
+            PlaceAt(t.Rt, cam, world); t.At = t.Rt.anchoredPosition;
+        }
+
+        readonly List<Tag> _row = new List<Tag>();
+        /// <summary>Where moles stand in one heap, their plates go one above the other.</summary>
+        public void StackTags(float dt)
+        {
+            _row.Clear();
+            foreach (var t in _tag.Values)
+            {
+                if (!t.Rt.gameObject.activeSelf) { t.Lift = 0; continue; }
+                int i = _row.Count; _row.Add(t);
+                for (; i > 0 && _row[i - 1].At.y > t.At.y; i--) _row[i] = _row[i - 1];
+                _row[i] = t;
+            }
+            for (int i = 0; i < _row.Count; i++)
+            {
+                var t = _row[i]; float w = t.Rt.sizeDelta.x * t.Rt.localScale.x, h = 40 * t.Rt.localScale.y; t.Y = t.At.y;
+                for (int j = 0; j < i; j++)
+                {
+                    var o = _row[j];
+                    if (Mathf.Abs(t.At.x - o.At.x) < (w + o.Rt.sizeDelta.x * o.Rt.localScale.x) * .5f && Mathf.Abs(t.Y - o.Y) < h) t.Y = o.Y + h;
+                }
+                t.Lift = Mathf.Lerp(t.Lift, t.Y - t.At.y, 1 - Mathf.Exp(-14 * dt));
+                t.Rt.anchoredPosition = new Vector2(t.At.x, t.At.y + t.Lift);
+            }
         }
 
         public void PlaceAt(RectTransform rt, Camera cam, Vector3 world)

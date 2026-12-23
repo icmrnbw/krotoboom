@@ -212,7 +212,7 @@ namespace Krotoboom.Game
 
         sealed class Cell { public Btn B; public RawImage Photo; public Image Frame, Lock, Badge; public Text Number, Name; public readonly Image[] Star = new Image[3]; public LevelDef Level; public float Tilt; }
         readonly List<Cell> _cells = new List<Cell>();
-        Text _daysTotal, _daysTitle, _daysMode; Image _daysStar; Btn _dice;
+        Text _daysTotal, _daysTitle, _daysMode; Image _daysStar; Btn _dice, _nerve;
         /// <summary>The page serves to choose the place of a free match, against the computer or not.</summary>
         bool _free; public bool FreeBot { get; private set; }
         const float CellW = 334, CellH = 284;
@@ -223,6 +223,7 @@ namespace Krotoboom.Game
             _daysTitle = Ui.Label(_days, "", 76, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1200, 100), Comic.Yellow, TextAnchor.MiddleCenter, true, 4);
             _daysBack = Ui.Button(_days, new Vector2(0, 1), new Vector2(98, -80), new Vector2(124, 104), icon: "ic_left", iconSize: .5f);
             _daysMode = Ui.Label(_days, "", 34, new Vector2(0, 1), new Vector2(186, -80), new Vector2(380, 60), Comic.Bone, TextAnchor.MiddleLeft, pivot: new Vector2(0, .5f));
+            _nerve = Ui.Button(_days, new Vector2(0, 1), new Vector2(334, -80), new Vector2(300, 104), "", 34, plate: "plate_dim");
             _daysStar = Ui.Pic(_days, "ic_star1", new Vector2(1, 1), new Vector2(-232, -76), new Vector2(76, 76));
             _dice = Ui.Button(_days, new Vector2(1, 1), new Vector2(-196, -80), new Vector2(320, 104), "Наугад", 38); _dice.Label.rectTransform.anchoredPosition = new Vector2(42, 0);
             Ui.Pic(_dice.Rt, "ic_dice", new Vector2(0, .5f), new Vector2(66, 1), new Vector2(74, 74));
@@ -259,7 +260,7 @@ namespace Krotoboom.Game
         {
             Hide(); _t = 0; _now = null;
             _days.gameObject.SetActive(true);
-            _daysTitle.text = _free ? "ГДЕ ВОЮЕМ?" : "ДНИ КАРНАВАЛА"; _daysMode.text = !_free ? "" : FreeBot ? "Против бота" : "Вдвоём";
+            _daysTitle.text = _free ? "ГДЕ ВОЮЕМ?" : "ДНИ КАРНАВАЛА"; _daysTitle.fontSize = _free ? 64 : 76; _daysMode.text = _free && !FreeBot ? "Вдвоём" : ""; _nerve.Show(_free && FreeBot); NameNerve();
             _daysStar.enabled = _daysTotal.enabled = !_free; _dice.Show(_free);
             _daysTotal.text = $"{Progress.Total}/{Campaign.Days.Length * 3}";
             _fresh = fresh; _freshT = 0;
@@ -272,6 +273,8 @@ namespace Krotoboom.Game
                 Dress(c, open && day != fresh);
             }
         }
+
+        void NameNerve() => _nerve.Label.text = Settings.BotNerve switch { 0 => "Бот: добрый", 2 => "Бот: злой", _ => "Бот: обычный" };
 
         /// <summary>The day after a victory: opens before one's eyes if it was closed until now, else its card comes up at once.</summary>
         public void ShowNext(int day)
@@ -466,6 +469,7 @@ namespace Krotoboom.Game
                 if (_free)
                 {
                     LevelDef was = Picked, to = null;
+                    if (_nerve.Tap(p)) { Settings.BotNerve = (Settings.BotNerve + 1) % 3; NameNerve(); Sound.Ui("select"); return MenuAct.None; }
                     if (_dice.Tap(p)) { do to = Campaign.Days[Random.Range(0, Campaign.Days.Length)]; while (to == was); }
                     foreach (var c in _cells) if (to == null && c.B.Tap(p)) to = c.Level;
                     if (to == null) return MenuAct.None;

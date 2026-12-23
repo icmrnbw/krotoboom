@@ -12,6 +12,8 @@ namespace Krotoboom.Game
         public static float SfxVolume { get => PlayerPrefs.GetFloat("sfxVol", 0.9f); set { PlayerPrefs.SetFloat("sfxVol", Mathf.Clamp01(value)); PlayerPrefs.Save(); } }
         public static bool Vibration { get => PlayerPrefs.GetInt("vibro", 1) == 1; set { PlayerPrefs.SetInt("vibro", value ? 1 : 0); PlayerPrefs.Save(); } }
         public static bool Shake { get => PlayerPrefs.GetInt("shake", 1) == 1; set { PlayerPrefs.SetInt("shake", value ? 1 : 0); PlayerPrefs.Save(); } }
+        /// <summary>The computer of a free match: 0 = kind, 1 = usual, 2 = mean.</summary>
+        public static int BotNerve { get => Mathf.Clamp(PlayerPrefs.GetInt("nerve", 1), 0, 2); set { PlayerPrefs.SetInt("nerve", value); PlayerPrefs.Save(); } }
         public static bool Hints { get => PlayerPrefs.GetInt("hints", 1) == 1; set { PlayerPrefs.SetInt("hints", value ? 1 : 0); PlayerPrefs.Save(); } }
     }
 
