@@ -83,9 +83,9 @@ namespace Krotoboom.Tests
         // A few pixels of sag are normal (Block.InPlace allows 8); the bug slid a top wall by up to 72.
         public void TowersStandStraightWhenAMatchStarts()
         {
-            for (int k = 0; k < 6; k++)
+            for (int k = 0; k < 24; k++)
             {
-                var w = new World(TwoTowersMap.Generate(12345, new List<SpawnPoint>(), 3), TwoTowersMap.WaterLevel);
+                var w = new World(TwoTowersMap.Generate(12345 + k % 4, new List<SpawnPoint>(), 3), TwoTowersMap.WaterLevel);
                 var built = new List<(float x, float y)>();
                 foreach (var b in w.Blocks) built.Add((b.X, b.Y));
                 Phys.Attach(w);
@@ -103,12 +103,20 @@ namespace Krotoboom.Tests
             for (int mi = 0; mi < 6; mi++)
             {
                 var w = Towers();
-                var start = new Dictionary<Block, (float x, float y)>();
-                foreach (var b in w.Blocks) start[b] = (b.X, b.Y);
                 int outward = w.Moles[mi].Team == 0 ? -1 : 1;
-                for (int i = 0; i < 60 * 15; i++) w.Step(w.Moles[mi], outward, false, false);
-                foreach (var kv in start)
-                    Assert.That(Math.Abs(kv.Key.X - kv.Value.x) + Math.Abs(kv.Key.Y - kv.Value.y), Is.LessThan(1.5f), $"mole{mi} moved block #{kv.Key.Id}");
+                void Lean(float most, string say)
+                {
+                    var start = new Dictionary<Block, (float x, float y)>();
+                    foreach (var b in w.Blocks) start[b] = (b.X, b.Y);
+                    for (int i = 0; i < 60 * 15; i++) w.Step(w.Moles[mi], outward, false, false);
+                    foreach (var kv in start)
+                    {
+                        float dx = kv.Key.X - kv.Value.x, dy = kv.Key.Y - kv.Value.y;
+                        Assert.That(Math.Max(Math.Abs(dx), Math.Abs(dy)), Is.LessThan(most), $"mole{mi} at {w.Moles[mi].X:0},{w.Moles[mi].Y:0}: #{kv.Key.Id} {kv.Key.Mat} at {kv.Value.x:0},{kv.Value.y:0} moved {dx:0.00},{dy:0.00}: {say}");
+                    }
+                }
+                Lean(2.5f, "it wakes the tower, and the seams settle: a tenth of a pixel each, that adds up to the roof");
+                Lean(.1f, "but only once, however long it leans");
             }
         }
 
@@ -120,20 +128,24 @@ namespace Krotoboom.Tests
             foreach (var s in spawns) g.AddMole(s.Team, "m", s.X, s.Y);
             for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
             var rng = new Random(5);
-            int team = 0; int[] next = { 0, 0 };
+            var used = new Dictionary<WeaponType, int>(); var think = new Stopwatch();
+            int team = 0;
             int turn = 0;
             for (; turn < 120; turn++)
             {
-                var list = g.Moles.FindAll(m => m.Team == team && m.Alive);
-                var me = list[next[team]++ % list.Count];
+                var me = g.NextMole(team);
                 g.Wind = rng.Next(-10, 11);
+                think.Start();
                 var plan = Bot.Plan(g, me, rng);
+                think.Stop();
                 if (plan.WalkDir != 0)
                 {
                     for (int i = 0; i < 240; i++) g.Step(me, plan.WalkDir, false, false);
                     plan = Bot.Plan(g, me, rng, allowWalk: false);
                 }
-                g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+                used[plan.Weapon] = used.TryGetValue(plan.Weapon, out int n) ? n + 1 : 1;
+                if (Weapons.Targeted(plan.Weapon)) g.Call(me, plan.Weapon, plan.TargetX);
+                else g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
                 int settled = 0;
                 for (int t = 0; t < 60 * 15 && settled < 40; t++)
                 {
@@ -145,8 +157,10 @@ namespace Krotoboom.Tests
                 if (!g.Moles.Exists(m => m.Team == 0 && m.Alive) || !g.Moles.Exists(m => m.Team == 1 && m.Alive)) break;
                 team = 1 - team;
             }
-            UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns");
+            string kinds = ""; foreach (var kv in used) kinds += $" {kv.Key}x{kv.Value}";
+            UnityEngine.Debug.Log($"[Bot] match over after {turn + 1} turns, {think.ElapsedMilliseconds / (turn + 1)} ms a turn to think:{kinds}");
             Assert.That(turn, Is.LessThan(120), "bots finish a match");
+            Assert.That(used.Count, Is.GreaterThan(4), "the bot likes variety:" + kinds);
         }
     
         static World Towers()
@@ -306,7 +320,7 @@ namespace Krotoboom.Tests
         public static World Attach(World w)
         {
             _current?.Dispose();
-            _current = new Krotoboom.Game.BlockPhysics(w.Mask);
+            _current = new Krotoboom.Game.BlockPhysics(w.Mask, null, w.G);
             w.Physics = _current;
             return w;
         }

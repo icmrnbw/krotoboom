@@ -4,6 +4,7 @@
     "references": [
         "Krotoboom.Core",
         "Unity.InputSystem",
+        "Unity.Burst",
         "UnityEngine.UI",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime"

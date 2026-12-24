@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Krotoboom.Core;
 using NUnit.Framework;
@@ -34,6 +35,20 @@ namespace Krotoboom.Tests
             }
         }
 
+        /// <summary>One after another, and nobody twice in a row because a friend has fallen.</summary>
+        [Test]
+        public void MolesOfATeamGoInTurn()
+        {
+            var w = NewTowersWorld(out _); var red = w.Moles.FindAll(m => m.Team == 0); var blue = w.Moles.FindAll(m => m.Team == 1);
+            Assert.That(w.NextMole(0), Is.SameAs(red[0])); Assert.That(w.NextMole(1), Is.SameAs(blue[0]));
+            Assert.That(w.NextMole(0), Is.SameAs(red[1]));
+            red[0].Alive = false;                                   // whoever went first is gone: the third one is next, not the second again
+            Assert.That(w.NextMole(0), Is.SameAs(red[2])); Assert.That(w.NextMole(0), Is.SameAs(red[1])); Assert.That(w.NextMole(0), Is.SameAs(red[2]));
+            red[1].Alive = false; Assert.That(w.NextMole(0), Is.SameAs(red[2]), "the last one goes every time");
+            red[2].Alive = false; Assert.That(w.NextMole(0), Is.Null);
+            Assert.That(w.NextMole(1), Is.SameAs(blue[1]));
+        }
+
         [Test]
         public void CarveRemovesDirtButStoneResists()
         {
@@ -59,6 +74,58 @@ namespace Krotoboom.Tests
             Assert.That(islands[0].Count, Is.GreaterThan(140 * 30));
             Assert.That(t.Solid(150, 310), Is.False, "island lifted out of the mask");
             Assert.That(t.Solid(150, 100), Is.True, "lower part stays anchored");
+        }
+
+        /// <summary>The fast search for loose ground finds just what a plain flood fill finds: small bits and lumps of thousands of pixels.</summary>
+        [Test]
+        public void LooseGroundIsFoundLikeWithAPlainFloodFill()
+        {
+            int lumps = 0, big = 0;
+            for (int seed = 0; seed < 60; seed++)
+            {
+                var r = new System.Random(seed);
+                int W = 300 + r.Next(200), H = 200 + r.Next(150), n = 0;
+                var t = new TerrainMask(W, H);
+                for (int y = 0; y < 14; y++) for (int x = 0; x < W; x++) if (seed % 3 != 0 || x % 40 > 3) t.Set(x, y, Mat.Dirt);
+                for (int k = 0; k < 26; k++) // blobs and beams in the air, some of them touching
+                {
+                    int cx = r.Next(W), cy = 10 + r.Next(H - 10), a = 6 + r.Next(60), b = 4 + r.Next(22);
+                    bool round = r.Next(2) == 0;
+                    for (int y = cy - b; y <= cy + b; y++) for (int x = cx - a; x <= cx + a; x++)
+                        if (!round || (x - cx) * (x - cx) * b * b + (y - cy) * (y - cy) * a * a <= a * a * b * b) t.Set(x, y, r.Next(5) == 0 ? Mat.Stone : Mat.Dirt);
+                }
+                int ex = r.Next(W), ey = 20 + r.Next(H - 40), er = 14 + r.Next(40);
+                t.Carve(ex, ey, er);
+                var before = (byte[])t.Data.Clone();
+
+                // Plain: what hangs together with the bottom row, and what hangs together with each spot on the ring.
+                var firm = new bool[W * H]; var todo = new Queue<int>();
+                void Flood(int from, bool[] seen) { if (seen[from] || (before[from] & Mat.TypeMask) == 0) return; seen[from] = true; todo.Enqueue(from); while (todo.Count > 0) { int i = todo.Dequeue(), x = i % W, y = i / W; void Go(int q) { if (!seen[q] && (before[q] & Mat.TypeMask) != 0) { seen[q] = true; todo.Enqueue(q); } } if (x > 0) Go(i - 1); if (x < W - 1) Go(i + 1); if (y > 0) Go(i - W); if (y < H - 1) Go(i + W); } }
+                for (int x = 0; x < W; x++) Flood(x, firm);
+                var loose = new bool[W * H]; int steps = Math.Max(16, (int)(2 * Math.PI * (er + 2) / 2));
+                for (int q = 0; q < steps; q++) for (int ring = 0; ring < 6; ring++)
+                {
+                    double a = 2 * Math.PI * q / steps; int x = ex + (int)Math.Round(Math.Cos(a) * (er + 2 + ring)), y = ey + (int)Math.Round(Math.Sin(a) * (er + 2 + ring));
+                    if (t.Solid(x, y) && !firm[y * W + x]) Flood(y * W + x, loose);
+                }
+
+                var found = new bool[W * H];
+                foreach (var isl in t.DetachIslands(ex, ey, er))
+                {
+                    int count = 0; lumps++;
+                    for (int y = 0; y < isl.Height; y++) for (int x = 0; x < isl.Width; x++)
+                    {
+                        byte v = isl.Pixels[y * isl.Width + x]; if (v == 0) continue;
+                        int i = (isl.OriginY + y) * W + isl.OriginX + x; count++;
+                        Assert.That(found[i], Is.False); found[i] = true; Assert.That(v, Is.EqualTo(before[i])); Assert.That(t.Data[i], Is.EqualTo(Mat.Air));
+                    }
+                    Assert.That(count, Is.EqualTo(isl.Count)); if (count > 4000) big++;
+                }
+                for (int i = 0; i < W * H; i++) { if (found[i] != loose[i]) n++; if (!loose[i]) Assert.That(t.Data[i], Is.EqualTo(before[i])); }
+                Assert.That(n, Is.EqualTo(0), "map " + seed);
+            }
+            Console.WriteLine($"{lumps} lumps, {big} of them large");
+            Assert.That(big, Is.GreaterThan(3)); Assert.That(lumps - big, Is.GreaterThan(10));
         }
 
         [Test]

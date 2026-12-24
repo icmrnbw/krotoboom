@@ -1,272 +1,496 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace Krotoboom.Game
 {
     /// <summary>
-    /// Pooled sprite particles: flash, fireball, smoke, debris, sparks, splashes.
-    /// Purely visual: nothing here touches the simulation.
+    /// Everything short-lived: blasts, smoke, dust, splinters, sparks, tracers, lightning and the big words.
+    /// Printed-comic manners: hard edges, nothing fades, things pop in, hold and shrink away.
     /// </summary>
-    public sealed class Vfx : MonoBehaviour
+    public sealed class Vfx
     {
-        sealed class P
+        public const int Back = 0, Mid = 1, Front = 2, Top = 3;
+        enum Mode : byte { Puff, Pop, Streak, Chunk, Flat }
+
+        struct P
         {
-            public SpriteRenderer Sr;
-            public Vector2 Pos, Vel;
-            public float Life, MaxLife, Size0, Size1, Gravity, Drag, Spin, WindK;
-            public Color C0, C1;
-            public bool Active;
+            public Spr S; public float X, Y, VX, VY, G, Drag, Air, A, W, K0, K1, SX, T, Life;
+            public Color32 C; public byte L; public Mode M; public sbyte Hits;
         }
 
-        readonly List<P> _pool = new List<P>();
-        int _cursor;
-        const int MaxParticles = 900;
+        P[] _p = new P[1600]; int _n;
+        readonly SpriteMesh[] _mesh = new SpriteMesh[4];
+        readonly SpriteMesh _wordMesh, _impactMesh;
 
-        public float Wind;
+        /// <summary>Is there something solid here? Debris bounces off it.</summary>
+        public Func<float, float, bool> Solid;
+        public float Wind, WaterLevel = -1000;
+        /// <summary>The water here is lava.</summary>
+        public bool Lava;
+        /// <summary>How hard the picture shakes, 0..1.</summary>
         public float Shake;
+        /// <summary>What the camera sees; words stay inside it.</summary>
+        public Rect View;
 
-        P Get(Sprite sprite, int order)
+        // pictures
+        readonly Spr[] _boom = Comic.Set("boom", 4), _smoke = Comic.Set("smoke", 3), _dust = Comic.Set("dust", 3), _rock = Comic.Set("rock", 3), _splinter = Comic.Set("splinter", 2),
+            _shard = Comic.Set("shard", 2), _muzzle = Comic.Set("muzzle", 2), _crown = Comic.Set("crown", 2), _flame = Comic.Set("flame", 4);
+        readonly Spr _rays = Comic.Get("rays"), _lines = Comic.Get("lines"), _halo = Comic.Get("halo"), _disc = Comic.Get("disc"), _white = Comic.Get("white"), _ring = Comic.Get("ring"),
+            _slash = Comic.Get("slash"), _spark = Comic.Get("spark"), _ember = Comic.Get("ember"), _drop = Comic.Get("drop");
+        static readonly Color32 White = SpriteMesh.White;
+        static readonly Color32 Ember0 = Comic.Hex("ffd16e"), Ember1 = Comic.Hex("f0972e"), Ember2 = Comic.Hex("d2342a"), SmokeGrey = Comic.Hex("8d8171"), Pale = Comic.Hex("f4e6c4"), InkC = Comic.Ink;
+
+        /// <param name="lift">Added to every drawing order: effects of the menu lie above the whole match.</param>
+        public Vfx(Transform parent, int lift = 0)
         {
-            P p = null;
-            if (_pool.Count < MaxParticles)
-            {
-                var go = new GameObject("p");
-                go.transform.SetParent(transform, false);
-                var sr = go.AddComponent<SpriteRenderer>();
-                p = new P { Sr = sr };
-                _pool.Add(p);
-            }
-            else
-            {
-                for (int i = 0; i < _pool.Count; i++)
-                {
-                    _cursor = (_cursor + 1) % _pool.Count;
-                    if (!_pool[_cursor].Active) { p = _pool[_cursor]; break; }
-                }
-                if (p == null) p = _pool[_cursor = (_cursor + 1) % _pool.Count];
-            }
-            p.Sr.sprite = sprite; p.Sr.sortingOrder = order; p.Sr.enabled = true;
-            p.Active = true; p.Gravity = 0; p.Drag = 0; p.Spin = 0; p.WindK = 0;
-            p.Sr.transform.rotation = Quaternion.identity;
-            return p;
+            var mat = Comic.Mat("fx");
+            int[] order = { Order.FxBack, Order.FxMid, Order.FxFront, Order.FxTop };
+            for (int i = 0; i < 4; i++) _mesh[i] = new SpriteMesh("Fx" + i, parent, mat, order[i] + lift);
+            _wordMesh = new SpriteMesh("Words", parent, Comic.Mat("words"), Order.Words + lift);
+            _impactMesh = new SpriteMesh("Impact", parent, mat, Order.Specks + 1 + lift);
         }
 
-        void Emit(Sprite s, int order, Vector2 pos, Vector2 vel, float life, float size0, float size1, Color c0, Color c1, float gravity = 0, float drag = 0, float spin = 0, float windK = 0)
+        public void Destroy() { foreach (var m in _mesh) m.Destroy(); _wordMesh.Destroy(); _impactMesh.Destroy(); }
+
+        static float R(float a, float b) => UnityEngine.Random.Range(a, b);
+        static Vector2 Dir(float a) => new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+
+        ref P New(Spr s, float x, float y, float life, float k0, float k1, Mode m, int layer, Color32 c)
         {
-            var p = Get(s, order);
-            p.Pos = pos; p.Vel = vel; p.Life = p.MaxLife = life; p.Size0 = size0; p.Size1 = size1;
-            p.C0 = c0; p.C1 = c1; p.Gravity = gravity; p.Drag = drag; p.Spin = spin; p.WindK = windK;
-            p.Sr.transform.position = new Vector3(pos.x, pos.y, 0);
-            p.Sr.transform.localScale = Vector3.one * size0;
-            p.Sr.color = c0;
+            if (_n == _p.Length)
+            {   // full: the oldest gives way
+                Array.Copy(_p, 200, _p, 0, _n - 200); _n -= 200;
+            }
+            ref var p = ref _p[_n++];
+            p = default;
+            p.S = s; p.X = x; p.Y = y; p.Life = life; p.K0 = k0; p.K1 = k1; p.M = m; p.L = (byte)layer; p.C = c; p.SX = 1;
+            return ref p;
         }
 
-        public void Explosion(Vector2 at, float radius, Color dirt)
+        // ---------------- building bricks ----------------
+
+        public void Smoke(float x, float y, float size, float vx = 0, float vy = 40, float life = 1.1f)
         {
-            float k = radius / 60f;
-            // Flash, a glow that lingers, a cartoon star and a shock wave.
-            Emit(Art.Soft, 42, at, Vector2.zero, 0.25f, radius * 4f, radius * 5.5f, new Color(1f, 0.97f, 0.85f, 0.9f), new Color(1f, 0.7f, 0.3f, 0f));
-            Emit(Art.Circle, 40, at, Vector2.zero, 0.1f, radius * 1.3f, radius * 2.2f, Color.white, new Color(1, 1, 1, 0));
-            Emit(Art.Star, 41, at, Vector2.zero, 0.2f, radius * 1.6f, radius * 2.3f, new Color(1f, 0.96f, 0.65f), new Color(1f, 0.8f, 0.3f, 0), spin: 200);
-            Emit(Kenney.Flare, 44, at, Vector2.zero, 0.3f, radius * 3f, radius * 4.5f, new Color(1f, 0.95f, 0.8f, 0.9f), new Color(1f, 0.6f, 0.2f, 0f));
-            Emit(Art.Ring, 43, at, Vector2.zero, 0.35f, radius * 0.8f, radius * 4.2f, new Color(1f, 1f, 1f, 0.85f), new Color(1f, 0.95f, 0.85f, 0f));
-            // Fireball: soft blobs from white-hot through orange to dark red.
-            for (int i = 0; i < 18; i++)
-            {
-                Vector2 v = Random.insideUnitCircle * 170f * k + Vector2.up * 30f;
-                Color c = Color.Lerp(new Color(1f, 0.95f, 0.55f), new Color(1f, 0.5f, 0.12f), Random.value);
-                Emit(i % 2 == 0 ? Art.Soft : Kenney.FireSprite, 38, at + Random.insideUnitCircle * radius * 0.35f, v, Random.Range(0.35f, 0.6f), radius * (i % 2 == 0 ? 1.1f : 1.5f), radius * 0.5f, c, new Color(0.55f, 0.12f, 0.04f, 0f), drag: 3.5f, spin: Random.Range(-90f, 90f));
-            }
-            for (int i = 0; i < 8; i++)
-                Emit(Art.Circle, 39, at + Random.insideUnitCircle * radius * 0.3f, Random.insideUnitCircle * 90f * k, Random.Range(0.15f, 0.28f), radius * 0.45f, radius * 0.1f,
-                    new Color(1f, 1f, 0.85f), new Color(1f, 0.7f, 0.2f, 0f), drag: 4f);
-            // Smoke: dark at first, greyer as it rises and drifts with the wind.
-            for (int i = 0; i < 14; i++)
-            {
-                Vector2 v = Random.insideUnitCircle * 60f * k + Vector2.up * Random.Range(30f, 70f);
-                float s0 = radius * Random.Range(0.5f, 0.8f);
-                Emit(Kenney.SmokeSprite, 30, at + Random.insideUnitCircle * radius * 0.5f, v, Random.Range(2f, 3.4f), s0 * 1.4f, s0 * 3.6f,
-                    new Color(0.25f, 0.21f, 0.2f, 0.95f), new Color(0.62f, 0.62f, 0.64f, 0f), drag: 0.8f, spin: Random.Range(-40f, 40f), windK: 6f);
-            }
-            // Debris chunks in the colour of the material.
-            for (int i = 0; i < 26; i++)
-            {
-                Vector2 v = Random.insideUnitCircle.normalized * Random.Range(150f, 420f) * k + Vector2.up * 120f;
-                float s = Random.Range(3f, 7f);
-                Emit(Art.Rock, 35, at, v, Random.Range(0.9f, 1.6f), s * 1.4f, s * 1.1f, dirt, new Color(dirt.r * 0.7f, dirt.g * 0.7f, dirt.b * 0.7f, 0.2f), gravity: 700f, spin: Random.Range(-600f, 600f));
-            }
-            // Sparks and glowing embers that fall and fade.
-            for (int i = 0; i < 22; i++)
-            {
-                Vector2 v = Random.insideUnitCircle.normalized * Random.Range(200f, 560f) * k;
-                Emit(Art.Circle, 44, at, v, Random.Range(0.4f, 1.1f), Random.Range(2.5f, 4.5f), 1f, new Color(1f, 0.95f, 0.6f), new Color(1f, 0.35f, 0.05f, 0), gravity: 380f, drag: 1.2f);
-            }
-            if (radius >= 80) SmokeColumn(at, radius);
-            Shake = Mathf.Max(Shake, 0.35f + 0.25f * k);
+            ref var p = ref New(_smoke[UnityEngine.Random.Range(0, 3)], x, y, life, size * .45f, size, Mode.Puff, Back, White);
+            p.VX = vx; p.VY = vy; p.Drag = 1.6f; p.Air = 1; p.A = R(0, 360); p.W = R(-40, 40);
         }
 
-        public void Smoke(Vector2 at, float size)
+        /// <summary>A light puff: dust, steam, breath.</summary>
+        public void Puff(float x, float y, float size, Color c, float vx = 0, float vy = 20, float life = .7f, int layer = Back, float air = 1f)
         {
-            Emit(Kenney.SmokeSprite, 29, at, Random.insideUnitCircle * 10f, 0.8f, size * 1.3f, size * 3f, new Color(0.85f, 0.85f, 0.85f, 0.7f), new Color(0.6f, 0.6f, 0.6f, 0f), spin: Random.Range(-60f, 60f), windK: 4f);
+            ref var p = ref New(_dust[UnityEngine.Random.Range(0, 3)], x, y, life, size * .4f, size, Mode.Puff, layer, c);
+            p.VX = vx; p.VY = vy; p.Drag = 2.4f; p.Air = air; p.A = R(-25, 25); p.W = R(-25, 25);
         }
 
-        public void Dust(Vector2 at, float width, Color c, bool shake = true)
+        public void Sparks(float x, float y, int n, float speed, float size = 14, float dir = 0, float cone = 3.2f, Color? c = null)
         {
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < n; i++)
             {
-                Vector2 p = at + new Vector2(Random.Range(-width * 0.5f, width * 0.5f), 0);
-                Emit(Kenney.SmokeSprite, 31, p, new Vector2(Random.Range(-60f, 60f), Random.Range(10f, 60f)), Random.Range(1f, 2f), 40f, 110f,
-                    new Color(c.r, c.g, c.b, 0.8f), new Color(c.r, c.g, c.b, 0f), drag: 1f, spin: Random.Range(-30f, 30f), windK: 3f);
-            }
-            if (shake) Shake = Mathf.Max(Shake, 0.5f);
-        }
-
-        /// <summary>A licking flame with a wisp of smoke, for burning blocks.</summary>
-        public void Flame(Vector2 at, float size)
-        {
-            Color c0 = Color.Lerp(new Color(1f, 0.9f, 0.3f), new Color(1f, 0.45f, 0.1f), Random.value);
-            Emit(Art.Circle, 37, at, new Vector2(Random.Range(-15f, 15f), Random.Range(50f, 110f)), Random.Range(0.35f, 0.6f), size * 0.7f, size * 0.15f,
-                c0, new Color(0.8f, 0.15f, 0.05f, 0f), drag: 1f, windK: 3f);
-            if (Random.value < 0.35f)
-                Emit(Kenney.SmokeSprite, 29, at + Vector2.up * size * 0.5f, new Vector2(0, Random.Range(30f, 60f)), Random.Range(1.2f, 2f), size * 0.8f, size * 2.6f,
-                    new Color(0.25f, 0.22f, 0.2f, 0.5f), new Color(0.4f, 0.4f, 0.4f, 0f), drag: 0.5f, windK: 5f);
-        }
-
-        /// <summary>Glass splinters.</summary>
-        public void Shards(Vector2 at, int count)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                float s = Random.Range(2f, 6f);
-                Emit(Art.Square, 36, at + Random.insideUnitCircle * 10f, Random.insideUnitCircle * 220f + Vector2.up * 80f, Random.Range(0.6f, 1.2f), s, s * 0.5f,
-                    new Color(0.85f, 0.97f, 1f, 0.95f), new Color(0.7f, 0.9f, 1f, 0f), gravity: 800f, spin: Random.Range(-900f, 900f));
+                var d = Dir(dir + R(-cone, cone)) * speed * R(.4f, 1.1f);
+                ref var p = ref New(_spark, x, y, R(.16f, .42f), size * R(.7f, 1.3f), 0, Mode.Streak, Mid, c ?? (Color)(Color32)(i % 3 == 0 ? Ember0 : i % 3 == 1 ? Pale : Ember1));
+                p.VX = d.x; p.VY = d.y; p.G = 420; p.Drag = 1.5f;
             }
         }
 
-        /// <summary>Pieces of a broken block in its own material: rocks, splinters, shards.</summary>
-        public void Chunks(Vector2 at, int count, Color c, int kind, float spread = 14f)
+        /// <summary>Glowing scraps that hang in the air and go out one by one.</summary>
+        public void Embers(float x, float y, int n, float spread, float speed, float size = 6)
         {
-            var spr = kind == 1 ? Art.Splinter : Art.Rock;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < n; i++)
             {
-                float s = kind == 1 ? Random.Range(9f, 18f) : Random.Range(5f, 12f);
-                var tint = c * Random.Range(0.85f, 1.1f); tint.a = 1;
-                Emit(spr, 36, at + Random.insideUnitCircle * spread, Random.insideUnitCircle * 230f + Vector2.up * 140f, Random.Range(1.0f, 1.8f), s, s * 0.85f,
-                    tint, new Color(tint.r, tint.g, tint.b, 0f), gravity: 720f, spin: Random.Range(-720f, 720f));
+                var d = Dir(R(0, 6.283f)); float k = Mathf.Sqrt(R(0, 1));
+                ref var p = ref New(_ember, x + d.x * spread * k, y + d.y * spread * k, R(.5f, 1.9f), size * R(.5f, 1.3f), 0, Mode.Pop, Mid, i % 3 == 0 ? Ember0 : i % 3 == 1 ? Ember1 : Ember2);
+                p.VX = d.x * speed * R(.3f, 1f); p.VY = d.y * speed * R(.3f, 1f) + speed * .45f; p.G = 60; p.Drag = 1.3f; p.Air = 1.4f; p.A = R(0, 360); p.W = R(-420, 420);
             }
-            // A puff of dust in the material's colour.
-            Color d = Color.Lerp(c, Color.white, 0.45f);
-            for (int i = 0; i < 4; i++)
-                Emit(Kenney.SmokeSprite, 31, at + Random.insideUnitCircle * spread, Random.insideUnitCircle * 40f + Vector2.up * 20f, Random.Range(1f, 1.8f), 30f, 70f,
-                    new Color(d.r, d.g, d.b, 0.6f), new Color(d.r, d.g, d.b, 0f), drag: 1.2f, spin: Random.Range(-40f, 40f), windK: 3f);
         }
 
-        /// <summary>A slow column of dark smoke that lingers over a big blast.</summary>
-        public void SmokeColumn(Vector2 at, float radius)
+        /// <summary>Lumps thrown up in an arc; they bounce once or twice.</summary>
+        public void Chunks(float x, float y, int n, Color c, float speed, float size, float spread = 6, Spr[] set = null)
+        {
+            set ??= _rock;
+            for (int i = 0; i < n; i++)
+            {
+                float a = R(-.25f, 3.4f), v = speed * R(.35f, 1.1f), k = R(.82f, 1.12f);
+                ref var p = ref New(set[UnityEngine.Random.Range(0, set.Length)], x + R(-spread, spread), y + R(-spread, spread), R(.8f, 1.9f), size * R(.5f, 1.25f), 0, Mode.Chunk, Front,
+                    new Color(c.r * k, c.g * k, c.b * k));
+                p.VX = Mathf.Cos(a) * v; p.VY = Mathf.Sin(a) * v * 1.15f; p.G = 620; p.A = R(0, 360); p.W = R(-700, 700);
+            }
+        }
+
+        public void Shards(float x, float y, int n, Color c, float speed = 260, float size = 11) => Chunks(x, y, n, c, speed, size, 10, _shard);
+        public void Splinters(float x, float y, int n, Color c, float speed = 260, float size = 20) => Chunks(x, y, n, c, speed, size, 12, _splinter);
+
+        /// <summary>A picture that appears at full size, holds for a moment and is gone.</summary>
+        public void Stamp(Spr s, float x, float y, float deg, float k, float life, Color c, int layer = Mid, float grow = 1.15f, float vx = 0, float vy = 0)
+        {
+            ref var p = ref New(s, x, y, life, k, k * grow, Mode.Flat, layer, c);
+            p.A = deg; p.VX = vx; p.VY = vy;
+        }
+
+        public void Muzzle(float x, float y, float deg, float k)
+        {
+            Stamp(_muzzle[UnityEngine.Random.Range(0, 2)], x, y, deg, k, .06f, Color.white, Mid, 1.2f);
+            var d = Dir(deg * Mathf.Deg2Rad);
+            Sparks(x + d.x * 14 * k, y + d.y * 14 * k, (int)(3 + 4 * k), 320 * k, 9, deg * Mathf.Deg2Rad, .35f);
+            Puff(x + d.x * 20 * k, y + d.y * 20 * k, 15 * k, SmokeGrey, d.x * 70 * k, d.y * 70 * k + 14, .55f);
+        }
+
+        public void Slash(float x, float y, float deg, bool left, float k = 1f)
+        {
+            ref var p = ref New(_slash, x, y, .13f, k, k * 1.06f, Mode.Flat, Mid, White);
+            p.A = deg; p.SX = 1;
+            if (left) p.SX = -1;
+        }
+
+        public void Ring(float x, float y, float from, float to, float life, Color c, int layer = Mid)
+        {
+            ref var p = ref New(_ring, x, y, life, from, to, Mode.Puff, layer, c);
+            p.W = 90;
+        }
+
+        public void Lines(float x, float y, float r0, float r1, float life, Color c)
+        {
+            ref var p = ref New(_lines, x, y, life, r0, r1, Mode.Flat, Mid, c);
+            p.A = R(0, 360);
+        }
+
+        public void Dirt(float x, float y, Color c, float k = 1f)
+        {
+            Chunks(x, y, (int)(4 * k), c, 170, 8, 5);
+            Puff(x + R(-6, 6), y + R(-2, 6), 26 * k, Color.Lerp(c, Pale, .35f), R(-30, 30), 22, .6f);
+        }
+
+        /// <summary>A mole is gone in a puff; a moment later the cross breaks through the floor.</summary>
+        public void Vanish(float x, float y, Color dirt)
         {
             for (int i = 0; i < 10; i++)
             {
-                float s0 = radius * Random.Range(0.7f, 1.1f);
-                Emit(Kenney.SmokeSprite, 28, at + new Vector2(Random.Range(-radius, radius) * 0.4f, Random.Range(0f, radius * 0.5f)),
-                    new Vector2(Random.Range(-12f, 12f), Random.Range(25f, 55f)), Random.Range(4f, 6.5f), s0, s0 * 3.2f,
-                    new Color(0.16f, 0.14f, 0.14f, 0.7f), new Color(0.5f, 0.5f, 0.52f, 0f), drag: 0.4f, spin: Random.Range(-15f, 15f), windK: 5f);
+                var d = Dir(i * .628f + R(-.2f, .2f));
+                Puff(x + d.x * 13, y + 29 + d.y * 19, R(20, 33), Color.Lerp(dirt, Pale, i % 3 == 0 ? .5f : .8f), d.x * 95, d.y * 75 + 16, R(.3f, .55f), Front);
             }
+            for (int i = 0; i < 5; i++)
+            {   // a thick cloud at once: nobody sees the body go
+                ref var p = ref New(_dust[i % 3], x + R(-9, 9), y + 10 + i * 10, R(.26f, .4f), R(24, 30), R(36, 44), Mode.Puff, Front, Color.Lerp(dirt, Pale, .75f));
+                p.VY = 18; p.Drag = 2; p.A = R(0, 360); p.W = R(-60, 60);
+            }
+            Smoke(x, y + 38, 30, 0, 55, 1.1f);
+            Later(.17f, () => { Chunks(x, y + 4, 8, dirt, 200, 8, 9); for (int s = -1; s < 2; s += 2) Puff(x + s * 14, y + 5, 20, Color.Lerp(dirt, Pale, .35f), s * 70, 16, .5f); });
         }
 
-        public void Debris(Vector2 at, int count, Color c)
+        /// <summary>Dust rolling along the ground from a heavy fall.</summary>
+        public void Thud(float x, float y, float width, Color c, float shake)
         {
-            for (int i = 0; i < count; i++)
+            int n = Mathf.Clamp((int)(width / 16), 3, 12);
+            c = Color.Lerp(c, Pale, .3f);
+            for (int i = 0; i < n; i++)
             {
-                float s = Random.Range(3f, 8f);
-                Emit(Art.Square, 35, at + Random.insideUnitCircle * 10f, Random.insideUnitCircle * 120f + Vector2.up * 60f, Random.Range(0.8f, 1.6f), s, s, c, new Color(c.r, c.g, c.b, 0.2f), gravity: 700f, spin: Random.Range(-500f, 500f));
+                float u = (i + .5f) / n * 2 - 1;
+                Puff(x + u * width * .5f, y + 4, Mathf.Clamp(width * .22f, 14, 52) * R(.7f, 1.2f), c, u * 120 + R(-20, 20), R(15, 60), R(.5f, 1f));
             }
+            Shake = Mathf.Max(Shake, shake);
         }
 
-        public void Splash(float x, float waterY, float size)
+        public void Splash(float x, float size)
         {
-            for (int i = 0; i < 18 * size + 6; i++)
+            float y = WaterLevel;
+            Color bone = Comic.Hex(Lava ? "ffa53a" : "d9cba6"), crown = Lava ? Comic.Hex("ff8a2a") : Color.white;
+            Later(0, () => Stamp(_crown[0], x, y - 4, 0, 62 * size, .1f, crown, Front, 1.25f));
+            Later(.1f, () => Stamp(_crown[1], x, y - 4, 0, 84 * size, .16f, crown, Front, .9f));
+            if (Lava) { Flames(x, y + 6, 5 + (int)(5 * size), 40 * size, 26 * size); Embers(x, y + 6, 12, 20, 260, 9); Smoke(x, y + 22, 60 * size, 0, 70, 1.6f); }
+            for (int i = 0; i < 6 + 12 * size; i++)
             {
-                Vector2 v = new Vector2(Random.Range(-90f, 90f) * size, Random.Range(150f, 380f) * Mathf.Sqrt(size));
-                float s = Random.Range(4f, 10f);
-                Emit(Art.Circle, 45, new Vector2(x, waterY), v, Random.Range(0.6f, 1.1f), s, s * 0.5f, new Color(0.75f, 0.9f, 1f), new Color(0.6f, 0.8f, 1f, 0f), gravity: 800f);
+                ref var p = ref New(_drop, x + R(-14, 14) * size, y + 4, R(.6f, 1.2f), R(7, 15) * Mathf.Sqrt(size), 0, Mode.Streak, Front, bone);
+                p.VX = R(-130, 130) * Mathf.Sqrt(size); p.VY = R(160, 430) * Mathf.Sqrt(size); p.G = 700; p.SX = .6f; p.Hits = 1;
             }
+            Ring(x, y - 6, 30 * size, 150 * size, .5f, bone, Front);
         }
 
-        sealed class BeamFx { public SpriteRenderer Glow, Core; public float Life, MaxLife, Width; public Color Gc, Cc; }
-        readonly List<BeamFx> _beams = new List<BeamFx>();
-
-        /// <summary>An energy beam from a to b that flashes and fades, with sparks and a glow at the end.</summary>
-        public void Beam(Vector2 a, Vector2 b, float width, Color core, Color glow)
+        public void Flames(float x, float y, int n, float size, float spread)
         {
-            var fx = new BeamFx { Life = 0.55f, MaxLife = 0.55f, Width = width, Gc = glow, Cc = core };
-            fx.Glow = MakeStrip("beamGlow", Art.SoftStrip, 46, a, b, width * 4f, glow);
-            fx.Core = MakeStrip("beamCore", Art.SoftStrip, 47, a, b, width, core);
-            _beams.Add(fx);
-            float len = (b - a).magnitude;
-            Vector2 dir = len > 0 ? (b - a) / len : Vector2.right;
-            for (float d = 0; d < len; d += 28f)
+            for (int i = 0; i < n; i++)
             {
-                Vector2 p = a + dir * d;
-                Emit(Art.Circle, 45, p, Random.insideUnitCircle * 60f, Random.Range(0.2f, 0.5f), width * 0.5f, 1f, core, new Color(glow.r, glow.g, glow.b, 0f), drag: 2f);
+                ref var p = ref New(_flame[UnityEngine.Random.Range(0, 4)], x + R(-spread, spread), y + R(-spread, spread) * .6f, R(.22f, .5f), size * R(.6f, 1.2f), size * .4f, Mode.Pop, Mid, White);
+                p.VY = R(30, 90); p.VX = R(-20, 20); p.Air = .6f; p.A = R(-14, 14);
             }
-            Emit(Art.Soft, 46, b, Vector2.zero, 0.4f, width * 10f, width * 16f, new Color(core.r, core.g, core.b, 0.9f), new Color(glow.r, glow.g, glow.b, 0f));
-            for (int i = 0; i < 16; i++)
-                Emit(Art.Circle, 45, b, Random.insideUnitCircle.normalized * Random.Range(120f, 320f), Random.Range(0.3f, 0.7f), 3.5f, 1f, core, new Color(glow.r, glow.g, glow.b, 0), gravity: 300f, drag: 1.5f);
-            Shake = Mathf.Max(Shake, 0.25f + 0.1f * width);
         }
 
-        SpriteRenderer MakeStrip(string name, Sprite s, int order, Vector2 a, Vector2 b, float width, Color c)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = s; sr.sortingOrder = order; sr.color = c;
-            Vector2 mid = (a + b) * 0.5f, d = b - a;
-            go.transform.position = new Vector3(mid.x, mid.y, 0);
-            go.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-            go.transform.localScale = new Vector3(d.magnitude, width, 1);
-            return sr;
-        }
+        // ---------------- blasts ----------------
 
-        /// <summary>Dirt flying out of a tunnel being dug.</summary>
-        public void DigDust(Vector2 at, Color dirt)
-        {
-            for (int i = 0; i < 3; i++)
-                Emit(Art.Square, 35, at + Random.insideUnitCircle * 6f, Random.insideUnitCircle * 140f + Vector2.up * 90f, Random.Range(0.5f, 0.9f), Random.Range(2.5f, 5f), 1.5f,
-                    dirt, new Color(dirt.r, dirt.g, dirt.b, 0.2f), gravity: 600f, spin: Random.Range(-400f, 400f));
-            Emit(Art.Soft, 31, at, new Vector2(Random.Range(-20f, 20f), 25f), 0.9f, 14f, 36f, new Color(dirt.r, dirt.g, dirt.b, 0.45f), new Color(dirt.r, dirt.g, dirt.b, 0f), drag: 1f);
-        }
+        sealed class Blast { public float X, Y, R, T, A, B, Flip; public bool Small; }
+        readonly List<Blast> _blasts = new List<Blast>();
+        struct Due { public float T; public Action Do; }
+        readonly List<Due> _due = new List<Due>();
+        public void Later(float t, Action a) { if (t <= 0) a(); else _due.Add(new Due { T = t, Do = a }); }
 
-        void Update()
+        void Star(float x, float y, float r, bool small = false) => _blasts.Add(new Blast { X = x, Y = y, R = r, A = R(0, 360), B = R(0, 360), Flip = R(0, 1) < .5f ? -1 : 1, Small = small });
+
+        public void Explosion(float x, float y, float r, Color dirt, bool word = true)
         {
-            float dt = Time.deltaTime;
-            foreach (var p in _pool)
+            float q = Mathf.Sqrt(r / 60f);
+            Star(x, y, r);
+            Shake = Mathf.Max(Shake, Mathf.Clamp(r / 170f, .1f, 1f));
+
+            // Black smoke rolls out and climbs.
+            int n = Mathf.Clamp((int)(4 + r / 11), 4, 26);
+            for (int i = 0; i < n; i++)
             {
-                if (!p.Active) continue;
-                p.Life -= dt;
-                if (p.Life <= 0) { p.Active = false; p.Sr.enabled = false; continue; }
-                float t = 1f - p.Life / p.MaxLife;
-                p.Vel.y -= p.Gravity * dt;
-                p.Vel.x += Wind * p.WindK * dt;
-                p.Vel *= 1f / (1f + p.Drag * dt);
-                p.Pos += p.Vel * dt;
-                var tr = p.Sr.transform;
-                tr.position = new Vector3(p.Pos.x, p.Pos.y, 0);
-                tr.localScale = Vector3.one * Mathf.Lerp(p.Size0, p.Size1, t);
-                if (p.Spin != 0) tr.Rotate(0, 0, p.Spin * dt);
-                p.Sr.color = Color.Lerp(p.C0, p.C1, t);
+                var d = Dir(R(0, 6.283f)); float k = Mathf.Sqrt(R(0, 1)) * r * .7f, far = R(.5f, 1.2f);
+                Smoke(x + d.x * k, y + d.y * k, r * R(.45f, .85f) + 8, d.x * r * 1.3f * far, d.y * r * 1.1f * far + 50 + r * .5f, R(.7f, 1.5f) * Mathf.Lerp(1, 1.6f, r / 300f));
             }
-            for (int i = _beams.Count - 1; i >= 0; i--)
+            for (int i = 0; i < 2 + r / 24; i++)
             {
-                var b = _beams[i];
-                b.Life -= dt;
-                if (b.Life <= 0) { Destroy(b.Glow.gameObject); Destroy(b.Core.gameObject); _beams.RemoveAt(i); continue; }
-                float k = b.Life / b.MaxLife, flick = 0.85f + 0.15f * Mathf.Sin(Time.time * 60f);
-                b.Glow.color = new Color(b.Gc.r, b.Gc.g, b.Gc.b, b.Gc.a * k * flick);
-                b.Core.color = new Color(b.Cc.r, b.Cc.g, b.Cc.b, b.Cc.a * Mathf.Min(1f, k * 1.6f));
-                var sc = b.Core.transform.localScale; b.Core.transform.localScale = new Vector3(sc.x, b.Width * (0.4f + 0.6f * k), 1);
+                float a = R(.1f, 3.04f);
+                Puff(x + Mathf.Cos(a) * r * .5f, y - r * .2f, r * R(.4f, .7f) + 8, Color.Lerp(dirt, Pale, .25f), Mathf.Cos(a) * r * 3.2f, Mathf.Sin(a) * r * 1.5f, R(.6f, 1.1f));
             }
-            Shake = Mathf.Max(0, Shake - dt * 1.6f);
+            Chunks(x, y, Mathf.Clamp((int)(4 + r / 7), 5, 34), dirt, 240 + r * 1.6f, 7 + 5 * q, r * .3f);
+            Sparks(x, y, Mathf.Clamp((int)(6 + r / 6), 6, 36), 420 + r * 3, 15 + 6 * q);
+            Embers(x, y, Mathf.Clamp((int)(6 + r / 5), 6, 60), r * .6f, 90 + r * 1.2f, 5 + 2.4f * q);
+
+            // The bigger the blast, the more of a show: a string of crackers, fountains of fire, a mushroom.
+            if (r >= 58)
+            {
+                int m = Mathf.Clamp((int)(r / 26), 2, 11);
+                for (int i = 0; i < m; i++)
+                {
+                    float a = R(0, 6.283f), k = r * R(.55f, 1.15f), rr = r * R(.2f, .4f), t = .1f + i * R(.045f, .085f);
+                    float bx = x + Mathf.Cos(a) * k, by = y + Mathf.Sin(a) * k;
+                    Later(t, () => { Star(bx, by, rr, true); Embers(bx, by, 7, rr * .5f, 150, 6); Sparks(bx, by, 5, 420, 14); });
+                }
+            }
+            if (r >= 90)
+            {
+                int f = Mathf.Clamp((int)(r / 40), 2, 7);
+                for (int i = 0; i < f; i++)
+                {
+                    float a = Mathf.Lerp(.5f, 2.64f, (i + .5f) / f) + R(-.12f, .12f);
+                    Fountain(x, y, a, 380 + r * 1.5f, .55f);
+                }
+                _impactT = .085f; _impactX = x; _impactY = y; _impactFlip = !_impactFlip;
+            }
+            if (r >= 200) Mushroom(x, y, r);
+            if (word) Word(r < 36 ? "bac" : r < 52 ? Pick("boom", "trah") : r < 85 ? Pick("trah", "boom", "bdysh") : r < 200 ? "babah" : "babababah", x, y + r * .75f, Mathf.Clamp(20 + r * .55f, 30, 150), r < 36 ? 1 : r < 85 ? 2 : 4);
+        }
+
+        static string Pick(params string[] s) => s[UnityEngine.Random.Range(0, s.Length)];
+
+        /// <summary>A burning lump that draws a thick black arc with sparks falling off it.</summary>
+        void Fountain(float x, float y, float a, float speed, float life)
+        {
+            var v = Dir(a) * speed * R(.8f, 1.15f); int steps = (int)(life / .03f);
+            for (int i = 0; i < steps; i++)
+            {
+                float t = i * .03f, px = x + v.x * t * (1 - t * .3f), py = y + v.y * t - 420 * t * t, k = 1 - t / life;
+                Later(t, () =>
+                {
+                    Smoke(px, py, 12 + 22 * k, R(-12, 12), R(0, 30), .55f + .5f * k);
+                    if (UnityEngine.Random.value < .7f) Embers(px, py, 1, 4, 50, 8 * k + 4);
+                });
+            }
+        }
+
+        void Mushroom(float x, float y, float r)
+        {
+            float top = r * 1.25f;
+            for (int i = 0; i < 26; i++)
+            {
+                float t = .12f + i * .05f, u = i / 25f;
+                Later(t, () =>
+                {
+                    Smoke(x + R(-.12f, .12f) * r, y + R(0, .3f) * r, r * R(.34f, .5f), 0, r * 1.5f, 1.5f);
+                    float side = R(-1, 1), cy = y + top * Mathf.Sqrt(u) + R(-.12f, .12f) * r;
+                    Smoke(x + side * r * .32f, cy, r * R(.45f, .75f), side * r * .8f, r * .32f, 2.1f);
+                    if (UnityEngine.Random.value < .6f)
+                    {
+                        Star(x + R(-.45f, .45f) * r, cy + R(-.15f, .15f) * r, r * R(.10f, .2f), true);
+                        Embers(x, cy, 4, r * .4f, 140, 8);
+                    }
+                });
+            }
+        }
+
+        // An impact frame: for a blink the sky behind the scene turns to paper with black rays.
+        float _impactT, _impactX, _impactY; bool _impactFlip;
+
+        // ---------------- lines: tracers, rays, lightning ----------------
+
+        sealed class Ray { public Vector2 A, B; public Vector2[] Path; public float T, Life, W; public Color Core, Edge; public bool Jag; }
+        readonly List<Ray> _rayList = new List<Ray>();
+
+        public void Beam(Vector2 a, Vector2 b, float w, Color core, Color edge, float life = .22f) => _rayList.Add(new Ray { A = a, B = b, W = w, Core = core, Edge = edge, Life = life });
+        public void Arc(Vector2[] path, float w, Color core, Color edge, float life = .4f) => _rayList.Add(new Ray { Path = path, W = w, Core = core, Edge = edge, Life = life, Jag = true });
+
+        readonly List<Vector2> _pts = new List<Vector2>();
+        void DrawRays(float dt)
+        {
+            for (int i = _rayList.Count - 1; i >= 0; i--)
+            {
+                var r = _rayList[i]; r.T += dt;
+                if (r.T >= r.Life) { _rayList.RemoveAt(i); continue; }
+                float k = r.T / r.Life, w = r.W * (k < .12f ? 1.35f : Mathf.Pow(1 - k, .7f));
+                var m = _mesh[Top];
+                if (!r.Jag)
+                {
+                    m.Line(_white, r.A, r.B, w * 1.7f + 3.4f, InkC); m.Line(_white, r.A, r.B, w * 1.7f, r.Edge); m.Line(_white, r.A, r.B, w * .8f, r.Core);
+                    continue;
+                }
+                // Lightning: a new crooked line every few frames.
+                UnityEngine.Random.State old = UnityEngine.Random.state;
+                UnityEngine.Random.InitState(i * 77 + (int)(r.T * 22));
+                _pts.Clear();
+                for (int s = 0; s + 1 < r.Path.Length; s++)
+                {
+                    Vector2 a = r.Path[s], b = r.Path[s + 1], d = b - a; float l = d.magnitude; int n = Mathf.Clamp((int)(l / 17), 2, 60);
+                    var q = new Vector2(-d.y, d.x) / Mathf.Max(1, l);
+                    for (int j = 0; j < n; j++) _pts.Add(a + d * (j / (float)n) + (j == 0 ? Vector2.zero : q * R(-1, 1) * Mathf.Min(16, l * .12f)));
+                }
+                _pts.Add(r.Path[r.Path.Length - 1]);
+                m.Path(_white, _pts, w * 1.8f + 4, InkC, w + 3); m.Path(_white, _pts, w * 1.8f, r.Edge, w); m.Path(_white, _pts, w * .8f, r.Core, w * .4f);
+                UnityEngine.Random.state = old;
+            }
+        }
+
+        // ---------------- big words ----------------
+
+        sealed class W { public Spr S; public float X, Y, K, A, T, Life, Rank; }
+        readonly List<W> _w = new List<W>();
+
+        /// <summary>A word in letters of the given height. A weightier word pushes lesser ones aside.</summary>
+        public void Word(string name, float x, float y, float height, float rank = 1, float life = .95f)
+        {
+            float gap = Mathf.Max(60, height * 2.2f);
+            foreach (var o in _w)
+                if (o.T < .45f && Mathf.Abs(o.X - x) < gap * 2 && Mathf.Abs(o.Y - y) < gap) { if (o.Rank >= rank) return; o.T = o.Life; }
+            if (_w.Count >= 4 && rank < 3) return;
+            var s = Comic.Get("word_" + name);
+            _w.Add(new W { S = s, X = x + R(-10, 10), Y = y, K = height / s.H, A = R(-11, 11), Life = life, Rank = rank });
+        }
+
+        void DrawWords(float dt)
+        {
+            _wordMesh.Clear();
+            for (int i = 0; i < _w.Count; i++)
+            {
+                var w = _w[i]; w.T += dt;
+                if (w.T >= w.Life) { _w.RemoveAt(i--); continue; }
+                float t = w.T, u = w.Life - t;
+                float s = t < .07f ? Mathf.Lerp(.2f, 1.28f, t / .07f) : t < .15f ? Mathf.Lerp(1.28f, 1f, (t - .07f) / .08f) : 1f + (t - .15f) * .06f;
+                if (u < .12f) s *= u / .12f;
+                float shake = w.Rank >= 3 && t < .5f ? (1 - t * 2) * w.K * .16f : 0;
+                float k = w.K * s, hw = w.S.W * w.K * .5f + 6, hh = w.S.H * w.K * .5f + 6;
+                float x = w.X, y = w.Y + t * 16;
+                if (View.width > 10)
+                {
+                    x = View.width > hw * 2 ? Mathf.Clamp(x, View.xMin + hw, View.xMax - hw) : View.center.x;
+                    y = View.height > hh * 2 ? Mathf.Clamp(y, View.yMin + hh, View.yMax - hh) : View.center.y;
+                }
+                _wordMesh.Add(w.S, x + R(-shake, shake), y + R(-shake, shake), w.A, k, k, White);
+            }
+            _wordMesh.Flush();
+        }
+
+        // ---------------- frame ----------------
+
+        public void Clear() { _n = 0; _blasts.Clear(); _due.Clear(); _rayList.Clear(); _w.Clear(); Shake = 0; }
+
+        public void Update(float dt)
+        {
+            for (int i = 0; i < _due.Count; i++)
+            {
+                var d = _due[i]; d.T -= dt;
+                if (d.T <= 0) { _due.RemoveAt(i--); d.Do(); } else _due[i] = d;
+            }
+            Shake = Mathf.Max(0, Shake - dt * (1.1f + Shake * 1.2f));
+            foreach (var m in _mesh) m.Clear();
+            DrawBlasts(dt, false);
+            StepParticles(dt);
+            DrawBlasts(0, true);
+            DrawRays(dt);
+            foreach (var m in _mesh) m.Flush();
+            DrawWords(dt);
+
+            _impactMesh.Clear();
+            if (_impactT > 0)
+            {
+                _impactT -= dt;
+                bool paper = _impactT > .035f;
+                _impactMesh.Rect(View.xMin - 60, View.yMin - 60, View.xMax + 60, View.yMax + 60, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2, (_white.U0 + _white.U1) / 2, (_white.V0 + _white.V1) / 2,
+                    paper ? Pale : Ember2);
+                // Wedges of ink running from the edges of the picture towards the blast.
+                var old = UnityEngine.Random.state; UnityEngine.Random.InitState((_impactFlip ? 17 : 91) + (paper ? 0 : 5));
+                var c = new Vector2(_impactX, _impactY); float far = View.width * 1.1f; int n = 46;
+                for (int i = 0; i < n; i++)
+                {
+                    var d = Dir((i + R(-.45f, .45f)) / n * 6.283f);
+                    _impactMesh.Line(_white, c + d * far, c + d * View.height * R(.42f, .95f), far * R(.02f, .085f), InkC, 0);
+                }
+                UnityEngine.Random.state = old;
+            }
+            _impactMesh.Flush();
+        }
+
+        void DrawBlasts(float dt, bool over)
+        {
+            for (int i = 0; i < _blasts.Count; i++)
+            {
+                var b = _blasts[i]; b.T += dt;
+                float t = b.Small ? b.T * 1.5f : b.T, r = b.R;
+                if (t > .5f) { if (!over) _blasts.RemoveAt(i--); continue; }
+                var m = _mesh[Mid];
+                if (!over)
+                {
+                    // under the sparks: spikes of ink and the glow
+                    if (t > .02f && t < .3f) { float k = r * Mathf.Lerp(.7f, 1.3f, Mathf.Sqrt(t / .3f)); m.Add(_rays, b.X, b.Y, b.A + (t < .16f ? 0 : 31), k * b.Flip, k, White); }
+                    if (!b.Small && t > .04f && t < .24f) { float k = r * Mathf.Lerp(1.5f, 2.1f, t / .24f); m.Add(_halo, b.X, b.Y, b.A, k, k, t < .14f ? Ember0 : Ember1); }
+                    continue;
+                }
+                if (t < .045f) { float k = r * Mathf.Lerp(1.2f, 1.9f, t / .045f); m.Add(_disc, b.X, b.Y, 0, k * 1.09f, k * 1.09f, InkC); m.Add(_disc, b.X, b.Y, 0, k, k, White); }
+                else if (t < .09f) { float k = r * 1.5f; m.Add(_boom[0], b.X, b.Y, b.B, k * b.Flip, k, White); }
+                else if (t < .21f) { float k = r * Mathf.Lerp(1.05f, 1.2f, (t - .09f) / .12f); m.Add(_boom[1], b.X, b.Y, b.A, k * b.Flip, k, White); }
+                else if (t < .33f) { float k = r * Mathf.Lerp(1.15f, 1.02f, (t - .21f) / .12f); m.Add(_boom[2], b.X, b.Y, b.B, k * b.Flip, k, White); }
+                else { float k = r * Mathf.Lerp(1.05f, .3f, Mathf.Pow((t - .33f) / .17f, 1.6f)); m.Add(_boom[3], b.X, b.Y, b.A + 40 * b.Flip, k * b.Flip, k, White); }
+                if (!b.Small && t > .07f && t < .36f) { float k = r * Mathf.Lerp(1.1f, 2.3f, Mathf.Sqrt((t - .07f) / .29f)); m.Add(_lines, b.X, b.Y, b.B, k, k, Pale); }
+            }
+        }
+
+        void StepParticles(float dt)
+        {
+            int n = 0;
+            for (int i = 0; i < _n; i++)
+            {
+                ref var p = ref _p[i];
+                p.T += dt;
+                if (p.T >= p.Life) continue;
+                p.VY -= p.G * dt;
+                if (p.Drag > 0) { float d = 1f / (1f + p.Drag * dt); p.VX *= d; p.VY *= d; }
+                if (p.Air > 0) p.VX += Wind * p.Air * 5f * dt;
+                float nx = p.X + p.VX * dt, ny = p.Y + p.VY * dt;
+                if (p.M == Mode.Chunk && p.VY < 0 && Solid != null && Solid(nx, ny))
+                {
+                    if (p.Hits < 2 && p.VY < -70) { p.Hits++; p.VY *= -.38f; p.VX *= .6f; p.W *= .5f; ny = p.Y; }
+                    else { p.VX = p.VY = p.G = p.W = 0; nx = p.X; ny = p.Y; if (p.Life - p.T > .5f) p.Life = p.T + .5f; }
+                }
+                if (p.G > 0 && ny < WaterLevel - 6) continue;
+                p.X = nx; p.Y = ny; p.A += p.W * dt;
+
+                float u = p.T / p.Life, k, a = p.A, sx, sy;
+                switch (p.M)
+                {
+                    case Mode.Puff: // swells, then eats itself away
+                        k = Mathf.Lerp(p.K0, p.K1, 1 - (1 - u) * (1 - u)) * (u < .55f ? 1 : 1 - (u - .55f) * (u - .55f) / .2025f); sx = sy = k; break;
+                    case Mode.Pop:
+                        k = p.K0 * (u < .12f ? u / .12f : 1 - (u - .12f) / .88f * .9f); sx = sy = k; break;
+                    case Mode.Streak:
+                        k = p.K0 * (1 - u * u); a = Mathf.Atan2(p.VY, p.VX) * Mathf.Rad2Deg; sx = k * (p.S == _drop ? 1 : 1.5f); sy = k * (p.S == _drop ? 1 : 1.2f); if (p.S == _drop) a -= 90; break;
+                    case Mode.Chunk:
+                        k = p.K0 * (u < .75f ? 1 : (1 - u) / .25f); sx = sy = k; break;
+                    default:
+                        k = Mathf.Lerp(p.K0, p.K1, u); sx = k * p.SX; sy = k; break;
+                }
+                _mesh[p.L].Add(p.S, p.X, p.Y, a, sx, sy, p.C);
+                if (n != i) _p[n] = p;
+                n++;
+            }
+            _n = n;
         }
     }
 }

@@ -1,0 +1,505 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using Krotoboom.Core;
+using Krotoboom.Game;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Krotoboom.Tests
+{
+    /// <summary>
+    /// Takes pictures of the game into KROTO_SHOTS (needs a virtual display). KROTO_SCENES picks the scenes,
+    /// comma separated; without KROTO_SHOTS the test is skipped.
+    /// </summary>
+    public class PictureTest
+    {
+        string _dir;
+        GameManager _gm;
+
+        [UnityTest, Timeout(3600000)]
+        public IEnumerator Pictures()
+        {
+            _dir = System.Environment.GetEnvironmentVariable("KROTO_SHOTS");
+            Coach.Off = true;
+            if (string.IsNullOrEmpty(_dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("no KROTO_SHOTS or no display");
+            Directory.CreateDirectory(_dir);
+            string list = System.Environment.GetEnvironmentVariable("KROTO_SCENES");
+            if (string.IsNullOrEmpty(list)) list = "menu,start,aim,boom,sky,weapons,ui";
+            Time.captureFramerate = 60;
+            for (int i = 0; i < 600 && (_gm == null || !_gm.IsReady); i++) { _gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            Assert.That(_gm != null && _gm.IsReady, "the game has started");
+            // A phone's screen, drawn only when a picture is taken.
+            _rt = new RenderTexture(2400, 1080, 24) { antiAliasing = 1 };
+            _gm.Cam.enabled = false; _gm.Cam.targetTexture = _rt;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0; // as fast as it goes
+            var canvas = _gm.HudCanvas;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = _gm.Cam; canvas.planeDistance = 5; canvas.sortingOrder = 1000;
+            yield return null;
+            foreach (var s in list.Split(','))
+            {
+                var parts = s.Trim().Split(':');
+                Debug.Log("[pictures] " + s);
+                switch (parts[0])
+                {
+                    case "menu": yield return Menu(); break;
+                    case "start": yield return Begin(); break;
+                    case "aim": yield return Aim(); break;
+                    case "boom": yield return Boom(); break;
+                    case "sky": yield return Sky(); break;
+                    case "weapons": yield return Guns(parts.Length > 1 ? parts[1] : ""); break;
+                    case "ui": yield return Panels(); break;
+                    case "perf": yield return Perf(); break;
+                    case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
+                    case "page": yield return Page(); break;
+                    case "shapes": yield return Shapes(parts.Length > 1 ? parts[1] : ""); break;
+                    case "new": yield return Newcomer(); break;
+                    case "late": yield return Late(); break;
+                    case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
+                    case "bye": yield return Bye(); break;
+                    case "strike": yield return Strike(); break;
+                    case "posters": yield return Posters(); break;
+                    case "numbers": yield return Numbers(); break;
+                    case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
+                    case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
+                }
+            }
+            Time.captureFramerate = 0; _gm.Cam.targetTexture = null; _gm.Cam.enabled = true;
+            Coach.Off = false;
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        }
+        RenderTexture _rt;
+
+        IEnumerator Wait(float s) { int n = Mathf.Max(1, Mathf.RoundToInt(s * 60)); for (int i = 0; i < n; i++) yield return null; }
+
+        /// <summary>Until so much real time has gone by: the menus run by the real clock.</summary>
+        IEnumerator Real(float s) { float t = Time.unscaledTime + s; while (Time.unscaledTime < t) yield return null; }
+
+        /// <summary>The same screens on phones and tablets of other shapes, with a camera hole on the left; or in the sizes asked for, e.g. shapes:1200x1080+1080x1170 (half of a screen).</summary>
+        IEnumerator Shapes(string only)
+        {
+            var was = _rt;
+            var sizes = new List<(int, int, float)> { (1440, 1080, 0f), (1920, 1080, 0f), (2520, 1080, .045f) };
+            if (only != "") { sizes.Clear(); foreach (var q in only.Split('+')) { var wh = q.Split('x'); sizes.Add((int.Parse(wh[0]), int.Parse(wh[1]), 0)); } }
+            foreach (var (w, h, hole) in sizes)
+            {
+                _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; Hud.TestInsets = new Vector2(hole, 0);
+                string n = $"shape{w}_";
+                _gm.DebugMenu(); yield return Real(.8f); Shot(n + "menu");
+                _gm.MenuView.ShowDays(); yield return Real(1.4f); Shot(n + "days"); _gm.MenuView.ShowCard(Campaign.Days[13]); yield return Real(.6f); Shot(n + "card");
+                _gm.DebugMatch(Campaign.Days[13], true, 3); yield return Real(1); Shot(n + "intro"); _gm.DebugEndIntro(); yield return Real(.7f); Shot(n + "turn");
+                _gm.DebugDismissCurtain(); yield return Real(.8f); Shot(n + "play"); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.3f); Shot(n + "arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
+                _gm.DebugPause(true); yield return Real(.1f); Shot(n + "pause"); _gm.DebugSettings(true); yield return Real(.1f); Shot(n + "settings"); _gm.DebugSettings(false); _gm.DebugPause(false);
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5 }; r.Star[0] = r.Star[1] = true;
+                _gm.DebugResult(r); yield return Real(1.8f); Shot(n + "result");
+            }
+            _rt = was; _gm.Cam.targetTexture = _rt; Hud.TestInsets = null;
+            _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>A quiet match with Red to move.</summary>
+        IEnumerator Fresh(LevelDef level = null, bool bot = false, int seed = 7)
+        {
+            _gm.DebugMatch(level, bot, seed);
+            _gm.DebugDayTime(.2f); _gm.DebugWeather(WeatherKind.Clear); _gm.SimWorld.Wind = 3;
+            yield return Wait(.5f);
+            if (_gm.Team == 1 && level == null) { _gm.DebugDismissCurtain(); yield return Wait(.2f); _gm.DebugSkip(); yield return Wait(2.6f); }
+            _gm.DebugDismissCurtain();
+            _gm.DebugDayTime(.2f); _gm.DebugWeather(WeatherKind.Clear); _gm.SimWorld.Wind = 3;
+            yield return Wait(.6f);
+        }
+
+        IEnumerator Menu()
+        {
+            _gm.DebugMenu();
+            yield return Wait(.1f); Shot("menu_0"); yield return Wait(2.6f); Shot("menu_1");
+            yield return Wait(2.2f); Shot("menu_2");
+        }
+
+        /// <summary>The page with the days, fresh and half way through, a card, the opening of a day, the results and the next lock coming off.</summary>
+        IEnumerator Page()
+        {
+            var kept = new Dictionary<int, int>();
+            foreach (var l in Campaign.Days) { kept[l.Day] = Progress.Mask(l.Day); PlayerPrefs.DeleteKey("day" + l.Day); }
+            _gm.DebugMenu(); yield return Wait(.3f);
+            _gm.MenuView.ShowDays(); yield return Wait(1.6f); Shot("page_new");
+            int[] mask = { 7, 7, 3, 5, 1, 7 };
+            for (int i = 0; i < mask.Length; i++) PlayerPrefs.SetInt("day" + (i + 1), mask[i]);
+            _gm.MenuView.ShowDays(); yield return Wait(.25f); Shot("page_pop"); yield return Wait(1.5f); Shot("page_half");
+            foreach (int d in new[] { 1, 7, 13, 14 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Wait(.5f); Shot($"page_card{d:00}"); }
+            foreach (int d in new[] { 14, 2 })
+            {
+                _gm.DebugMatch(Campaign.Days[d - 1], true, 3); yield return Wait(.2f); Shot($"page_intro{d}a"); yield return Wait(.9f); Shot($"page_intro{d}b"); yield return Wait(1.7f); Shot($"page_intro{d}c");
+                _gm.DebugEndIntro(); yield return Wait(.12f); Shot($"page_intro{d}d"); yield return Wait(.7f); Shot($"page_intro{d}e");
+            }
+            _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot("page_arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
+            var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5, First = true }; r.Star[0] = r.Star[2] = true;
+            PlayerPrefs.SetInt("day7", 5);
+            _gm.DebugResult(r); yield return Real(1.1f); Shot("page_result0"); yield return Real(1.6f); Shot("page_result1");
+            _gm.MenuView.ShowNext(8);
+            foreach (float t in new[] { .8f, .25f, .15f, .5f, .9f }) { yield return Real(t); Shot($"page_next{(int)(t * 100)}"); }
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[6], Turns = 5 }); yield return Real(2f); Shot("page_lost");
+            var e = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[14], Turns = 9 }; e.Star[0] = e.Star[1] = e.Star[2] = true;
+            _gm.DebugResult(e); yield return Real(2.4f); Shot("page_final");
+            _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Turns = 7 }); yield return Real(1.4f); Shot("page_two");
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 7 }); yield return Real(1.4f); Shot("page_bot");
+            foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+            _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>What there is besides the campaign: a glove that teaches, the places for a free match, a word about the game, the way out.</summary>
+        IEnumerator Newcomer()
+        {
+            _gm.DebugMenu(); yield return Real(.8f); Shot("new_title"); _gm.DebugLeave(); yield return Real(.4f); Shot("new_leave");
+            _gm.MenuView.ShowPlaces(true); yield return Real(1.5f); Shot("new_places");
+            _gm.DebugSettings(true); yield return Real(.1f); Shot("new_settings"); _gm.DebugAbout(0); yield return Real(.1f); Shot("new_about"); _gm.DebugAbout(1); yield return Real(.1f); Shot("new_reset"); _gm.DebugAbout(-1); _gm.DebugSettings(false);
+            Coach.Off = false; Coach.Forget();
+            _gm.DebugMatch(Campaign.Days[0], true, 3); _gm.DebugDismissCurtain(); yield return Wait(1.2f);
+            for (int i = 0; i < 6; i++) { Shot("new_aim" + i); yield return Wait(.5f); }
+            Coach.Learned(Coach.Step.Aim); yield return Wait(.6f); Shot("new_arsenal"); Coach.Learned(Coach.Step.Arsenal); yield return Wait(.7f); Shot("new_walk"); yield return Wait(1.6f); Shot("new_walk2");
+            Coach.Forget(); Coach.Off = true;
+            _gm.DebugFree(Campaign.Days[6], false, 4); yield return Wait(.7f); Shot("new_free0"); _gm.DebugEndIntro(); yield return Wait(.8f); Shot("new_free1");
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(1.6f); Shot("new_result");
+            _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>What came last: heavy weapons on their way, the temper of the computer, moles in a heap, the moon on the weather plate, results.</summary>
+        IEnumerator Late()
+        {
+            var was = _rt; int nerve = Settings.BotNerve;
+            foreach (var (w, h) in new[] { (2400, 1080), (1440, 1080) })
+            {
+                _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; string n = $"late{w}_";
+                _gm.DebugMenu(); yield return Real(.2f);
+                for (int i = 0; i < 3; i++) { Settings.BotNerve = i; _gm.MenuView.ShowPlaces(true); yield return Real(i == 0 ? 1.4f : .3f); Shot(n + "bot" + i); }
+                _gm.MenuView.ShowPlaces(false); yield return Real(1.4f); Shot(n + "two");
+                _gm.DebugMatch(Campaign.Days[10], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); yield return Wait(1f); Shot(n + "moon");
+                _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot(n + "arsenal"); _gm.HudView.Refuse(WeaponType.MegaBomb); yield return null; Shot(n + "refused"); _gm.DebugWeapon(WeaponType.Rocket, false);
+                var m = _gm.SimWorld.Moles; var to = _gm.ActiveMole;
+                foreach (var o in m) if (o != to) { o.X = to.X + (o.Id - 2) * 9; o.Y = to.Y + 4; }
+                _gm.DebugFollow(210); yield return Wait(1.2f); Shot(n + "heap");
+                for (int i = 0; i < 4; i++) { _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugSkip(); for (int t = 0; t < 400 && _gm.PhaseName != "Curtain"; t++) yield return null; }
+                yield return Wait(.7f); Shot(n + "brought"); _gm.DebugDismissCurtain(); yield return Wait(.3f);
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[8], Turns = 6 }; r.Star[0] = r.Star[1] = r.Star[2] = true;
+                _gm.DebugResult(r); yield return Real(2.4f); Shot(n + "won");
+                _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[14], Turns = 9 }); yield return Real(2f); Shot(n + "lost");
+                _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(2f); Shot(n + "free");
+            }
+            Settings.BotNerve = nerve; _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>Every place in the dead of the night and in the rain: is there still something to see?</summary>
+        IEnumerator Night(string only)
+        {
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                _gm.DebugMatch(l, false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.74f); yield return Wait(1.4f); Shot($"night{l.Day:00}_a");
+                float W = _gm.Map.Mask.Width, g = _gm.Map.Ground;
+                _gm.DebugZoom(360, new Vector3(W * .5f, g + 200)); yield return Wait(.2f); Shot($"night{l.Day:00}_b");
+                _gm.DebugWeather(WeatherKind.Rain); yield return Wait(.3f); Shot($"night{l.Day:00}_c");
+            }
+        }
+
+        /// <summary>How each of them takes leave, the last two of a team together.</summary>
+        IEnumerator Bye()
+        {
+            yield return Fresh(null, false, 7);
+            var all = _gm.SimWorld.Moles;
+            foreach (int k in new[] { 0, 3, 1, 4, 2 })
+            {
+                _gm.DebugDismissCurtain(); yield return Wait(.3f);
+                _gm.SimWorld.Hurt(all[k], 999); _gm.DebugSkip();
+                for (int t = 0; t < 600 && !_gm.Leaving; t++) yield return null;
+                for (int f = 0; f < 16; f++) { yield return Wait(.13f); Shot($"bye{k}_{f:00}"); }
+                for (int t = 0; t < 900 && _gm.PhaseName is not ("Curtain" or "GameOver"); t++) yield return null;
+                Shot($"bye{k}_99");
+            }
+            yield return Fresh(null, false, 7); all = _gm.SimWorld.Moles;
+            all[4].X = all[3].X + 44; all[4].Y = all[3].Y; yield return Wait(.3f);
+            _gm.SimWorld.Hurt(all[3], 40); _gm.SimWorld.Hurt(all[4], 999); _gm.SimWorld.Hurt(all[3], 999); _gm.DebugSkip();
+            for (int t = 0; t < 600 && !_gm.Leaving; t++) yield return null;
+            for (int f = 0; f < 16; f++) { yield return Wait(.13f); Shot($"bye7_{f:00}"); }
+        }
+
+        /// <summary>What becomes of posters, lamps and furniture when a house falls over.</summary>
+        IEnumerator Posters()
+        {
+            foreach (int day in new[] { 4, 0 })
+            {
+                yield return Fresh(day == 0 ? null : Campaign.Days[day - 1], false, 4); _gm.DebugFreezeTimer();
+                var w = _gm.SimWorld; var at = new Vector3(_gm.ActiveMole.X, _gm.ActiveMole.Y + 60); _gm.DebugZoom(300, at); yield return Wait(.3f); Shot($"posters{day}_00");
+                // The storey below loses its walls: the rest comes down in one piece.
+                foreach (var b in w.Blocks.FindAll(b => b.Mat is Mat.Brick or Mat.Concrete or Mat.RConcrete && Mathf.Abs(b.X - at.x) < 420 && b.Y < at.y - 100 && b.Y > at.y - 260 && b.Radius > 40)) w.DamageBlock(b, 99999);
+                for (int f = 1; f < 16; f++) { _gm.DebugZoom(300, at); yield return Wait(f < 9 ? .3f : 1f); Shot($"posters{day}_{f:00}"); }
+            }
+        }
+
+        /// <summary>Hits in quick succession, on one mole and on a neighbour.</summary>
+        IEnumerator Numbers()
+        {
+            yield return Fresh(null, false, 5); _gm.DebugFreezeTimer();
+            var foes = _gm.SimWorld.Moles.FindAll(m => m.Team != _gm.Team); foes[1].X = foes[0].X + 40; foes[1].Y = foes[0].Y;
+            var at = new Vector3(foes[0].X, foes[0].Y + 60); int[] hits = { 15, 0, 3, 0, 24, 0, 3, 0, 3, 0, 0, 0 };
+            _gm.SimWorld.Hurt(foes[1], 38);
+            for (int i = 0; i < hits.Length; i++) { if (hits[i] > 0) _gm.SimWorld.Hurt(foes[0], hits[i]); _gm.DebugZoom(185, at); yield return Wait(.2f); Shot($"numbers{i:00}"); }
+        }
+
+        /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>
+        IEnumerator Strike()
+        {
+            foreach (var day in Campaign.Days)
+            {
+                yield return Fresh(day, true, 4); _gm.DebugFreezeTimer();
+                _gm.DebugWeapon(WeaponType.Airstrike, false); yield return Wait(3f); Shot($"strike{day.Day:00}");
+            }
+        }
+
+        IEnumerator Begin()
+        {
+            _gm.DebugMatch(null, false, 7);
+            yield return Wait(.12f); Shot("start_banner0"); yield return Wait(.5f); Shot("start_banner1");
+            _gm.DebugDismissCurtain(); yield return Wait(1f); Shot("start_play");
+            _gm.DebugFreezeTimer();
+            yield return Wait(4f); _gm.DebugZoom(110, new Vector3(_gm.ActiveMole.X, _gm.ActiveMole.Y + 40)); yield return Wait(.1f); Shot("start_close");
+            _gm.DebugZoom(560, new Vector3(_gm.Map.Mask.Width * .2f, 1100)); yield return Wait(.2f); Shot("start_tower");
+            _gm.DebugZoom(1280, new Vector3(_gm.Map.Mask.Width * .5f, 1280)); yield return Wait(.2f); Shot("start_map");
+            _gm.DebugZoom(300, new Vector3(_gm.Map.Mask.Width * .5f, 300)); yield return Wait(.2f); Shot("start_water");
+        }
+
+        IEnumerator Aim()
+        {
+            yield return Fresh();
+            _gm.DebugFreezeTimer();
+            foreach (var w in new[] { WeaponType.Rocket, WeaponType.Grenade, WeaponType.Rifle })
+            {
+                _gm.DebugWeapon(w, false); _gm.DebugAim(.5f, .75f);
+                yield return Wait(.8f); Shot("aim_" + w);
+            }
+            _gm.DebugWalk(1, 2f); _gm.DebugAim(0, 0); yield return null;
+        }
+
+        IEnumerator Boom()
+        {
+            yield return Fresh();
+            _gm.DebugFreezeTimer();
+            float tx = _gm.Map.Mask.Width - 330 - 220;
+            foreach (var (r, y) in new[] { (30, 900f), (60, 1150f), (95, 900f) })
+            {
+                _gm.DebugZoom(330, new Vector3(tx - 60, 1000));
+                yield return Wait(.3f);
+                _gm.SimWorld.Explode(tx - 200, y, r, 40, 1f, 2f);
+                int[] at = { 1, 4, 8, 14, 22, 40, 80 }; int f = 0;
+                foreach (int a in at) { while (f < a) { f++; yield return null; } Shot($"boom_{r}_{a:00}"); }
+                yield return Wait(3f);
+            }
+        }
+
+        IEnumerator Sky()
+        {
+            yield return Fresh();
+            _gm.DebugFreezeTimer();
+            float x = _gm.Map.Mask.Width * .3f;
+            _gm.DebugZoom(520, new Vector3(x, 1150));
+            void Set(float hour, WeatherKind k) { _gm.DebugDayTime(hour); _gm.DebugWeather(k); }
+            Set(.52f, WeatherKind.Clear); yield return Wait(.4f); Shot("sky_dusk");
+            Set(.74f, WeatherKind.Clear); yield return Wait(.4f); Shot("sky_night");
+            _gm.DebugZoom(230, new Vector3(_gm.ActiveMole.X + 60, _gm.ActiveMole.Y + 60)); yield return Wait(.2f); Shot("sky_night_close");
+            _gm.DebugZoom(420, new Vector3(x, 1050));
+            Set(.2f, WeatherKind.Rain); yield return Wait(1f); Shot("sky_rain");
+            Set(.2f, WeatherKind.Storm); yield return Wait(.6f); _gm.DebugStrike(x - 100); yield return Wait(.05f); Shot("sky_storm"); yield return Wait(1.5f);
+            Set(.2f, WeatherKind.Snow); yield return Wait(1f); Shot("sky_snow");
+            Set(.2f, WeatherKind.Fog); yield return Wait(1f); Shot("sky_fog");
+        }
+
+        /// <summary>Every weapon: held at rest, aimed, just fired, and what it does on the other side.</summary>
+        IEnumerator Guns(string only)
+        {
+            var all = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda };
+            foreach (var w in all)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), w.ToString()) < 0) continue;
+                yield return Fresh();
+                _gm.DebugFreezeTimer();
+                var m = _gm.ActiveMole; float x = _gm.Map.Mask.Width - 330 - 330, a = w is WeaponType.Dig ? -1.2f : w is WeaponType.Club or WeaponType.Flamethrower or WeaponType.Soda ? .1f : .42f;
+                _gm.DebugWeapon(w, false);
+                _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.6f); Shot($"gun_{w}_0");
+                if (Weapons.Aimed(w)) _gm.DebugAim(a, .8f);
+                yield return Wait(.4f); Shot($"gun_{w}_1");
+                if (Weapons.Targeted(w)) { if (w == WeaponType.Teleport) _gm.DebugCall(w, 1200, 1300); else _gm.DebugCall(w, x, 1200); }
+                else _gm.DebugFire(w, a, .92f);
+                _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.07f); Shot($"gun_{w}_2"); yield return Wait(.12f); Shot($"gun_{w}_3"); _gm.DebugFollow();
+                yield return Wait(.6f); Shot($"gun_{w}_4"); yield return Wait(.9f); Shot($"gun_{w}_5"); yield return Wait(.6f); Shot($"gun_{w}_6"); yield return Wait(1.4f); Shot($"gun_{w}_7");
+            }
+        }
+
+        IEnumerator Panels()
+        {
+            yield return Fresh();
+            _gm.DebugWeapon(WeaponType.Tesla, true); yield return Wait(.2f); Shot("ui_arsenal"); _gm.DebugWeapon(WeaponType.Grenade, false); yield return Wait(.2f); Shot("ui_grenade");
+            _gm.DebugPause(true); yield return null; yield return null; Shot("ui_pause");
+            _gm.DebugSettings(true); yield return null; yield return null; Shot("ui_settings"); _gm.DebugSettings(false); _gm.DebugPause(false);
+            var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[0], Turns = 5 }; r.Star[0] = r.Star[1] = true;
+            _gm.DebugResult(r); yield return Wait(2f); Shot("ui_result");
+            _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 5 }); yield return Wait(2f); Shot("ui_lost");
+        }
+
+        /// <summary>Milliseconds per frame of every part of the game: idle, at night, and during a collapse.</summary>
+        IEnumerator Perf()
+        {
+            string[] names = { "Kroto.Step", "Kroto.Events", "Kroto.Moles", "Kroto.Blocks", "Kroto.Ground", "Kroto.Shots", "Kroto.Fx", "Kroto.Scenery", "Kroto.Light", "Kroto.Hud", "UGUI.Rendering.UpdateBatches", "GC.Alloc" };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            _gm.DebugMatch(null, false, 7);
+            Debug.Log($"[perf] new match {sw.ElapsedMilliseconds} ms");
+            yield return Wait(.3f); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.2f);
+            yield return Wait(1f);
+            for (int k = 0; k < 3; k++)
+            {
+                if (k == 1) _gm.DebugDayTime(.74f);
+                if (k == 2) { _gm.DebugDayTime(.2f); float x = _gm.Map.Mask.Width - 330 - 220; for (int i = -3; i <= 3; i++) _gm.SimWorld.Explode(x + i * 70, _gm.Map.Ground + 40, 75, 50, 1f, 14f); }
+                var rec = new Unity.Profiling.ProfilerRecorder[names.Length];
+                for (int i = 0; i < names.Length; i++) rec[i] = Unity.Profiling.ProfilerRecorder.StartNew(i == names.Length - 1 ? Unity.Profiling.ProfilerCategory.Memory : Unity.Profiling.ProfilerCategory.Scripts, i == names.Length - 1 ? "GC Allocated In Frame" : names[i], 400);
+                sw.Restart(); const int frames = 180; for (int i = 0; i < frames; i++) yield return null;
+                string line = $"[perf] {(k == 0 ? "idle" : k == 1 ? "night" : "collapse")}: frame {sw.ElapsedMilliseconds / (float)frames:0.0} ms;";
+                for (int i = 0; i < names.Length; i++)
+                {
+                    long sum = 0, max = 0; for (int j = 0; j < rec[i].Count; j++) { long v = rec[i].GetSample(j).Value; sum += v; max = System.Math.Max(max, v); }
+                    line += i == names.Length - 1 ? $" garbage {sum / 1024f / Mathf.Max(1, rec[i].Count):0.0} KB" : $" {names[i].Replace("Kroto.", "")} {sum / 1e6f / Mathf.Max(1, rec[i].Count):0.00} (max {max / 1e6f:0.0});"; rec[i].Dispose();
+                }
+                Debug.Log(line);
+            }
+        }
+
+        IEnumerator Days(string only)
+        {
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                string n = $"day{l.Day:00}_";
+                _gm.DebugMatch(l, false, 7);
+                yield return Wait(.8f); Shot(n + "a");
+                _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); yield return Wait(1.6f); Shot(n + "b");
+                float W = _gm.Map.Mask.Width, h = Mathf.Min(_gm.Map.Mask.Height * .5f, W * .5f / _gm.Cam.aspect), g = _gm.Map.Ground;
+                _gm.DebugZoom(h, new Vector3(W * .5f, g + h * .3f)); yield return Wait(.2f); Shot(n + "c");
+                foreach (var (q, x) in new[] { ("d", .22f), ("e", .5f), ("f", .78f) }) { _gm.DebugZoom(300, new Vector3(W * x, g + 190)); yield return Wait(.15f); Shot(n + q); }
+                if (l.Event == DayEvent.None) continue;
+                _gm.DebugEvent(); _gm.DebugFollow(300); yield return Wait(.7f); Shot(n + "g");
+                yield return Wait(1.5f); Shot(n + "h"); yield return Wait(1f); Shot(n + "i"); yield return Wait(1.4f); Shot(n + "j");
+            }
+        }
+
+        /// <summary>Raw pictures for the page with the days: each place as a whole, then close with something going on. Tools/art/panels.py cuts them.</summary>
+        IEnumerator Postcards(string only)
+        {
+            // Where to look (middle and half the height) and what blows up there.
+            var views = new (float x, float y, float h, float bx, float by, int r)[]
+            {
+                (1100, 560, 270, 1010, 392, 46), (1200, 450, 340, 1160, 575, 50), (830, 505, 250, 0, 0, 0), (1150, 670, 370, 1300, 430, 50), (1020, 430, 280, 0, 0, 0),
+                (1200, 640, 380, 1200, 790, 50), (620, 560, 330, 745, 505, 50), (555, 1290, 560, 735, 1450, 85), (520, 440, 240, 670, 420, 46), (930, 500, 290, 718, 560, 60),
+                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
+            };
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                string n = $"card{l.Day:00}_";
+                _gm.DebugMatch(l, false, 7); _gm.DebugEndIntro(); _gm.HudCanvas.enabled = false;
+                _gm.DebugWeather(l.Day == 5 ? WeatherKind.Fog : l.Day == 9 ? WeatherKind.Snow : l.Day == 12 ? WeatherKind.Rain : WeatherKind.Clear);
+                float W = _gm.Map.Mask.Width, size = W * .5f / _gm.Cam.aspect, g = _gm.Map.Ground;
+                _gm.DebugZoom(size, new Vector3(W * .5f, l.Day == 8 ? 1290 : l.Day == 6 ? 700 : g + size * .38f)); yield return Wait(1.6f); Shot(n + "w");
+                var v = views[l.Day - 1]; var w = _gm.SimWorld;
+                _gm.DebugZoom(v.h, new Vector3(v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
+                if (l.Day == 3) { w.DropKeg(700, 700); w.DropKeg(925, 640); }
+                else if (l.Day == 12) { w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); _gm.DebugStrike(1500); }
+                else if (l.Event != DayEvent.None) w.Happen(l.Event, _gm.Map, 4);
+                else if (v.r > 0) w.Explode(v.bx, v.by, v.r, 50, 1f, 3f);
+                if (l.Day == 5) { yield return Wait(2.6f); w.Explode(1075, 330, 40, 20, 1f, 2f); }
+                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 13 => 90, 15 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 13 => 14, 15 => 14, _ => 5 };
+                for (int f = 0, i = 1; i <= 15; f++) { if (f == first + step * (i - 1)) Shot(n + i++); yield return null; }
+                _gm.HudCanvas.enabled = true;
+            }
+        }
+
+        /// <summary>Raw pictures for the page in a store: the wide title and 1920 x 1080 scenes with a lot going on. Tools/art/store.py finishes them.</summary>
+        IEnumerator Store(string only)
+        {
+            bool Want(string n) => only == "" || System.Array.IndexOf(only.Split('+'), n) >= 0;
+            var was = _rt;
+            void Size(int w, int h) { _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; }
+            if (Want("title"))
+            {
+                Size(2048, 1000); _gm.DebugMenu(); yield return Real(.4f);
+                var main = _gm.HudCanvas.transform.Find("Menus/Main"); var off = new List<GameObject>();
+                for (int i = 1; i < main.childCount; i++) if (main.GetChild(i).gameObject.activeSelf) { off.Add(main.GetChild(i).gameObject); main.GetChild(i).gameObject.SetActive(false); }
+                main.GetChild(0).localScale = Vector3.one * 1.22f; var logo = (RectTransform)main.GetChild(0); var at = logo.anchoredPosition; logo.anchoredPosition = new Vector2(0, -290);
+                var st = _gm.MenuView.Stage; st.Clear(); st.Strip = 46;
+                st.Add("bur", -742, 34, 1); st.Add("kopusha", -955, 28, 1); st.Add("nyuh", -520, 24, 1); st.Add("hvost", 742, 34, -1); st.Add("yamka", 955, 28, -1); st.Add("lopuh", 520, 24, -1);
+                for (int i = 0; i < 8; i++) { yield return Real(.5f); Shot("store_title" + i); }
+                foreach (var g in off) g.SetActive(true);
+                logo.localScale = Vector3.one; logo.anchoredPosition = at;
+            }
+            string size = System.Environment.GetEnvironmentVariable("KROTO_SIZE"); var wh = (string.IsNullOrEmpty(size) ? "1920x1080" : size).Split('x'); // (other shapes for foldable phones)
+            Size(int.Parse(wh[0]), int.Parse(wh[1]));
+            // Day and hour; where to look; who stands where before it starts; what happens; which frames to keep.
+            IEnumerator Scene(string name, int day, float hour, Vector3 look, System.Action<World> before, System.Action<World> act, int first, int step, int shots)
+            {
+                if (!Want(name)) yield break;
+                _gm.DebugMatch(Campaign.Days[day - 1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false;
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour); yield return Wait(1f);
+                before?.Invoke(_gm.SimWorld); _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); yield return Wait(1f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour); _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); yield return null;
+                act?.Invoke(_gm.SimWorld);
+                for (int f = 0, i = 0; i < shots; f++) { _gm.DebugZoom(look.z, new Vector3(look.x, look.y)); if (f == first + step * i) Shot($"store_{name}{i++}"); yield return null; }
+                _gm.HudCanvas.enabled = true;
+            }
+            void Put(World w, int team, int n, float x, float y) { foreach (var m in w.Moles) if (m.Team == team && n-- == 0) { m.X = x; m.Y = y; m.VX = m.VY = 0; return; } }
+            yield return Scene("towers", 8, .2f, new Vector3(690, 1470, 300), w => { Put(w, 0, 0, 690, 1420); Put(w, 0, 1, 560, 1600); }, w => { w.Explode(745, 1400, 85, 40, 1f, 6f); w.Explode(700, 1290, 60, 40, 1f, 6f); }, 5, 5, 14);
+            yield return Scene("volcano", 15, .52f, new Vector3(1500, 860, 330), w => { Put(w, 0, 0, 1300, 900); Put(w, 1, 0, 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
+            yield return Scene("fair", 11, .74f, new Vector3(1330, 620, 300), w => { Put(w, 0, 0, 1240, 380); Put(w, 1, 0, 1440, 380); }, w => w.Explode(1500, 420, 60, 40, 1f, 5f), 4, 8, 20);
+            yield return Scene("moon", 13, .25f, new Vector3(1445, 660, 320), w => { Put(w, 0, 0, 1200, 640); Put(w, 1, 0, 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, 1000, 1500, 1445, 760, 1.7f, .6f); }, 50, 8, 20);
+            yield return Scene("frigate", 14, .3f, new Vector3(2010, 665, 330), null, w => { w.Explode(1960, 485, 60, 40, 1f, 4f); w.Explode(2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
+            yield return Scene("powder", 4, .45f, new Vector3(1430, 620, 320), w => { Put(w, 0, 0, 1290, 700); Put(w, 1, 0, 1590, 400); }, w => w.Explode(1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
+            if (Want("salvo"))
+                foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
+                {
+                    _gm.DebugMatch(Campaign.Days[day - 1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(hour);
+                    _gm.DebugWeapon(gun, false); yield return Wait(1.6f);
+                    var m = _gm.ActiveMole; var look = new Vector3(m.X + 130, m.Y + 60); _gm.DebugZoom(150, look); _gm.DebugAim(.5f, .8f); yield return Wait(.6f);
+                    _gm.DebugFire(gun, .5f, .8f);
+                    for (int f = 0; f < 60; f++) { _gm.DebugZoom(150, look); if (f % 6 == 3) Shot($"store_salvo{n}_{f / 6}"); yield return null; }
+                    _gm.HudCanvas.enabled = true;
+                }
+            if (Want("aim"))
+            {
+                _gm.DebugMatch(Campaign.Days[1], true, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, false); _gm.DebugZoom(250, new Vector3(_gm.ActiveMole.X + 230, _gm.ActiveMole.Y + 90)); _gm.DebugAim(.62f, .78f); yield return Wait(.9f); Shot("store_aim0");
+                _gm.DebugFree(Campaign.Days[1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1.4f); // (everything is there from the start)
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.4f); Shot("store_arsenal0"); _gm.DebugWeapon(WeaponType.Rocket, false);
+            }
+            if (Want("page"))
+            {
+                var kept = new Dictionary<int, int>();
+                foreach (var l in Campaign.Days) kept[l.Day] = Progress.Mask(l.Day);
+                int[] mask = { 7, 7, 7, 3, 7, 5, 7, 7, 3 };
+                for (int i = 0; i < 15; i++) if (i < mask.Length) PlayerPrefs.SetInt("day" + (i + 1), mask[i]); else PlayerPrefs.DeleteKey("day" + (i + 1));
+                _gm.DebugMenu(); yield return Real(.3f); _gm.MenuView.ShowDays(); yield return Real(2f); Shot("store_page0");
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[8], Turns = 5, First = true }; r.Star[0] = r.Star[1] = r.Star[2] = true;
+                _gm.DebugResult(r); yield return Real(2.6f); Shot("store_result0");
+                foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+            }
+            _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
+        }
+
+        void Shot(string name)
+        {
+            Canvas.ForceUpdateCanvases();
+            _gm.Cam.Render();
+            RenderTexture.active = _rt;
+            var tex = new Texture2D(_rt.width, _rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, _rt.width, _rt.height), 0, 0); tex.Apply();
+            File.WriteAllBytes(Path.Combine(_dir, name + ".png"), tex.EncodeToPNG());
+            RenderTexture.active = null;
+            Object.Destroy(tex);
+        }
+    }
+}

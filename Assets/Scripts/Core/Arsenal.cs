@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Krotoboom.Core
 {
-    public struct BeamEvent { public float X0, Y0, X1, Y1, Width; public bool Orbital; }
+    public struct BeamEvent { public float X0, Y0, X1, Y1, Width; public WeaponType Type; public bool Orbital => Type == WeaponType.Orbital; }
     public struct DigEvent { public float X, Y; }
 
     /// <summary>A puddle of burning fuel on the ground (Molotov).</summary>
@@ -26,7 +26,7 @@ namespace Krotoboom.Core
         /// </summary>
         public static float BeamResist(byte m) => m switch
         {
-            Mat.Straw => 0.15f, Mat.Glass => 0.2f, Mat.Wood => 0.35f, Mat.Stairs => 0.35f, Mat.Brick => 1.0f,
+            Mat.Straw => 0.15f, Mat.Foam => 0.25f, Mat.Glass => 0.2f, Mat.Wood => 0.35f, Mat.Stairs => 0.35f, Mat.Brick => 1.0f,
             Mat.Steel => 1.6f, Mat.Concrete => 2.4f, Mat.RConcrete => 3.0f, Mat.Stone => 2.0f, Mat.Dirt => 0.5f, _ => 1f,
         };
 
@@ -36,9 +36,10 @@ namespace Krotoboom.Core
         public void FireBlaster(Mole shooter, float angle)
         {
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
-            float x0 = shooter.X + dx * 14f, y0 = shooter.CenterY + 2 + dy * 14f;
-            float end = Beam(x0, y0, dx, dy, 100f, BlasterLength, 4, 9f, 40f, shooter.Id);
-            Beams.Add(new BeamEvent { X0 = x0, Y0 = y0, X1 = x0 + dx * end, Y1 = y0 + dy * end, Width = 1f });
+            Muzzle(shooter, dx, dy, out float x0, out float y0);
+            float end = Beam(x0, y0, dx, dy, 100f, BlasterLength, 4, 9f, Weapons.Damage(WeaponType.Blaster), shooter.Id);
+            Beams.Add(new BeamEvent { X0 = x0, Y0 = y0, X1 = x0 + dx * end, Y1 = y0 + dy * end, Width = 1f, Type = WeaponType.Blaster });
+            Shots.Add(new ShotEvent { Type = WeaponType.Blaster, X = x0, Y = y0, Angle = angle, MoleId = shooter.Id });
         }
 
         /// <summary>Laser from orbit: a thick vertical beam down onto targetX, ends in a small blast.</summary>
@@ -47,7 +48,7 @@ namespace Krotoboom.Core
             float top = Mask.Height + 60;
             float end = Beam(targetX, top, 0, -1, 150f, top - WaterLevel + 20, 9, 14f, 60f, -1);
             float ey = top - end;
-            Beams.Add(new BeamEvent { X0 = targetX, Y0 = top, X1 = targetX, Y1 = ey, Width = 3f, Orbital = true });
+            Beams.Add(new BeamEvent { X0 = targetX, Y0 = top, X1 = targetX, Y1 = ey, Width = 3f, Type = WeaponType.Orbital });
             Explode(targetX, Math.Max(ey, WaterLevel - 4), 45, 30, 0.8f, 2f);
         }
 
@@ -55,7 +56,8 @@ namespace Krotoboom.Core
         /// Marches a beam pixel by pixel. Every pixel of ground or block costs energy by material;
         /// returns the length it reached.
         /// </summary>
-        float Beam(float x0, float y0, float dx, float dy, float energy, float maxLen, int carveR, float blockDmg, float moleDmg, int ownerId)
+        float Beam(float x0, float y0, float dx, float dy, float energy, float maxLen, int carveR, float blockDmg, float moleDmg, int ownerId,
+                   float knock = 160f, float shove = 60f, bool burns = true)
         {
             float e = energy;
             var hitMoles = new HashSet<int>();
@@ -89,24 +91,24 @@ namespace Krotoboom.Core
                 foreach (var m in Moles)
                 {
                     if (!m.Alive || m.Id == ownerId || hitMoles.Contains(m.Id)) continue;
-                    if (x > m.X - Mole.HalfW - carveR && x < m.X + Mole.HalfW + carveR && y > m.Y - carveR && y < m.Y + Mole.H + carveR)
+                    if (x > m.X - Mole.HitHalfW && x < m.X + Mole.HitHalfW && y > m.Y && y < m.Y + Mole.HitH)
                     {
                         hitMoles.Add(m.Id);
                         Hurt(m, (int)Math.Round(moleDmg * e / energy + moleDmg * 0.25f));
                         e -= 8f;
-                        m.VX = dx * 160f; m.VY = Math.Max(dy * 160f, 0) + 120f;
-                        m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
+                        Throw(m, dx * knock, Math.Max(dy * knock, 0) + knock * 0.75f);
                     }
                 }
             }
+            if (burns) LightMarshGas(x0, y0, x0 + dx * d, y0 + dy * d);
             foreach (var kv in hitBlocks)
             {
                 var b = kv.Key;
-                if (Materials.Flammability(b.Mat) > 0 && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.6 * FireFactor) b.Burning = true;
+                if (burns && Burnable(b) && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.6 * FireFactor) b.Burning = true;
                 DamageBlock(b, kv.Value);
                 if (!b.Broken)
                 {
-                    float push = Math.Min(60f, 6000f / Math.Max(1f, b.Mass));
+                    float push = Math.Min(shove, shove * 6000f / Math.Max(1f, b.Mass));
                     _physics?.Impulse(b, dx * push, dy * push, 0);
                 }
             }
@@ -133,16 +135,16 @@ namespace Krotoboom.Core
 
         // ---------------- Molotov ----------------
 
-        void SpillFire(float x, float y)
+        void SpillFire(float x, float y, int count = 7)
         {
             foreach (var b in Blocks)
             {
-                if (b.Broken || Materials.Flammability(b.Mat) <= 0) continue;
+                if (!Burnable(b)) continue;
                 if (DistanceTo(b, x, y) < 80f && _rng.NextDouble() < 0.4 + Materials.Flammability(b.Mat) * 0.6) b.Burning = true;
             }
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < count; i++)
             {
-                float fx = x + (i - 3) * 16f + (float)(_rng.NextDouble() - 0.5) * 8f;
+                float fx = x + (i - (count - 1) * 0.5f) * 16f + (float)(_rng.NextDouble() - 0.5) * 8f;
                 // Find the surface below (or just above) this point.
                 float fy = y + 30;
                 int guard = 0;
@@ -156,6 +158,15 @@ namespace Krotoboom.Core
         {
             if (GroundFires.Count == 0) return;
             bool tick = Tick % 30 == 0;
+            if (tick)
+                foreach (var m in Moles)
+                {
+                    if (!Feels(m)) continue;
+                    int near = 0; // standing in a big fire is no worse than between two flames
+                    foreach (var f in GroundFires)
+                        if (near < 2 && Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) near++;
+                    Hurt(m, 2 * near);
+                }
             for (int i = GroundFires.Count - 1; i >= 0; i--)
             {
                 var f = GroundFires[i];
@@ -163,15 +174,10 @@ namespace Krotoboom.Core
                 // Fire falls if the ground under it went away.
                 if (!SolidAt(f.X, f.Y - 1)) f.Y -= 2f;
                 if (f.Life <= 0 || f.Y < WaterLevel) { GroundFires.RemoveAt(i); continue; }
-                if (!tick) continue;
-                foreach (var m in Moles)
-                {
-                    if (!m.Alive) continue;
-                    if (Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) Hurt(m, 2);
-                }
+                if (!tick || FireWaits) continue;
                 foreach (var b in Blocks)
                 {
-                    if (b.Broken || b.Burning || Materials.Flammability(b.Mat) <= 0) continue;
+                    if (b.Burning || !Burnable(b)) continue;
                     if (DistanceTo(b, f.X, f.Y) < 20f && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.5 * FireFactor) b.Burning = true;
                 }
             }
@@ -263,7 +269,7 @@ namespace Krotoboom.Core
                 // Only rubble gives way. Leaning on a standing wall used to wake the whole tower and drag it along.
                 if (b.InPlace) continue;
                 if (!BoxOverlaps(b, Math.Min(x0, x1), y0, Math.Max(x0, x1), y1)) continue;
-                float dv = Math.Min(4f, 2000f / Math.Max(1f, b.Mass));
+                float dv = b.IsFoam ? 1f : Math.Min(4f, 2000f / Math.Max(1f, b.Mass));
                 if (dv < 0.3f) continue;
                 _physics?.Impulse(b, dir * dv, 0, 0);
             }

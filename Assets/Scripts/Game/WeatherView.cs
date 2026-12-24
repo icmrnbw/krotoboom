@@ -4,239 +4,172 @@ using UnityEngine;
 
 namespace Krotoboom.Game
 {
-    /// <summary>
-    /// Draws the weather: rain streaks, snowflakes, fog banks, a darker or paler sky, lightning bolts
-    /// and flashes. Changes fade in over a couple of seconds. Purely visual.
-    /// </summary>
-    public sealed class WeatherView : MonoBehaviour
+    /// <summary>Rain as slanting ink strokes, snow, banks of dotted fog, lightning. Changes come over a couple of seconds.</summary>
+    public sealed class WeatherView
     {
-        const int Drops = 260, Flakes = 180, FogBanks = 7, BoltSegs = 18;
-
-        Camera _cam;
-        SpriteRenderer _sky, _sun;
-        readonly List<SpriteRenderer> _hills = new List<SpriteRenderer>();
-        readonly List<SpriteRenderer> _clouds = new List<SpriteRenderer>();
-        readonly SpriteRenderer[] _drops = new SpriteRenderer[Drops];
-        readonly Vector2[] _dropPos = new Vector2[Drops];
-        readonly SpriteRenderer[] _flakes = new SpriteRenderer[Flakes];
-        readonly Vector3[] _flakePos = new Vector3[Flakes]; // z = phase
-        readonly SpriteRenderer[] _fog = new SpriteRenderer[FogBanks];
-        readonly SpriteRenderer[] _bolt = new SpriteRenderer[BoltSegs];
-        SpriteRenderer _overlay, _flash;
-        float _boltLife;
-
-        // Current (faded) amounts.
-        float _rain, _snow, _fogK, _dark;
+        const int Drops = 230, Flakes = 170;
+        readonly SpriteMesh _rainMesh, _bolt;
+        readonly Material _mistFar, _mistNear;
+        readonly Transform _far, _near;
+        readonly Vector2[] _drop = new Vector2[Drops];
+        readonly Vector3[] _flake = new Vector3[Flakes];
+        readonly Spr _white = Comic.Get("white"), _flakeSpr = Comic.Get("flake");
         WeatherKind _kind;
-        public float Wind;
-        /// <summary>Time of day from the game: 0 = day, 1 = night; Dusk = sunset/sunrise glow.</summary>
-        public float Night, Dusk;
-        readonly List<SpriteRenderer> _stars = new List<SpriteRenderer>();
-        readonly List<Vector2> _starPos = new List<Vector2>();
+        Rect _view;
+        bool _ready;
 
-        public void Init(Camera cam, SpriteRenderer sky, SpriteRenderer sun, IEnumerable<SpriteRenderer> hills, IEnumerable<SpriteRenderer> clouds)
+        public float Wind, Night;
+        /// <summary>How much of each there is right now, 0..1.</summary>
+        public float Rain, Snow, Fog;
+        /// <summary>White-out after a lightning strike, 0..1.</summary>
+        public float Flash;
+
+        /// <param name="ground">Height of the ground: that is where mist lies thickest.</param>
+        public WeatherView(Transform parent, float ground)
         {
-            _cam = cam; _sky = sky; _sun = sun; _hills.AddRange(hills); _clouds.AddRange(clouds);
-            for (int i = 0; i < Drops; i++) { _drops[i] = Sr("Drop", Art.White, 54); _drops[i].enabled = false; }
-            for (int i = 0; i < Flakes; i++) { _flakes[i] = Sr("Flake", Art.Circle, 54); _flakes[i].enabled = false; }
-            for (int i = 0; i < FogBanks; i++) { _fog[i] = Sr("Fog", Art.Soft, 56); _fog[i].enabled = false; }
-            for (int i = 0; i < BoltSegs; i++) { _bolt[i] = Sr("Bolt", Art.White, 57); _bolt[i].enabled = false; }
-            for (int i = 0; i < 70; i++)
-            {
-                var st = Sr("Star", Art.Circle, -98); st.enabled = false;
-                st.transform.localScale = Vector3.one * Random.Range(1.5f, 3.5f);
-                _stars.Add(st); _starPos.Add(new Vector2(Random.value, Random.value));
-            }
-            _overlay = Sr("WeatherTint", Art.White, 55);
-            _flash = Sr("Flash", Art.White, 58);
-            _flash.color = new Color(1, 1, 1, 0);
-            _overlay.color = new Color(0, 0, 0, 0);
-            Scatter(true);
+            _mistFar = Comic.NewMaterial("ComicFog"); _mistNear = Comic.NewMaterial("ComicFog");
+            _mistFar.SetVector("_Bank", new Vector4(ground - 60, 1500, .50f, 3.3f)); _mistNear.SetVector("_Bank", new Vector4(ground - 60, 900, .28f, 41.7f));
+            _far = Scenery.ScreenQuad("Mist behind", parent, _mistFar, Order.Shade - 1); _near = Scenery.ScreenQuad("Mist before", parent, _mistNear, Order.Moles - 1);
+            _rainMesh = new SpriteMesh("Rain", parent, Comic.Mat("fx"), Order.Rain);
+            _bolt = new SpriteMesh("Lightning", parent, Comic.Mat("fx"), Order.FxTop + 1);
         }
 
-        SpriteRenderer Sr(string name, Sprite s, int order)
+        public void Destroy()
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = s; sr.sortingOrder = order;
-            return sr;
+            _rainMesh.Destroy(); _bolt.Destroy();
+            Object.Destroy(_mistFar); Object.Destroy(_mistNear);
         }
 
-        public void SetWeather(WeatherKind k, bool instant = false)
+        static float RainOf(WeatherKind k) => k == WeatherKind.Storm ? 1f : k == WeatherKind.Rain ? .6f : 0f;
+
+        public void Set(WeatherKind k, bool instant = false)
         {
             _kind = k;
             if (!instant) return;
-            _rain = TargetRain(k); _snow = k == WeatherKind.Snow ? 1f : 0f; _fogK = k == WeatherKind.Fog ? 1f : 0f; _dark = TargetDark(k);
+            Rain = RainOf(k); Snow = k == WeatherKind.Snow ? 1 : 0; Fog = k == WeatherKind.Fog ? 1 : 0;
         }
 
-        /// <summary>A bolt from the sky down to (x, y), with a white flash.</summary>
+        // ---------------- lightning ----------------
+
+        readonly List<Vector2> _path = new List<Vector2>(), _side = new List<Vector2>();
+        float _boltT = 9;
+
+        /// <summary>A bolt from the sky down to a point.</summary>
         public void Lightning(float x, float y)
         {
-            float top = y + 1600f;
-            Vector2 a = new Vector2(x + Random.Range(-150f, 150f), top);
-            for (int i = 0; i < BoltSegs; i++)
+            _path.Clear(); _side.Clear();
+            float top = Mathf.Max(y + 700, _view.yMax + 60), px = x + Random.Range(-170f, 170f);
+            const int n = 15;
+            for (int i = 0; i <= n; i++)
             {
-                float t = (i + 1f) / BoltSegs;
-                Vector2 b = i == BoltSegs - 1 ? new Vector2(x, y) : new Vector2(Mathf.Lerp(a.x, x, 1f / (BoltSegs - i)) + Random.Range(-40f, 40f), Mathf.Lerp(top, y, t));
-                var sr = _bolt[i];
-                Vector2 d = b - a;
-                sr.transform.position = (a + b) * 0.5f;
-                sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-                sr.transform.localScale = new Vector3(d.magnitude + 4f, Random.Range(5f, 9f), 1);
-                sr.color = new Color(1f, 1f, 0.85f, 1f);
-                sr.enabled = true;
-                a = b;
+                float u = i / (float)n;
+                _path.Add(i == n ? new Vector2(x, y) : new Vector2(Mathf.Lerp(px, x, u) + Random.Range(-44f, 44f) * (1 - u * .5f), Mathf.Lerp(top, y, u)));
+                if (i > 3 && i < n - 1 && Random.value < .3f) { _side.Add(_path[i]); _side.Add(_path[i] + new Vector2(Random.Range(-110f, 110f), Random.Range(-90f, -30f))); }
             }
-            _boltLife = 0.35f;
-            _flash.color = new Color(1, 1, 1, 0.65f);
+            _boltT = 0; Flash = 1;
         }
 
-        void Scatter(bool all)
+        void DrawBolt(float dt)
         {
-            Rect r = View();
-            for (int i = 0; i < Drops; i++)
-                if (all) _dropPos[i] = new Vector2(Random.Range(r.xMin, r.xMax), Random.Range(r.yMin, r.yMax));
-            for (int i = 0; i < Flakes; i++)
-                if (all) _flakePos[i] = new Vector3(Random.Range(r.xMin, r.xMax), Random.Range(r.yMin, r.yMax), Random.value * 6f);
-            for (int i = 0; i < FogBanks; i++)
-                _fog[i].transform.position = new Vector3(Random.Range(r.xMin, r.xMax), Random.Range(r.yMin, r.yMax), 0);
+            _bolt.Clear();
+            _boltT += dt;
+            if (_boltT < .34f)
+            {
+                bool dim = _boltT is > .07f and < .12f;
+                float w = dim ? 4 : Mathf.Lerp(15, 3, _boltT / .34f);
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    Color32 c = pass == 0 ? (Color32)Comic.Ink : pass == 1 ? (Color32)Comic.Yellow : new Color32(255, 252, 238, 255);
+                    float k = pass == 0 ? w + 7 : pass == 1 ? w : w * .45f;
+                    _bolt.Path(_white, _path, k * 1.15f, c, k * .5f);
+                    for (int i = 0; i + 1 < _side.Count; i += 2) _bolt.Line(_white, _side[i], _side[i + 1], k * .6f, c, 1);
+                }
+            }
+            _bolt.Flush();
+            Flash = Mathf.Max(0, Flash - dt * 4.5f);
         }
 
-        Rect View()
+        // ---------------- frame ----------------
+
+        public void Update(float dt, Camera cam)
         {
-            float h = _cam.orthographicSize, w = h * _cam.aspect;
-            var p = _cam.transform.position;
-            return new Rect(p.x - w - 60, p.y - h - 60, 2 * w + 120, 2 * h + 120);
+            float f = 1f - Mathf.Exp(-dt * .9f);
+            Rain = Mathf.Lerp(Rain, RainOf(_kind), f); Snow = Mathf.Lerp(Snow, _kind == WeatherKind.Snow ? 1 : 0, f); Fog = Mathf.Lerp(Fog, _kind == WeatherKind.Fog ? 1 : 0, f);
+            float h = cam.orthographicSize, w = h * cam.aspect; var p = cam.transform.position;
+            var r = _view = new Rect(p.x - w - 60, p.y - h - 60, 2 * w + 120, 2 * h + 120);
+            if (!_ready)
+            {
+                _ready = true; _seen = p;
+                for (int i = 0; i < Drops; i++) _drop[i] = new Vector2(Random.value, Random.value);
+                for (int i = 0; i < Flakes; i++) _flake[i] = new Vector3(Random.value, Random.value, Random.value * 6);
+            }
+            // Drops and flakes live on the glass, in parts of the picture: they fill it at any zoom at once.
+            _moved = new Vector2((p.x - _seen.x) / r.width, (p.y - _seen.y) / r.height); _seen = p;
+            float z = Mathf.Pow(h / 300f, .75f);
+            _rainMesh.Clear();
+            RainStrokes(dt, r, z);
+            SnowFlakes(dt, r, z);
+            _rainMesh.Flush();
+            Mist(dt, cam);
+            DrawBolt(dt);
         }
 
-        static float TargetRain(WeatherKind k) => k == WeatherKind.Storm ? 1f : k == WeatherKind.Rain ? 0.6f : 0f;
-        static float TargetDark(WeatherKind k) => k switch
+        Vector2 _seen, _moved;
+        /// <summary>Nothing falls below the surface of the water.</summary>
+        public float Water = -10000;
+
+        void RainStrokes(float dt, Rect r, float z)
         {
-            WeatherKind.Storm => 0.42f, WeatherKind.Rain => 0.22f, WeatherKind.Fog => 0.1f, WeatherKind.Snow => 0.05f, _ => 0f,
-        };
+            int n = Mathf.RoundToInt(Drops * Rain);
+            float slant = Mathf.Clamp(Wind * .06f, -.6f, .6f), fall = 1500 * z;
+            var d = new Vector2(slant, -1).normalized;
+            Color32 pale = new Color(.93f, .87f, .74f, .85f), ink = Comic.Ink;
+            for (int i = 0; i < n; i++)
+            {
+                float v = fall * dt * (.8f + .4f * (i % 7) / 7f);
+                var q = _drop[i];
+                q.x = Mathf.Repeat(q.x + d.x * v / r.width - _moved.x, 1); q.y = Mathf.Repeat(q.y + d.y * v / r.height - _moved.y, 1);
+                _drop[i] = q;
+                var p = new Vector2(r.xMin + q.x * r.width, r.yMin + q.y * r.height);
+                if (p.y < Water) continue;
+                float len = (26 + 20 * (i % 5) / 4f) * z;
+                bool black = i % 3 == 0;
+                _rainMesh.Line(_white, p, p - d * len, .4f * z, black ? ink : pale, (black ? 2.6f : 2.1f) * z);
+            }
+        }
 
-        void LateUpdate()
+        void SnowFlakes(float dt, Rect r, float z)
         {
-            if (_cam == null) return;
-            float dt = Time.deltaTime;
-            float f = 1f - Mathf.Exp(-dt * 0.8f); // fade over a couple of seconds
-            _rain = Mathf.Lerp(_rain, TargetRain(_kind), f);
-            _snow = Mathf.Lerp(_snow, _kind == WeatherKind.Snow ? 1f : 0f, f);
-            _fogK = Mathf.Lerp(_fogK, _kind == WeatherKind.Fog ? 1f : 0f, f);
-            _dark = Mathf.Lerp(_dark, TargetDark(_kind), f);
-
-            Rect r = View();
-            var cp = _cam.transform.position;
-
-            // Screen-wide tint: grey-blue for rain and storm, milky for fog, cold for snow.
-            Color tint = Color.Lerp(new Color(0.08f, 0.1f, 0.18f), new Color(0.8f, 0.84f, 0.88f), _fogK / Mathf.Max(0.01f, _fogK + _dark * 2f));
-            float alpha = Mathf.Max(_dark * 0.75f, _fogK * 0.45f);
-            _overlay.color = new Color(tint.r, tint.g, tint.b, alpha);
-            _overlay.transform.position = new Vector3(cp.x, cp.y, 0);
-            _overlay.transform.localScale = new Vector3(r.width * 3f, r.height * 3f, 1);
-            _cam.backgroundColor = Color.Lerp(new Color(0.55f, 0.8f, 0.97f), new Color(tint.r, tint.g, tint.b), alpha);
-
-            // Sky, hills and clouds go grey.
-            Color skyTint = Color.Lerp(Color.white, new Color(0.55f, 0.6f, 0.68f), Mathf.Clamp01(_dark * 2.2f));
-            skyTint = Color.Lerp(skyTint, new Color(0.88f, 0.9f, 0.93f), _fogK * 0.6f);
-            // Time of day: warm sunset, deep blue night.
-            Color dayTint = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.58f), Dusk);
-            dayTint = Color.Lerp(dayTint, new Color(0.16f, 0.2f, 0.4f), Night);
-            Color hillTint = Color.Lerp(Color.white, new Color(0.66f, 0.52f, 0.68f), Dusk);  // hills sink into a violet haze, towers stay in front
-            hillTint = Color.Lerp(hillTint, new Color(0.17f, 0.2f, 0.34f), Night);
-            if (_sky != null) _sky.color = skyTint * dayTint;
-            foreach (var h in _hills) h.color = Color.Lerp(skyTint, new Color(0.85f, 0.88f, 0.9f), _fogK * 0.5f) * hillTint;
-            if (_sun != null)
+            int n = Mathf.RoundToInt(Flakes * Snow);
+            for (int i = 0; i < n; i++)
             {
-                // The sun turns orange at sunset and becomes a pale moon at night.
-                Color sc = Color.Lerp(Color.white, new Color(1f, 0.55f, 0.3f), Dusk);
-                sc = Color.Lerp(sc, new Color(0.85f, 0.9f, 1f), Night);
-                sc.a = Mathf.Clamp01(1f - _dark * 2.5f - _fogK * 0.8f);
-                _sun.color = sc;
+                var q = _flake[i];
+                q.z += dt;
+                q.x = Mathf.Repeat(q.x + (Wind * 9f + Mathf.Sin(q.z * 1.7f + i) * 30f) * dt * z / r.width - _moved.x, 1);
+                q.y = Mathf.Repeat(q.y - (70f + (i % 5) * 14f) * dt * z / r.height - _moved.y, 1);
+                _flake[i] = q;
+                float s = (5.5f + (i % 4) * 2.2f) * z, y = r.yMin + q.y * r.height;
+                if (y > Water) _rainMesh.Add(_flakeSpr, r.xMin + q.x * r.width, y, 0, s, s, SpriteMesh.White);
             }
-            foreach (var c in _clouds) c.color = Color.Lerp(Color.white, new Color(0.5f, 0.53f, 0.6f, 1f), Mathf.Clamp01(_dark * 2.2f)) * Color.Lerp(dayTint, Color.white, 0.3f);
-            float starA = Night * Mathf.Clamp01(1f - _dark * 2.5f - _fogK);
-            for (int i = 0; i < _stars.Count; i++)
-            {
-                var st = _stars[i];
-                st.enabled = starA > 0.02f;
-                if (!st.enabled) continue;
-                var sp = _starPos[i];
-                st.transform.position = new Vector3(r.xMin + sp.x * r.width, r.yMin + (0.35f + 0.65f * sp.y) * r.height, 0);
-                st.color = new Color(1f, 1f, 0.92f, starA * (0.6f + 0.4f * Mathf.Sin(Time.time * (1.5f + i % 5) + i)));
-            }
-            _cam.backgroundColor *= dayTint;
+        }
 
-            // Rain.
-            int drops = Mathf.RoundToInt(Drops * _rain);
-            float slant = Mathf.Clamp(Wind * 0.06f, -0.6f, 0.6f);
-            float fall = 1300f;
-            for (int i = 0; i < Drops; i++)
-            {
-                var sr = _drops[i];
-                if (i >= drops) { sr.enabled = false; continue; }
-                var p = _dropPos[i];
-                p += new Vector2(slant * fall, -fall) * dt;
-                if (p.y > r.yMax + 200 || p.y < r.yMin - 200 || p.x < r.xMin - 200 || p.x > r.xMax + 200)
-                    p = new Vector2(Random.Range(r.xMin, r.xMax), Random.Range(r.yMin, r.yMax)); // camera jumped
-                else if (p.y < r.yMin || p.x < r.xMin || p.x > r.xMax) p = new Vector2(Random.Range(r.xMin, r.xMax), r.yMax - Random.Range(0f, 80f));
-                _dropPos[i] = p;
-                sr.enabled = true;
-                sr.transform.position = new Vector3(p.x, p.y, 0);
-                sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(-1f, slant) * Mathf.Rad2Deg);
-                sr.transform.localScale = new Vector3(34f, 2.5f, 1);
-                sr.color = new Color(0.8f, 0.88f, 1f, 0.55f);
-            }
+        float _drift;
 
-            // Snow.
-            int flakes = Mathf.RoundToInt(Flakes * _snow);
-            for (int i = 0; i < Flakes; i++)
+        /// <summary>Pale banks behind the buildings and thin wisps before them; the moles always stand in front of it.</summary>
+        void Mist(float dt, Camera cam)
+        {
+            _drift += dt * (10 - Wind * 6f);
+            bool on = Fog > .02f;
+            if (_far.gameObject.activeSelf != on) { _far.gameObject.SetActive(on); _near.gameObject.SetActive(on); }
+            if (!on) return;
+            Color c = Color.Lerp(new Color(.86f, .79f, .67f), new Color(.27f, .28f, .37f), Night);
+            var at = new Vector4(cam.transform.position.x, cam.transform.position.y, cam.orthographicSize, _drift);
+            void One(Transform q, Material m, float a, float k)
             {
-                var sr = _flakes[i];
-                if (i >= flakes) { sr.enabled = false; continue; }
-                var p = _flakePos[i];
-                p.z += dt;
-                p.x += (Wind * 9f + Mathf.Sin(p.z * 1.7f + i) * 30f) * dt;
-                p.y -= (70f + (i % 5) * 12f) * dt;
-                bool far = p.y > r.yMax + 200 || p.x < r.xMin - 200 || p.x > r.xMax + 200 || p.y < r.yMin - 200; // camera jumped
-                if (far) { p.x = Random.Range(r.xMin, r.xMax); p.y = Random.Range(r.yMin, r.yMax); }
-                else if (p.y < r.yMin) { p.y = r.yMax; p.x = Random.Range(r.xMin, r.xMax); }
-                else if (p.x < r.xMin) { p.x = r.xMax; p.y = Random.Range(r.yMin, r.yMax); }
-                else if (p.x > r.xMax) { p.x = r.xMin; p.y = Random.Range(r.yMin, r.yMax); }
-                _flakePos[i] = p;
-                sr.enabled = true;
-                sr.transform.position = new Vector3(p.x, p.y, 0);
-                float s = 5f + (i % 4) * 1.5f;
-                sr.transform.localScale = new Vector3(s, s, 1);
-                sr.color = new Color(1f, 1f, 1f, 0.9f);
+                Scenery.Place(q, cam);
+                c.a = a; m.SetColor("_Color", c); m.SetVector("_Cam", at); m.SetVector("_Shape", new Vector4(Fog, 118, cam.aspect, k));
             }
-
-            // Fog banks drifting with the wind.
-            for (int i = 0; i < FogBanks; i++)
-            {
-                var sr = _fog[i];
-                sr.enabled = _fogK > 0.02f;
-                if (!sr.enabled) continue;
-                var p = sr.transform.position;
-                p.x += (Wind * 6f + 12f) * dt;
-                if (p.x > r.xMax + 300) p.x = r.xMin - 300; else if (p.x < r.xMin - 300) p.x = r.xMax + 300;
-                if (p.y < r.yMin - 200 || p.y > r.yMax + 200) p.y = Random.Range(r.yMin, r.yMax);
-                sr.transform.position = p;
-                sr.transform.localScale = new Vector3(r.width * 0.7f, r.height * 0.45f, 1);
-                sr.color = new Color(0.92f, 0.94f, 0.96f, 0.45f * _fogK);
-            }
-
-            // Lightning.
-            if (_boltLife > 0)
-            {
-                _boltLife -= dt;
-                float a = Mathf.Clamp01(_boltLife / 0.35f);
-                foreach (var b in _bolt) { var c = b.color; c.a = (Random.value < 0.7f ? 1f : 0.3f) * a; b.color = c; b.enabled = _boltLife > 0; }
-            }
-            var fc = _flash.color; fc.a = Mathf.Max(0, fc.a - dt * 2.5f); _flash.color = fc;
-            _flash.transform.position = new Vector3(cp.x, cp.y, 0);
-            _flash.transform.localScale = new Vector3(r.width * 3f, r.height * 3f, 1);
+            One(_far, _mistFar, .78f, .6f); One(_near, _mistNear, .52f, 1f);
         }
     }
 }

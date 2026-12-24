@@ -1,0 +1,174 @@
+nyuh team 0
+nyuh size 0.9
+nyuh neck -3 48
+nyuh shN -9 48
+nyuh shF 8 47
+nyuh hipN -6 18
+nyuh hipF 7 18
+nyuh footN -8
+nyuh footF 9
+nyuh arm 17 18
+nyuh leg 9.5 9.5
+nyuh armW 9.5
+nyuh legW 11
+nyuh eye 12 71
+nyuh eyeR 8.6 8.6
+nyuh eye2 25.5 77.5
+nyuh eye2R 6.6 6.8
+nyuh pupil 2.6
+nyuh brow 12 81
+nyuh jaw 13 53
+nyuh hat -3 78
+nyuh mouth 30 53
+nyuh item 26 52.6 -13
+nyuh band -19 76
+nyuh pack -15 42
+kopusha team 0
+kopusha size 1
+kopusha neck -3 50
+kopusha shN -12 53
+kopusha shF 11 52
+kopusha hipN -8 19
+kopusha hipF 9 19
+kopusha footN -10
+kopusha footF 11
+kopusha arm 17 18
+kopusha leg 10 9
+kopusha armW 14
+kopusha legW 14
+kopusha eye 14.6 73.4
+kopusha eyeR 6.8 5.6
+kopusha pupil 2.4
+kopusha brow 15 80
+kopusha jaw 12 54
+kopusha hat -3 80
+kopusha mouth 37 54
+kopusha teeth 18 60 41 59
+kopusha hang 9 51
+bur team 0
+bur size 1
+bur neck 3 50
+bur shN -22 56
+bur shF 18 54
+bur hipN -11 19
+bur hipF 12 19
+bur footN -13
+bur footF 14
+bur arm 19 19
+bur leg 10 9
+bur armW 18
+bur legW 16
+bur eye 18 69.5
+bur eyeR 5.4 4.6
+bur pupil 2.1
+bur brow 18 75.5
+bur jaw 15 53
+bur hat 1 76
+bur mouth 39 53
+lopuh team 1
+lopuh size 0.9
+lopuh neck -2 49
+lopuh shN -10 51
+lopuh shF 9 50
+lopuh hipN -7 18
+lopuh hipF 8 18
+lopuh footN -9
+lopuh footF 10
+lopuh arm 16 17
+lopuh leg 9.5 9
+lopuh armW 13
+lopuh legW 13
+lopuh eye 12 70
+lopuh eyeR 7.4 7.8
+lopuh eye2 24.6 75.6
+lopuh eye2R 5.4 6
+lopuh pupil 2
+lopuh jaw 12 53
+lopuh hat -4 78
+lopuh mouth 34 54
+lopuh pack -15 40
+lopuh hang -12 72
+yamka team 1
+yamka size 1
+yamka neck -2 51
+yamka shN -12 53
+yamka shF 11 52
+yamka hipN -8 19
+yamka hipF 9 19
+yamka footN -10
+yamka footF 11
+yamka arm 17 18
+yamka leg 10 9
+yamka armW 15
+yamka legW 14
+yamka eye 14.5 70.5
+yamka eyeR 6.6 5.8
+yamka eye2 26 76
+yamka eye2R 5.4 5.4
+yamka pupil 2.3
+yamka brow 26 82
+yamka jaw 12 54
+yamka hat -3 79
+yamka mouth 31 54
+yamka item 28 53.4 -9
+yamka band -17 53
+yamka pack -15 40
+yamka patch 14.5 70.5
+hvost team 1
+hvost size 1
+hvost neck 0 52
+hvost shN -16 55
+hvost shF 16 53
+hvost hipN -11 18
+hvost hipF 12 18
+hvost footN -13
+hvost footF 14
+hvost arm 18 19
+hvost leg 9.5 8.5
+hvost armW 17
+hvost legW 16
+hvost eye 16 71.5
+hvost eyeR 6 4.8
+hvost pupil 2.2
+hvost brow 16 78
+hvost jaw 13 54
+hvost hat -2 79
+hvost mouth 37 54
+hvost band -20 77
+hvost hang 20 21
+hvost tail 1
+gear rocket -8 0 16 0 44 6 load_rocket 34 6
+gear homing -8 0 16 0 44 6 load_seeker 38 6
+gear drill -8 0 16 0 44 6 load_drill 40 6
+gear megabomb -8 0 16 0 44 6 load_megabomb 58 6
+gear mortar -22 -4 8 -12 32 1.6 load_mshell 26 1.6
+gear salvo -10 -9 16 -7 30 7.5
+gear harpoon -20 -4 22 -4 32 4.6 load_harpoon 38 4.6
+gear cannon -15 -9 14 -10 36 2.4 load_ball 34 2.4
+gear rifle -15 -3 12 0 50 4.2
+gear machinegun -17 -4 20 -2 54 2
+gear shotgun -17 -3 8 -3 32 6
+gear antitank -18 -4 18 -1 78 3
+gear flamer -18 -2 18 0 50 3.4
+gear blaster -7 -7 12 -4 48 3.4
+gear tesla -8 -8 6 -5 48 3.4
+gear club -3 0 -13 0 46 0
+gear grenade 0 -3 0 -3 0 0
+gear cluster 0 -3 0 -3 0 0
+gear molotov 0 -4 0 -4 0 17
+gear acid 0 8 0 -6 0 20
+gear sticky 0 -3 0 -3 0 0
+gear gascan 0 -3 0 -3 0 0
+gear vacuum 0 -3 0 -3 0 0
+gear foamgun -14 -8 16 0 54 2
+gear soda -6 -8 14 -1 48 0
+gear dynamite -9 7 9 9 5.5 37
+gear mine -13 3 13 3 0 10
+gear radio 0 -5 0 -5 12 50
+gear flaregun -4 -9 -4 -9 30 2.4
+gear binoc -3 -8 4 9 14 0
+gear pendant -5 -8 7 3 0 54
+gear dish 0 -7 0 -7 10 34
+gear teleporter -13 -4 13 -4 0 14
+gear shovel -26 0 4 0 44 0
+gear rat0 -10 3 12 3 0 20
