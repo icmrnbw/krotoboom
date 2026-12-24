@@ -204,7 +204,7 @@ namespace Krotoboom.Game
                     if (_hud.BtnWeapons[i].Tap(s) && CanFire)
                     {
                         if (!AllowedWeapon(Hud.MenuWeapons[i])) { _hud.Refuse(Hud.MenuWeapons[i]); Sound.Ui("deny"); return; }
-                        _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select");
+                        Take(Hud.MenuWeapons[i]); _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select");
                         _followUser = false; _movedAt = -9; return; // back to the mole, or over to the enemies if they are to be tapped
                     }
             }

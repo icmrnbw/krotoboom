@@ -162,6 +162,35 @@ namespace Krotoboom.Tests
             Time.captureFramerate = 0; gm.Cam.enabled = true;
         }
 
+        /// <summary>The soda gun costs no turn: once it is empty the weapon from before is back in the paws. What only helps is not in the paws when the next turn begins.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheSodaGunGivesTheWeaponBack()
+        {
+            Time.captureFramerate = 60;
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            gm.Cam.enabled = false; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            gm.DebugMatch(null, false, 5); yield return Wait(.3f); gm.DebugDismissCurtain(); yield return Wait(.3f);
+            int team = gm.Team; gm.DebugWeapon(WeaponType.Mortar, false);
+            for (int i = 0; i < 2; i++)
+            {
+                gm.DebugFire(WeaponType.Soda, 2.2f, 1); yield return Wait(.6f);
+                Assert.That(gm.Weapon, Is.EqualTo(WeaponType.Soda), "it still sprays"); yield return Wait(1f);
+                Assert.That(gm.Weapon, Is.EqualTo(i == 0 ? WeaponType.Soda : WeaponType.Mortar));
+            }
+            Assert.That(gm.PhaseName, Is.EqualTo("Play")); Assert.That(!gm.ShotFired, "the shot is still to come");
+            gm.DebugWeapon(WeaponType.Dig, false);
+            for (int turn = 0; turn < 2; turn++)
+            {
+                gm.DebugSkip();
+                for (int i = 0; i < 900 && gm.PhaseName != "Curtain"; i++) yield return null;
+                gm.DebugDismissCurtain(); yield return Wait(.2f);
+            }
+            Assert.That(gm.Team, Is.EqualTo(team)); Assert.That(gm.PhaseName, Is.EqualTo("Play")); Assert.That(gm.Weapon, Is.EqualTo(WeaponType.Mortar), "not the shovel");
+            gm.DebugMenu(); yield return Wait(.2f);
+            Time.captureFramerate = 0; gm.Cam.enabled = true;
+        }
+
         static IEnumerator Wait(float s) { int n = Mathf.RoundToInt(s * 60); for (int i = 0; i < n; i++) yield return null; }
     }
 }

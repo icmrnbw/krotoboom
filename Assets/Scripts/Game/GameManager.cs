@@ -258,7 +258,7 @@ namespace Krotoboom.Game
         {
             // Moles knocked to zero health become tombstones.
             foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0) Kill(m);
-            _weaponOf[_team] = _weapon;
+            Take(_weapon);
             if (Beaten(0) || Beaten(1)) { GameOver(); return; }
             _team = 1 - _team;
             BeginTurn();
@@ -357,6 +357,22 @@ namespace Krotoboom.Game
 
         bool CanFire => !_shotFired && _phase == Phase.Play && _active != null && _active.Alive && _active.Hp > 0;
 
+        /// <summary>The shovel, the teleport and the soda gun only help: the team remembers what it fights with.</summary>
+        void Take(WeaponType w)
+        {
+            _weapon = w;
+            if (!(w is WeaponType.Dig or WeaponType.Teleport or WeaponType.Soda)) _weaponOf[_team] = w;
+        }
+
+        /// <summary>The last of the soda foam is out and the turn goes on: what the mole held before is back in its paws.</summary>
+        void PutSodaAway()
+        {
+            if (_weapon != WeaponType.Soda || BotTurn || _aiming || Bursting || _world.Has(_team, _weapon)) return;
+            Take(_world.Has(_team, _weaponOf[_team]) ? _weaponOf[_team] : WeaponType.Rocket);
+            _movedAt = Time.time + .5f;
+            Say($"Пена кончилась, в лапах снова {Weapons.Name(_weapon).ToLower()}"); Sound.Ui("select", .6f);
+        }
+
         void Fire()
         {
             if (!CanFire) return;
@@ -439,6 +455,7 @@ namespace Krotoboom.Game
                 if (_phase == Phase.Retreat && Bursting) _timer = Mathf.Max(_timer, RetreatTime * .8f);
                 else if (!_frozen) _timer -= dt;
                 if (_timer <= 0) Settle();
+                else if (_phase == Phase.Play) PutSodaAway();
                 // The turn ends at once for a mole that has nothing left (a fall, fire, its own blast).
                 if (_active != null && (!_active.Alive || _active.Hp <= 0)) { _active.DigTime = 0; Settle(); }
             }

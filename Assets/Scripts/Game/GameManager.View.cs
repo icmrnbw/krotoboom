@@ -446,7 +446,7 @@ namespace Krotoboom.Game
         {
             if (Time.time < _saidUntil) return _said;
             if (_menu.Open || _phase is Phase.Intro or Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
-            if (_phase == Phase.Retreat) return BotTurn ? null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
+            if (_phase == Phase.Retreat) return BotTurn || _weapon == WeaponType.Teleport ? null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;

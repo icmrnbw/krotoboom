@@ -234,7 +234,7 @@ namespace Krotoboom.Tests
         }
 
         /// <summary>
-        /// How hard the days are, for the eye, not a rule: KROTO_FIGHTS fights a day against the computer of that day.
+        /// How hard the days are, for the eye, not a rule: KROTO_FIGHTS fights a day against the computer of that day (KROTO_FROM: other ones).
         /// KROTO_WHO: a newcomer aims badly and uses simple things, a regular finds the range soon, a skilled one hardly misses.
         /// </summary>
         [Test, Timeout(1800000)]
@@ -246,7 +246,8 @@ namespace Krotoboom.Tests
             {
                 if (!(Environment.GetEnvironmentVariable("KROTO_WHO") ?? "regular").Contains(who)) continue;
                 int won = 0, whole = 0, quick = 0, turns = 0;
-                for (int seed = 11; seed < 11 + n; seed++)
+                int from = int.TryParse(Environment.GetEnvironmentVariable("KROTO_FROM"), out int f) ? f : 11;
+                for (int seed = from; seed < from + n; seed++)
                 {
                     var o = Fight(day, seed, error, knows);
                     if (Environment.GetEnvironmentVariable("KROTO_TALK") != null) TestContext.Out.WriteLine(o.Said);

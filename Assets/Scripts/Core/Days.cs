@@ -109,7 +109,7 @@ namespace Krotoboom.Core
             {
                 Day = 15, Title = "Вулкан", Story = "Хвост построил замок на вулкане. Вулкан против. Мы за вулкан.",
                 Won = "Карнавал окончен. Завтра начнём сначала.",
-                Build = Maps.Volcano, Look = "Blood", RedHp = 135, BlueHp = 90, BossHp = 145, Turns = 10, BotError = .055f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
+                Build = Maps.Volcano, Look = "Blood", RedHp = 135, BlueHp = 85, BossHp = 140, Turns = 10, BotError = .055f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy }, MayLoseOne = true,
             },
         };
@@ -262,8 +262,9 @@ namespace Krotoboom.Core
             }
             Crates(k, 1080, y, 2, 2); Crates(k, 1720, y, 2, 2);
             k.Cart(800, y, 2); k.Cart(2000, y, 2);
-            Team(k, 0, l.Reds, (ours.Spot(1, 100), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X1 - 60, ours.FloorY(1)));
-            Team(k, 1, l.Blues, (theirs.Spot(1, 100), theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (theirs.X0 + 60, theirs.FloorY(1)));
+            // (whoever stands in front goes first: no friend in the line of fire)
+            Team(k, 0, l.Reds, (ours.X1 - 60, ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X0 + 64, ours.FloorY(1)));
+            Team(k, 1, l.Blues, (theirs.X0 + 60, theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (theirs.Spot(1, 100), theirs.FloorY(1)));
             return k.Map;
         }
 
@@ -630,7 +631,7 @@ namespace Krotoboom.Core
             Crates(k, 760, a, 2, 2); Crates(k, 2240, b, 2, 2);
             k.Kegs(600, ours.FloorY(0), 1); k.Kegs(2424, keep.FloorY(2), 1);
             foreach (float x in new[] { 1230f, 1770f }) { float s = x < 1500 ? -1 : 1; k.Boulder(x, SlopeTop(k, x, 40) + 41, 40); k.Poly(Wood, (x + s * 20, k.Floor(x + s * 20)), (x + s * 66, k.Floor(x + s * 66)), (x + s * 40, k.Floor(x + s * 20) + 34)); }
-            Team(k, 0, l.Reds, (ours.Spot(1, 90), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X1 - 60, ours.FloorY(1)));
+            Team(k, 0, l.Reds, (ours.X1 - 60, ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X0 + 64, ours.FloorY(1)));
             Team(k, 1, l.Blues, (keep.Spot(1), keep.FloorY(1)), (keep.Spot(0), keep.FloorY(0)), (2665, keep.Top));
             return k.Map;
         }
