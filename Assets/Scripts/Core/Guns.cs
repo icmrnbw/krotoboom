@@ -114,7 +114,7 @@ namespace Krotoboom.Core
         void FlameHit(Projectile p, Mole mole, Block block)
         {
             if (mole != null) { Hurt(mole, Weapons.Damage(WeaponType.Flame)); mole.VX += Math.Sign(p.VX) * 8f; }
-            if (block != null && Materials.Flammability(block.Mat) > 0 && _rng.NextDouble() < Materials.Flammability(block.Mat) * 0.6 * FireFactor) block.Burning = true;
+            if (block != null && Burnable(block) && _rng.NextDouble() < Materials.Flammability(block.Mat) * 0.6 * FireFactor) block.Burning = true;
             if (GroundFires.Count < 60 && _rng.NextDouble() < 0.3)
                 GroundFires.Add(new GroundFire { X = p.X, Y = p.Y + 2, Life = 1.2f + (float)_rng.NextDouble() * 1.2f });
         }
@@ -146,7 +146,7 @@ namespace Krotoboom.Core
                 var b = BlockAt(ex, ey, 2);
                 if (b != null)
                 {
-                    if (Materials.Flammability(b.Mat) > 0) b.Burning = true;
+                    if (Burnable(b)) b.Burning = true;
                     DamageBlock(b, 70f);
                 }
             }

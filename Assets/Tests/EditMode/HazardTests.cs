@@ -40,6 +40,51 @@ namespace Krotoboom.Tests
             Assert.That(w.Blocks.Where(b => !b.Broken).All(b => b.Speed < 6f), Is.True, "and lie still");
         }
 
+        /// <summary>A floor of wooden boards on the ground with a wall of boards at its end; moles at the start, in the corner and outside.</summary>
+        static World Hut(out List<Block> wood, out Mole first, out Mole corner, out Mole outside)
+        {
+            var m = Shore(1800);
+            for (int i = 0; i < 6; i++) Add(m, BlockSpec.Box(Mat.Wood, 600 + i * 60, 300, 660 + i * 60, 314));
+            for (int i = 0; i < 2; i++) Add(m, BlockSpec.Box(Mat.Wood, 960, 314 + i * 40, 974, 354 + i * 40));
+            var w = Make(m, 20); wood = w.Blocks.Where(b => b.Mat == Mat.Wood).ToList();
+            first = w.AddMole(0, "first", 630, 316); corner = w.AddMole(0, "corner", 948, 316); outside = w.AddMole(1, "outside", 1300, 302);
+            Go(w, 1); foreach (var q in w.Moles) q.Hp = 100;
+            Assert.That(first.Grounded && corner.Grounded && outside.Grounded && wood.All(b => !b.Broken), "the hut stands");
+            return w;
+        }
+
+        [Test]
+        public void TheFireWaitsForWhoeverThinks()
+        {
+            var w = Hut(out var wood, out var first, out var corner, out var outside);
+            foreach (var b in wood.Skip(1)) b.Burning = true;
+            float hp = wood.Sum(b => b.Hp);
+            w.FireWaits = true; Go(w, 20);
+            Assert.That(wood.Sum(b => b.Hp), Is.EqualTo(hp).Within(.01f), "nothing burns down"); Assert.That(wood[0].Burning, Is.False, "nothing catches fire");
+            Assert.That(corner.Hp, Is.EqualTo(100), "whoever stands still is not hurt");
+            // Walking through the flames hurts even now.
+            for (int i = 0; i < 60 * 3; i++) w.Step(first, 1, false, false);
+            Assert.That(first.X, Is.GreaterThan(700)); Assert.That(first.Hp, Is.InRange(85, 97), "whoever walks into them is");
+
+            // The turn is over: now it burns, and a corner with flames below and beside it is no worse than one board.
+            w.FireWaits = false; int was = corner.Hp; Go(w, 4);
+            Assert.That(was - corner.Hp, Is.InRange(9, 15), "3 a second"); Assert.That(outside.Hp, Is.EqualTo(100));
+            Assert.That(wood.Sum(b => b.Hp), Is.LessThan(hp - 60));
+        }
+
+        [Test]
+        public void WhatIsWetWithFoamDoesNotCatchFire()
+        {
+            var w = Hut(out var wood, out var first, out _, out _);
+            foreach (var b in wood) b.Burning = true;
+            Assert.That(w.FireNear(first, out float angle) && Math.Sin(angle) < -.4f, "the floor under it burns: " + angle);
+            w.Fire(first, WeaponType.Soda, angle, 1f, 0); w.FireWaits = true; Go(w, 3);
+            Assert.That(wood[0].Burning, Is.False, "the foam puts the fire out"); Assert.That(w.FireNear(first, out _), Is.False);
+            w.FireWaits = false; Go(w, 12);
+            Assert.That(wood[0].Burning, Is.False, "and keeps it away from the neighbours"); Assert.That(first.Hp, Is.EqualTo(100));
+            Assert.That(wood.Count(b => b.Broken || b.Burning), Is.GreaterThan(2), "which burn on");
+        }
+
         /// <summary>A hull of segments bolted one to the next, the middle one first; deck at the top.</summary>
         static int[] Hull(TerrainMask m, float cx, float y, int n, float seg, float h, float density)
         {

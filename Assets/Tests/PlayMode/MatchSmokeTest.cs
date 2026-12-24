@@ -90,6 +90,50 @@ namespace Krotoboom.Tests
             Time.captureFramerate = 0; gm.Cam.enabled = true;
         }
 
+        /// <summary>A house on fire does not burn down while the player thinks about the turn, only between the turns.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheFireWaitsForThePlayer()
+        {
+            Time.captureFramerate = 60;
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            gm.Cam.enabled = false; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            gm.DebugMatch(Campaign.Days[4], true, 4); yield return Wait(.3f); gm.DebugEndIntro(); yield return Wait(.1f);
+            var w = gm.SimWorld; var mine = w.Moles.FindAll(m => m.Team == 0); w.Weather = WeatherKind.Clear;
+            var lit = w.Blocks.FindAll(b => b.Mat == Mat.Wood && mine.Exists(m => Mathf.Abs(b.X - m.X) < 150 && Mathf.Abs(b.Y - m.Y) < 90));
+            Assert.That(lit.Count, Is.GreaterThan(5)); foreach (var b in lit) b.Burning = true;
+            float Wood() { float s = 0; foreach (var b in lit) s += b.Broken ? 0 : b.Hp; return s; }
+            int Health() { int s = 0; foreach (var m in mine) s += m.Hp; return s; }
+            float wood = Wood(); int health = Health();
+            yield return Wait(1f); gm.DebugDismissCurtain(); Assert.That(gm.PhaseName, Is.EqualTo("Play")); yield return Wait(10f);
+            Assert.That(gm.PhaseName, Is.EqualTo("Play")); Assert.That(Health(), Is.EqualTo(health), "nobody is hurt while the player thinks"); Assert.That(Wood(), Is.EqualTo(wood).Within(1f));
+            gm.DebugSkip(); yield return Wait(3f);
+            Assert.That(Health(), Is.LessThan(health), "after the turn the fire goes on"); Assert.That(Wood(), Is.LessThan(wood - 30));
+            gm.DebugMenu(); yield return Wait(.2f);
+            Time.captureFramerate = 0; gm.Cam.enabled = true;
+        }
+
+        /// <summary>Posters do not hang in the air once their walls have fallen: they sway down and lie on something.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator PostersComeDownWithTheirWalls()
+        {
+            Time.captureFramerate = 60;
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            gm.Cam.enabled = false; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            gm.DebugMatch(Campaign.Days[3], false, 4); yield return Wait(.3f); gm.DebugDismissCurtain(); yield return Wait(2f);
+            var w = gm.SimWorld; gm.DebugFreezeTimer();
+            Assert.That(gm.Things.Torn, Is.Empty, "they hang on their walls");
+            foreach (var b in w.Blocks.FindAll(b => b.Mat == Mat.Brick)) w.DamageBlock(b, 99999);
+            yield return Wait(.2f); var flying = new System.Collections.Generic.List<Vector2>(gm.Things.Torn);
+            Assert.That(flying, Is.Not.Empty, "torn off");
+            yield return Wait(14f); int n = 0;
+            foreach (var p in gm.Things.Torn) { Assert.That(w.SolidAt(p.x, p.y - 6), $"a poster hangs in the air at {p}"); n++; }
+            Assert.That(n, Is.LessThanOrEqualTo(flying.Count));
+            gm.DebugMenu(); yield return Wait(.2f);
+            Time.captureFramerate = 0; gm.Cam.enabled = true;
+        }
+
         static IEnumerator Wait(float s) { int n = Mathf.RoundToInt(s * 60); for (int i = 0; i < n; i++) yield return null; }
     }
 }

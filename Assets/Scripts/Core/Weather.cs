@@ -119,7 +119,7 @@ namespace Krotoboom.Core
             Explode(x, y, 34, 22, 0.6f, 1.5f);
             float reach = 70f;
             foreach (var b in Blocks)
-                if (!b.Broken && Materials.Flammability(b.Mat) > 0 && DistanceTo(b, x, y) < reach) b.Burning = true;
+                if (Burnable(b) && DistanceTo(b, x, y) < reach) b.Burning = true;
         }
     }
 }

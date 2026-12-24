@@ -22,7 +22,7 @@ namespace Krotoboom.Game
             {
                 case 0: // think (off the main thread; the world is quiet during the turn)
                     if (!_active.Grounded || Bursting) return;
-                    if (!_botWashed && _world.Has(_team, WeaponType.Soda) && _world.AcidNear(_active, out float wash))
+                    if (!_botWashed && _world.Has(_team, WeaponType.Soda) && (_world.FireNear(_active, out float wash) || _world.AcidNear(_active, out wash)))
                     {
                         _botWashed = true; _weapon = WeaponType.Soda;
                         _botPlan = new BotPlan { Weapon = WeaponType.Soda, Angle = wash, Power = 1 }; _botStage = 3; _botT = 0;

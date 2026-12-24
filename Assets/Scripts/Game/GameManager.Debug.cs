@@ -17,11 +17,14 @@ namespace Krotoboom.Game
         public bool IsBotTurn => BotTurn;
         public bool ShotFired => _shotFired;
         public bool IsAiming => _aiming;
+        public float AimPower => _aimPower;
+        public float AimAngle => _aimAngle;
         public bool IsOver => _phase == Phase.GameOver;
         public bool Leaving => _leaving.Count > 0;
         public string PhaseName => _phase.ToString();
         public int Team => _team;
         public Vfx Fx => _vfx;
+        public Scenery Things => _scenery;
         public MoleView ViewOf(Mole m) => _views[m];
 
         public void DebugMatch(LevelDef level, bool vsBot, int seed = 1) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed }, false);

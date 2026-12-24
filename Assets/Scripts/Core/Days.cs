@@ -102,7 +102,7 @@ namespace Krotoboom.Core
             {
                 Day = 14, Title = "Крепость и фрегат", Story = "Лопух украл военный корабль. У нас каменные стены и плохое настроение.",
                 Won = "Фрегат переведён в подводный флот.",
-                Build = Maps.Siege, Look = "Sea", BlueHp = 135, Turns = 8, BotError = .024f, Hour = .5f, HourStep = .05f,
+                Build = Maps.Siege, Look = "Sea", BlueHp = 135, Turns = 6, BotError = .024f, Hour = .5f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain, WeatherKind.Storm }, MayLoseOne = true,
             },
             new LevelDef

@@ -35,6 +35,20 @@ namespace Krotoboom.Tests
             }
         }
 
+        /// <summary>One after another, and nobody twice in a row because a friend has fallen.</summary>
+        [Test]
+        public void MolesOfATeamGoInTurn()
+        {
+            var w = NewTowersWorld(out _); var red = w.Moles.FindAll(m => m.Team == 0); var blue = w.Moles.FindAll(m => m.Team == 1);
+            Assert.That(w.NextMole(0), Is.SameAs(red[0])); Assert.That(w.NextMole(1), Is.SameAs(blue[0]));
+            Assert.That(w.NextMole(0), Is.SameAs(red[1]));
+            red[0].Alive = false;                                   // whoever went first is gone: the third one is next, not the second again
+            Assert.That(w.NextMole(0), Is.SameAs(red[2])); Assert.That(w.NextMole(0), Is.SameAs(red[1])); Assert.That(w.NextMole(0), Is.SameAs(red[2]));
+            red[1].Alive = false; Assert.That(w.NextMole(0), Is.SameAs(red[2]), "the last one goes every time");
+            red[2].Alive = false; Assert.That(w.NextMole(0), Is.Null);
+            Assert.That(w.NextMole(1), Is.SameAs(blue[1]));
+        }
+
         [Test]
         public void CarveRemovesDirtButStoneResists()
         {

@@ -285,7 +285,12 @@ namespace Krotoboom.Game
                 if (v >= 1) { _rockets.RemoveAt(n); continue; }
                 float far = 1 - Mathf.Exp(-v * 5.5f), sag = 150 * s * v * v, end = v < .55f ? 1 : 1 - (v - .55f) / .45f;
                 Glows.Add(new Glow { At = new Vector2(x, top), R = r.Size * 2.4f, C = r.A, I = 1.1f * end * end });
-                if (v < .07f) _stars.Add(_disc, x, top, 0, r.Size * .7f, r.Size * .7f, Comic.Cream);
+                if (v < .1f)                // the flash: a few long rays that shrink at once
+                {
+                    float q = 1 - v / .1f, z = r.Size * (.16f + .2f * q);
+                    for (int i = 0; i < 8; i++) { float a = r.Turn + i * 45, l = r.Size * (i % 2 == 0 ? .62f : .4f) * q; _stars.Add(_spark, x + Mathf.Cos(a * Mathf.Deg2Rad) * l * .5f, top + Mathf.Sin(a * Mathf.Deg2Rad) * l * .5f, a, l, z * .3f, Comic.Cream); }
+                    _stars.Add(_disc, x, top, 0, z, z, Comic.Cream);
+                }
                 int rays = r.Kind == 1 ? 14 : 30;
                 for (int i = 0; i < rays; i++)
                 {
@@ -430,7 +435,7 @@ namespace Krotoboom.Game
 
         // ---------------- in the buildings ----------------
 
-        sealed class Item { public Spr S; public Spr[] Frames; public Block B; public float X, Y, KX = 1, KY = 1, A, V, Phase; public bool Hangs, Wedge, Flag; }
+        sealed class Item { public Spr S; public Spr[] Frames; public Block B, Top; public float X, Y, KX = 1, KY = 1, A, V, Phase; public bool Hangs, Wedge, Flag, Pole, Paper, Torn; }
         readonly List<Item> _items = new List<Item>();
         /// <summary>Lamps that still hang and shine.</summary>
         public readonly List<Vector2> Lamps = new List<Vector2>();
@@ -477,7 +482,7 @@ namespace Krotoboom.Game
                 float bx = b.X, by = float.MinValue;
                 for (int j = 0; j < b.Verts.Length; j++) { b.World(j, out float vx, out float vy); if (vy > by + .5f) { by = vy; bx = vx; } }
                 if (b.Verts.Length == 4) bx = b.X;
-                _items.Add(new Item { S = Comic.Get("prop_pole"), B = b, X = bx - b.X, Y = by - b.Y - 8 });
+                _items.Add(new Item { S = Comic.Get("prop_pole"), B = b, X = bx - b.X, Y = by - b.Y - 8, Pole = true });
                 _items.Add(new Item { S = Comic.Get("red_flag0"), Frames = Comic.Set(i == 0 ? "red_flag" : "blue_flag", 3), B = b, X = bx - b.X, Y = by - b.Y + 44, KX = 1, Flag = true, Phase = i * 1.7f });
             }
         }
@@ -504,10 +509,14 @@ namespace Krotoboom.Game
             }
             if (left > 0 == right > 0) return;                  // stands alone or in the middle
             float dir = right > 0 ? 1 : -1;
-            if (!_w.SolidAt((dir > 0 ? x1 : x0) + dir * 24, y1 + 9)) return; // there is no ceiling: no room
-            _items.Add(new Item { S = Comic.Get("shade"), B = b, X = (dir > 0 ? x1 - 2 : x0 + 2) - b.X, Y = y0 - b.Y - 1, KX = dir, KY = (y1 - y0 + 2) / 128f, Wedge = true });
+            // The room is as deep as its ceiling reaches (stairs may pass through it): no shadow stands in the open air.
+            float edge = dir > 0 ? x1 : x0, deep = 0;
+            for (float d = 24; d <= 300; d += 12) if (_w.SolidAt(edge + dir * d, y1 + 9)) deep = d;
+            if (deep < 48) return;
+            var top = _w.BlockAt(edge + dir * 24, y1 + 9, 0);
+            _items.Add(new Item { S = Comic.Get("shade"), B = b, X = (dir > 0 ? x1 - 2 : x0 + 2) - b.X, Y = y0 - b.Y - 1, KX = dir * Mathf.Min(1, (deep + 4) / 188f), KY = (y1 - y0 + 2) / 128f, Wedge = true, Top = top });
             // Posters hang only where there is a dark back wall to hang them on.
-            if (_rnd.Next(5) < 2) _items.Add(new Item { S = Comic.Get("prop_poster" + _rnd.Next(2)), B = b, X = (dir > 0 ? x1 : x0) + dir * Rnd(34, 62) - b.X, Y = Rnd(2, 22), Phase = Rnd(-6, 6) });
+            if (_rnd.Next(5) < 2) _items.Add(new Item { S = Comic.Get("prop_poster" + _rnd.Next(2)), B = b, X = edge + dir * Rnd(34, 62) - b.X, Y = Rnd(2, 22), A = Rnd(-6, 6), Paper = true, Top = top });
         }
 
         /// <summary>A blast sets the lamps swinging and the grass bowing.</summary>
@@ -521,11 +530,10 @@ namespace Krotoboom.Game
         void Rooms(float dt, float t)
         {
             _shade.Clear(); _back.Clear(); Lamps.Clear();
-            for (int n = _items.Count - 1; n >= 0; n--) if (_items[n].B.Broken) { Lost.Add(new Vector2(_items[n].B.X, _items[n].B.Y)); _items.RemoveAt(n); }
+            for (int n = _items.Count - 1; n >= 0; n--) if (!Stays(_items[n], dt)) _items.RemoveAt(n);
             foreach (var i in _items)
             {
-                var b = i.B;
-                float x = b.X + i.X * b.C - i.Y * b.S, y = b.Y + i.X * b.S + i.Y * b.C, a = b.Angle * Mathf.Rad2Deg;
+                var b = i.B; Spot(i, out float x, out float y, out float a);
                 if (i.Hangs)
                 {
                     i.V += (-(i.A + a) * 38 - i.V * 1.1f + Mathf.Sin(t * 1.3f + i.Phase) * 9 - _w.Wind * 3) * dt; i.A += i.V * dt;
@@ -533,7 +541,7 @@ namespace Krotoboom.Game
                     if (Mathf.Abs(Mathf.DeltaAngle(0, a)) < 40) Lamps.Add(new Vector2(x, y) + new Vector2(Mathf.Sin(i.A * Mathf.Deg2Rad), -Mathf.Cos(i.A * Mathf.Deg2Rad)) * 21);
                 }
                 if (x < _view.xMin - 210 || x > _view.xMax + 210 || y < _view.yMin - 150 || y > _view.yMax + 40) continue;
-                if (i.Wedge) { if (b.InPlace && b.Damage01 < .97f) _shade.Add(i.S, x, y, a, i.KX, i.KY, White); continue; }
+                if (i.Wedge) { if (IsRoom(i)) _shade.Add(i.S, x, y, a, i.KX, i.KY, White); continue; }
                 if (i.Flag)
                 {
                     float w = Mathf.Abs(_w.Wind), dir = _w.Wind < 0 ? -1 : 1;
@@ -542,9 +550,58 @@ namespace Krotoboom.Game
                     _back.Add(s, x, y, a + droop * dir, dir, 1, White);
                     continue;
                 }
-                _back.Add(i.S, x, y, a + (i.Hangs ? i.A : 0) + (i.S.Name.StartsWith("prop_poster") ? i.Phase : 0), i.KX, i.KY, White);
+                _back.Add(i.S, x, y, a + (i.Hangs || i.Paper ? i.A : 0), i.KX, i.KY, White);
             }
             _shade.Flush(); _back.Flush();
+        }
+
+        /// <summary>Where a thing is now: it moves with its block, a torn poster flies on its own.</summary>
+        static void Spot(Item i, out float x, out float y, out float a)
+        {
+            var b = i.B;
+            if (i.Torn) { x = i.X; y = i.Y; a = 0; return; }
+            x = b.X + i.X * b.C - i.Y * b.S; y = b.Y + i.X * b.S + i.Y * b.C; a = b.Angle * Mathf.Rad2Deg;
+        }
+
+        /// <summary>The dark back of a room lasts while its outer wall and its ceiling hold together, be it on a barge that rocks.</summary>
+        static bool IsRoom(Item i)
+        {
+            var b = i.B; var t = i.Top;
+            if (b.Broken || b.Damage01 >= .97f) return false;
+            if (t == null) return b.InPlace;
+            float turn = b.Angle - b.HomeAngle, c = Mathf.Cos(turn), s = Mathf.Sin(turn), dx = t.X - b.X, dy = t.Y - b.Y;
+            return !t.Broken && Mathf.Abs(turn) < .5f && Mathf.Abs(t.Angle - t.HomeAngle - turn) < .14f
+                && Mathf.Abs(dx * c + dy * s - t.HomeX + b.HomeX) < 11 && Mathf.Abs(dy * c - dx * s - t.HomeY + b.HomeY) < 11;
+        }
+
+        /// <summary>False once a thing is gone: its block is broken, its floor has tipped over, the lamp is pressed into something.</summary>
+        bool Stays(Item i, float dt)
+        {
+            var b = i.B;
+            if (i.Paper)
+            {
+                if (!i.Torn && !IsRoom(i)) { Spot(i, out float px, out float py, out float a); i.X = px; i.Y = py; i.A += a; i.Phase = 0; i.Torn = true; }
+                return !i.Torn || Flutters(i, dt);
+            }
+            if (i.Wedge || i.Flag || i.Pole) { if (b.Broken && !i.Wedge) Lost.Add((new Vector2(b.X, b.Y), false)); return !b.Broken; }
+            if (!b.Broken && b.InPlace) return true;
+            Spot(i, out float x, out float y, out float tilt);
+            if (!b.Broken && (i.Hangs ? !_w.SolidAt(x, y - 15) : Mathf.Abs(Mathf.DeltaAngle(0, tilt)) < 40)) return true;
+            Lost.Add((i.Hangs ? new Vector2(x, y - 12) : b.Broken ? new Vector2(b.X, b.Y) : new Vector2(x, y), i.Hangs));
+            return false;
+        }
+
+        /// <summary>A poster whose wall has gone sways down like a leaf and stays on whatever it lands on.</summary>
+        bool Flutters(Item i, float dt)
+        {
+            if (i.Y < _w.WaterLevel - 6) return false;
+            bool lies = _w.SolidAt(i.X, i.Y - 6);
+            i.KY = Mathf.MoveTowards(i.KY, lies ? .34f : 1, 2.4f * dt);
+            if (lies) { i.A = Mathf.MoveTowardsAngle(i.A, 0, 150 * dt); return true; }
+            i.Phase += dt; float s = Mathf.Sin(i.Phase * 2.6f);
+            i.A = Mathf.MoveTowardsAngle(i.A, s * 38, 160 * dt);
+            i.X += (Mathf.Cos(i.Phase * 2.6f) * 64 + _w.Wind * 5) * dt; i.Y -= (26 + 44 * (1 - s * s)) * dt;
+            return true;
         }
 
         // ---------------- bulbs of the fair ----------------
@@ -593,7 +650,9 @@ namespace Krotoboom.Game
             _bulbs.Flush();
         }
 
-        /// <summary>Places where furniture has just been lost with its floor.</summary>
-        public readonly List<Vector2> Lost = new List<Vector2>();
+        /// <summary>Places where furniture, or a lamp, has just been lost.</summary>
+        public readonly List<(Vector2 at, bool lamp)> Lost = new List<(Vector2, bool)>();
+        /// <summary>Posters that have come off their walls, and where they are.</summary>
+        public IEnumerable<Vector2> Torn { get { foreach (var i in _items) if (i.Torn) yield return new Vector2(i.X, i.Y); } }
     }
 }

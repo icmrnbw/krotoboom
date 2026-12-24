@@ -64,6 +64,23 @@ namespace Krotoboom.Core
             GroundFires.RemoveAll(f => (f.X - x) * (f.X - x) + (f.Y - y) * (f.Y - y) < 44f * 44f);
         }
 
+        /// <summary>Do burning blocks hurt this mole, or nearly? Gives the angle to spray at.</summary>
+        public bool FireNear(Mole m, out float angle)
+        {
+            angle = 0; float best = 22f;
+            foreach (var b in Blocks)
+            {
+                if (b.Broken || !b.Burning) continue;
+                float dx = m.X - b.X, dy = m.CenterY - b.Y, rr = b.Radius + 24f;
+                if (dx * dx + dy * dy > rr * rr) continue;
+                float d = Distance(b, m.X, m.CenterY, out float nx, out float ny);
+                bool floor = ny > 0.7f; if (floor && d < 22f) d -= 12f;   // the floor under its feet matters most
+                if (d >= best) continue;
+                best = d; angle = floor ? (float)Math.Atan2(-HandY, 34f * m.Facing) : (float)Math.Atan2(-ny, -nx); // at the floor just before its feet
+            }
+            return best < 22f;
+        }
+
         /// <summary>Is there acid close enough for this mole to wash off? Gives the angle to spray at (for the bot).</summary>
         public bool AcidNear(Mole m, out float angle)
         {
@@ -139,7 +156,7 @@ namespace Krotoboom.Core
             if (!tick) return;
             foreach (var m in Moles)
             {
-                if (!m.Alive || !m.Grounded) continue;
+                if (!m.Grounded || !Feels(m)) continue;
                 bool wet = false;
                 foreach (var p in AcidPools) if (Math.Abs(p.X - m.X) < 13f && Math.Abs(p.Y - m.Y) < 12f) { wet = true; break; }
                 if (!wet) { var b = BlockAt(m.X, m.Y - 3f, 2); wet = b != null && b.Acid > 0.15f; }

@@ -32,7 +32,7 @@ namespace Krotoboom.Core
             if (dx * dx + dy * dy > (fire + k.Radius) * (fire + k.Radius)) return 0f;
             float d = DistanceTo(k, x, y);
             if (d < reach && damage * power * (1f - d / reach) >= k.Hp) return 1f;
-            return d < fire ? Materials.Flammability(k.Mat) * (0.5f + 0.5f * (1f - d / fire)) * FireFactor : 0f;
+            return d < fire && k.Foam <= 0 ? Materials.Flammability(k.Mat) * (0.5f + 0.5f * (1f - d / fire)) * FireFactor : 0f;
         }
 
         /// <summary>Is there a part of a building at this point, or right beside it (for the bot)?</summary>
@@ -253,7 +253,7 @@ namespace Krotoboom.Core
             g.X += Wind * 1.2f * Dt;
             if (g.X < -200 || g.X > Mask.Width + 200) return true;
             bool lit = g.Lit;
-            if (!lit && Tick % 6 == 0)
+            if (!lit && !FireWaits && Tick % 6 == 0)
             {
                 foreach (var f in GroundFires) if (In(g, f.X, f.Y, 0.8f)) lit = true;
                 foreach (var b in Blocks) if (b.Burning && !b.Broken && In(g, b.X, b.Y, 0.9f)) { lit = true; break; }

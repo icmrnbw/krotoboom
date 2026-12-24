@@ -125,6 +125,32 @@ namespace Krotoboom.Tests
             Assert.That(_gm.SimWorld.Moles.Count, Is.EqualTo(6));
         }
 
+        /// <summary>Touching the mole must not make it shoot at its own feet, and a finger that keeps still keeps its aim while the camera moves.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheAimIsSteady()
+        {
+            yield return Open(); yield return Match(3);
+            float h = Screen.height; int dir = _gm.ActiveMole.Team == 0 ? 1 : -1;
+            foreach (var off in new[] { new Vector2(0, .09f), new Vector2(.08f, .02f), new Vector2(-.1f, 0), new Vector2(.03f, -.08f) })
+            {
+                yield return Tap(OfMole() + off * h); yield return Frames(6);
+                Assert.That(!_gm.ShotFired && !_gm.IsAiming, $"a tap on the mole is no shot ({off})");
+            }
+            // Pulled back and brought home again: a change of mind.
+            var at = OfMole(); int f = Down(at); yield return Frames(2); Move(f, at + new Vector2(-dir * .2f, -.05f) * h); yield return Frames(20);
+            Assert.That(_gm.AimPower, Is.GreaterThan(.5f)); Move(f, at); yield return Frames(3); Up(f, at); yield return Frames(4);
+            Assert.That(!_gm.ShotFired, "the finger came back to where it began");
+            // The camera looks ahead while aiming; the aim stays.
+            at = OfMole(); f = Down(at); yield return Frames(2);
+            Move(f, at + new Vector2(-dir * .24f, -.06f) * h); yield return Frames(3);
+            float power = _gm.AimPower, angle = _gm.AimAngle; var mole = OfMole(); yield return Frames(90);
+            Assert.That(Vector2.Distance(OfMole(), mole), Is.GreaterThan(h * .03f), "the camera has moved");
+            Assert.That(_gm.AimPower, Is.EqualTo(power).Within(.001f)); Assert.That(_gm.AimAngle, Is.EqualTo(angle).Within(.001f));
+            Assert.That(power, Is.EqualTo(.247f / .32f).Within(.02f));
+            Up(f, at + new Vector2(-dir * .24f, -.06f) * h); yield return Frames(4); Assert.That(_gm.ShotFired, "letting go shoots");
+            yield return Frames(30);
+        }
+
         /// <summary>
         /// A phone may have no keyboard until its Back key is pressed for the first time, and that press is over within
         /// one frame. The same goes for the glass and the first touch.

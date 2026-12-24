@@ -115,7 +115,7 @@ namespace Krotoboom.Tests
             var w = Open(day, seed, out var map, out var l);
             var rng = new Random(seed * 100 + day);
             for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
-            var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var next = new int[2]; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
+            var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
             bool Beaten(int t) => !w.Moles.Exists(m => m.Team == t && m.Alive);
             void Calm(float max)
             {
@@ -133,8 +133,7 @@ namespace Krotoboom.Tests
             int turn = 0;
             for (; turn < 60 && !Beaten(0) && !Beaten(1); turn++)
             {
-                var list = w.Moles.FindAll(m => m.Team == team && m.Alive);
-                var me = list[next[team]++ % list.Count]; w.TakeTurn(team);
+                var me = w.NextMole(team); w.TakeTurn(team);
                 w.Wind = w.Airless ? 0 : rng.Next(-6, 7);
                 float miss = team == 0 ? error(turns[0] + 1) : Bot.AimError(l.BotError, day, turns[1] + 1);
                 int level = team == 0 ? knows : day;

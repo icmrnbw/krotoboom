@@ -95,7 +95,7 @@ namespace Krotoboom.Core
         }
 
         /// <summary>The block a point is in (within r), for shots; background posts don't count.</summary>
-        Block BlockAt(float x, float y, float r)
+        public Block BlockAt(float x, float y, float r)
         {
             Block best = null;
             var near = _grid.Around(x - r, y - r, x + r, y + r);

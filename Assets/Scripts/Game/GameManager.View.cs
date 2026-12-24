@@ -383,7 +383,7 @@ namespace Krotoboom.Game
 
         string _said; float _saidUntil;
         /// <summary>A short remark in the hint line.</summary>
-        void Say(string s) { _said = s; _saidUntil = Time.time + 1.8f; }
+        void Say(string s, float seconds = 1.8f) { _said = s; _saidUntil = Time.time + seconds; }
 
         void UpdateHud(float dt)
         {

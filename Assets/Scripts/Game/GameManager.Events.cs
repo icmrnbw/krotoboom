@@ -146,7 +146,9 @@ namespace Krotoboom.Game
             w.FoamPuffs.Clear();
 
             if (!w.Dirty.IsEmpty) { _scenery.GroundGone(w.Dirty, _vfx); _ground.Redraw(w.Dirty); w.Dirty = DirtyRect.Empty; }
-            foreach (var p in _scenery.Lost) { _vfx.Splinters(p.x, p.y + 20, 4, Comic.Hex("6a5138"), 200, 16); _vfx.Puff(p.x, p.y + 10, 24, DustC); }
+            foreach (var (p, lamp) in _scenery.Lost)
+                if (lamp) { _vfx.Shards(p.x, p.y, 5, Comic.Cream, 170, 8); Sound.At("break_glass", p, .22f, .1f, .12f); }
+                else { _vfx.Splinters(p.x, p.y + 20, 4, Comic.Hex("6a5138"), 200, 16); _vfx.Puff(p.x, p.y + 10, 24, DustC); }
             _scenery.Lost.Clear();
         }
 

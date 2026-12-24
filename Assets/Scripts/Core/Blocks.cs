@@ -336,7 +336,7 @@ namespace Krotoboom.Core
                 float cdx = b.X - x, cdy = b.Y - y;
                 if (cdx * cdx + cdy * cdy > (fireReach + b.Radius) * (fireReach + b.Radius)) continue;
                 float d = DistanceTo(b, x, y);
-                if (d < fireReach && Materials.Flammability(b.Mat) > 0
+                if (d < fireReach && Burnable(b)
                     && _rng.NextDouble() < Materials.Flammability(b.Mat) * (0.5 + 0.5 * (1f - d / fireReach)) * FireFactor)
                     b.Burning = true;
                 if (d >= reach) continue;
@@ -438,6 +438,18 @@ namespace Krotoboom.Core
 
         // ---------------- fire ----------------
 
+        /// <summary>
+        /// Somebody is thinking about a turn, or saying goodbye. Meanwhile no house burns down, no fire spreads, and
+        /// flames and acid only hurt a mole that walks into them. Rain and foam go on putting fires out.
+        /// </summary>
+        public bool FireWaits;
+
+        /// <summary>Can it catch fire now? Not what is wet with foam.</summary>
+        static bool Burnable(Block b) => !b.Broken && b.Foam <= 0 && Materials.Flammability(b.Mat) > 0;
+
+        /// <summary>Do flames and acid hurt this mole at the moment?</summary>
+        bool Feels(Mole m) => m.Alive && (!FireWaits || m.WalkingThisTick);
+
         void StepFire()
         {
             bool spread = Tick % 30 == 0;
@@ -445,14 +457,17 @@ namespace Krotoboom.Core
             {
                 if (b.Broken || !b.Burning) continue;
                 if (b.Y < WaterLevel + 4) { b.Burning = false; continue; }
-                float rate = Materials.BurnRate(b.Mat);
-                b.Charred = Math.Min(1f, b.Charred + rate * Dt / b.MaxHp);
-                DamageBlock(b, rate * Dt);
+                if (!FireWaits)
+                {
+                    float rate = Materials.BurnRate(b.Mat);
+                    b.Charred = Math.Min(1f, b.Charred + rate * Dt / b.MaxHp);
+                    DamageBlock(b, rate * Dt);
+                }
                 if (b.Broken || !spread) continue;
                 if (DouseChance > 0 && _rng.NextDouble() < DouseChance) { b.Burning = false; continue; } // rain puts it out
-                foreach (var o in Blocks)
+                if (!FireWaits) foreach (var o in Blocks)
                 {
-                    if (o.Broken || o.Burning || Materials.Flammability(o.Mat) <= 0) continue;
+                    if (o.Burning || !Burnable(o)) continue;
                     float dx = o.X - b.X, dy = o.Y - b.Y, rr = o.Radius + b.Radius + 6f;
                     if (dx * dx + dy * dy > rr * rr) continue;
                     if (Distance(o, b.X, b.Y, out _, out _) > b.Radius + 6f) continue;
@@ -461,10 +476,10 @@ namespace Krotoboom.Core
                 if (Tick % 60 == 0)
                     foreach (var m in Moles)
                     {
-                        if (!m.Alive) continue;
+                        if (m.Singed == Tick || !Feels(m)) continue; // a room full of flames is no worse than one burning wall
                         float dx = m.X - b.X, dy = m.CenterY - b.Y, rr = b.Radius + 14f;
                         if (dx * dx + dy * dy > rr * rr) continue;
-                        if (Distance(b, m.X, m.CenterY, out _, out _) < 14f) Hurt(m, 3);
+                        if (Distance(b, m.X, m.CenterY, out _, out _) < 14f) { m.Singed = Tick; Hurt(m, 3); }
                     }
             }
         }

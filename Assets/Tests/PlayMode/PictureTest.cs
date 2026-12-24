@@ -59,6 +59,7 @@ namespace Krotoboom.Tests
                     case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
                     case "bye": yield return Bye(); break;
                     case "strike": yield return Strike(); break;
+                    case "posters": yield return Posters(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
@@ -219,6 +220,19 @@ namespace Krotoboom.Tests
             _gm.SimWorld.Hurt(all[3], 40); _gm.SimWorld.Hurt(all[4], 999); _gm.SimWorld.Hurt(all[3], 999); _gm.DebugSkip();
             for (int t = 0; t < 600 && !_gm.Leaving; t++) yield return null;
             for (int f = 0; f < 16; f++) { yield return Wait(.13f); Shot($"bye7_{f:00}"); }
+        }
+
+        /// <summary>What becomes of posters, lamps and furniture when a house falls over.</summary>
+        IEnumerator Posters()
+        {
+            foreach (int day in new[] { 4, 0 })
+            {
+                yield return Fresh(day == 0 ? null : Campaign.Days[day - 1], false, 4); _gm.DebugFreezeTimer();
+                var w = _gm.SimWorld; var at = new Vector3(_gm.ActiveMole.X, _gm.ActiveMole.Y + 60); _gm.DebugZoom(300, at); yield return Wait(.3f); Shot($"posters{day}_00");
+                // The storey below loses its walls: the rest comes down in one piece.
+                foreach (var b in w.Blocks.FindAll(b => b.Mat is Mat.Brick or Mat.Concrete or Mat.RConcrete && Mathf.Abs(b.X - at.x) < 420 && b.Y < at.y - 100 && b.Y > at.y - 260 && b.Radius > 40)) w.DamageBlock(b, 99999);
+                for (int f = 1; f < 16; f++) { _gm.DebugZoom(300, at); yield return Wait(f < 9 ? .3f : 1f); Shot($"posters{day}_{f:00}"); }
+            }
         }
 
         /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>

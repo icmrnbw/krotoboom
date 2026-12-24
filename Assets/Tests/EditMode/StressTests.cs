@@ -126,12 +126,11 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
             var rng = new Random(5);
             var used = new Dictionary<WeaponType, int>(); var think = new Stopwatch();
-            int team = 0; int[] next = { 0, 0 };
+            int team = 0;
             int turn = 0;
             for (; turn < 120; turn++)
             {
-                var list = g.Moles.FindAll(m => m.Team == team && m.Alive);
-                var me = list[next[team]++ % list.Count];
+                var me = g.NextMole(team);
                 g.Wind = rng.Next(-10, 11);
                 think.Start();
                 var plan = Bot.Plan(g, me, rng);

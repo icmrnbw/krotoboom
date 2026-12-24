@@ -104,7 +104,7 @@ namespace Krotoboom.Core
             foreach (var kv in hitBlocks)
             {
                 var b = kv.Key;
-                if (burns && Materials.Flammability(b.Mat) > 0 && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.6 * FireFactor) b.Burning = true;
+                if (burns && Burnable(b) && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.6 * FireFactor) b.Burning = true;
                 DamageBlock(b, kv.Value);
                 if (!b.Broken)
                 {
@@ -139,7 +139,7 @@ namespace Krotoboom.Core
         {
             foreach (var b in Blocks)
             {
-                if (b.Broken || Materials.Flammability(b.Mat) <= 0) continue;
+                if (!Burnable(b)) continue;
                 if (DistanceTo(b, x, y) < 80f && _rng.NextDouble() < 0.4 + Materials.Flammability(b.Mat) * 0.6) b.Burning = true;
             }
             for (int i = 0; i < count; i++)
@@ -161,7 +161,7 @@ namespace Krotoboom.Core
             if (tick)
                 foreach (var m in Moles)
                 {
-                    if (!m.Alive) continue;
+                    if (!Feels(m)) continue;
                     int near = 0; // standing in a big fire is no worse than between two flames
                     foreach (var f in GroundFires)
                         if (near < 2 && Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) near++;
@@ -174,10 +174,10 @@ namespace Krotoboom.Core
                 // Fire falls if the ground under it went away.
                 if (!SolidAt(f.X, f.Y - 1)) f.Y -= 2f;
                 if (f.Life <= 0 || f.Y < WaterLevel) { GroundFires.RemoveAt(i); continue; }
-                if (!tick) continue;
+                if (!tick || FireWaits) continue;
                 foreach (var b in Blocks)
                 {
-                    if (b.Broken || b.Burning || Materials.Flammability(b.Mat) <= 0) continue;
+                    if (b.Burning || !Burnable(b)) continue;
                     if (DistanceTo(b, f.X, f.Y) < 20f && _rng.NextDouble() < Materials.Flammability(b.Mat) * 0.5 * FireFactor) b.Burning = true;
                 }
             }

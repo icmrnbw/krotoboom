@@ -59,7 +59,7 @@ namespace Krotoboom.Game
         float _acc;
         Phase _phase = Phase.Loading;
         int _team, _winner = -1;
-        readonly int[] _nextMole = new int[2], _turns = new int[2];
+        readonly int[] _turns = new int[2];
         Mole _active;
         float _timer, _settleTime, _settleTotal, _turnStart;
         System.Random _rng;
@@ -136,7 +136,7 @@ namespace Krotoboom.Game
             _team = today != null ? 0 : _rng.Next(2);
             _dayTune = lv != null ? lv.Music : _rng.Next(3) == 0 ? "carnival" : "battle";
             _winner = -1;
-            _nextMole[0] = _nextMole[1] = _turns[0] = _turns[1] = 0;
+            _turns[0] = _turns[1] = 0;
             _weaponOf[0] = _weaponOf[1] = _weapon = WeaponType.Rocket;
             _active = _world.Moles.Find(m => m.Team == _team);
             _covered = true;
@@ -186,7 +186,7 @@ namespace Krotoboom.Game
 
         void BeginTurn()
         {
-            _active = PickMole(_team);
+            _active = _world.NextMole(_team);
             if (_active == null) { GameOver(); return; }
             var before = _world.Weather;
             _world.NextTurnWeather(_rng);
@@ -222,15 +222,12 @@ namespace Krotoboom.Game
             if (_phase != Phase.Curtain) return;
             _hud.Curtain.SetActive(false); _phase = Phase.Play;
             _movedAt = Time.time + .5f; // a look at the mole whose turn it is before the camera goes over to the enemies
-        }
-
-        Mole PickMole(int team)
-        {
-            var list = _world.Moles.FindAll(m => m.Team == team && m.Alive);
-            if (list.Count == 0) return null;
-            var mole = list[_nextMole[team] % list.Count];
-            _nextMole[team]++;
-            return mole;
+            if (!BotTurn && Settings.Hints && _world.Has(_team, WeaponType.Soda))
+            {
+                var mine = _world.Moles.FindAll(m => m.Alive && m.Team == _team);
+                string alarm = mine.Exists(m => _world.FireNear(m, out _)) ? "Горим! Содомёт погасит и не займёт ход" : mine.Exists(m => _world.AcidNear(m, out _)) ? "Кислота! Содомёт смоет и не займёт ход" : null;
+                if (alarm != null) { Say(alarm, 4.5f); _movedAt = Time.time + 3.4f; }
+            }
         }
 
         void Settle() { _phase = Phase.Settle; _settleTime = 0; _aiming = false; _aimPointer = int.MinValue; _hud.WeaponMenuGo.SetActive(false); }
@@ -443,7 +440,8 @@ namespace Krotoboom.Game
                 if (_active != null && (!_active.Alive || _active.Hp <= 0)) { _active.DigTime = 0; Settle(); }
             }
 
-            // Fixed-step simulation.
+            // Fixed-step simulation. Fire and acid wait while somebody is thinking, says goodbye or dances.
+            _world.FireWaits = _phase is Phase.Intro or Phase.Curtain or Phase.Play or Phase.GameOver || _leaving.Count > 0;
             _acc += Mathf.Min(dt, .1f);
             int ticks = 0;
             while (_acc >= World.Dt * .999f && ticks < 6)

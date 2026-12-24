@@ -14,7 +14,8 @@ namespace Krotoboom.Game
         readonly List<Ptr> _ptrs = new List<Ptr>(), _free = new List<Ptr>();
         readonly HashSet<int> _uiPointers = new HashSet<int>();
         int _aimPointer = int.MinValue, _panPointer = int.MinValue, _tapPointer = int.MinValue;
-        bool _aiming;
+        bool _aiming, _pulled;
+        Vector2? _aimFrom;   // where the finger went down: the picture moves while it aims, the shot must not
         float _aimAngle, _aimPower, _pinchDist, _tapStartTime, _lastJumpTap = -1;
         Vector2 _lastPan, _tapStart;
         int _walkDir;
@@ -28,7 +29,7 @@ namespace Krotoboom.Game
                 var ph = t.phase;
                 _ptrs.Add(new Ptr
                 {
-                    Id = t.touchId, Pos = t.screenPosition,
+                    Id = t.touchId, Pos = ph == UnityEngine.InputSystem.TouchPhase.Began ? t.startScreenPosition : t.screenPosition, // a quick finger is on its way already
                     Began = ph == UnityEngine.InputSystem.TouchPhase.Began,
                     Ended = ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled,
                     Lost = ph == UnityEngine.InputSystem.TouchPhase.Canceled
@@ -102,10 +103,10 @@ namespace Krotoboom.Game
                 {
                     bool near = canAct && CanFire && _aimPointer == int.MinValue && NearActive(p.Pos);
                     if (IsOverUi(p.Pos)) { _uiPointers.Add(p.Id); OnUiTap(p.Pos); }
-                    else if (pouring && _aimPointer == int.MinValue) _aimPointer = p.Id; // the hose is still running: swing it round
+                    else if (pouring && _aimPointer == int.MinValue) { _aimPointer = p.Id; _aimFrom = null; } // the hose is still running: swing it round
                     else if (near && _hud.WeaponMenuGo.activeSelf) _hud.WeaponMenuGo.SetActive(false);
                     else if (near && Weapons.Placed(_weapon)) Fire();       // put it down at the mole's feet
-                    else if (near && Weapons.Aimed(_weapon)) { _aimPointer = p.Id; _aiming = true; _aimPower = 0; _hud.WeaponMenuGo.SetActive(false); }
+                    else if (near && Weapons.Aimed(_weapon)) { _aimPointer = p.Id; _aimFrom = p.Pos; _aiming = true; _pulled = false; _aimPower = 0; _hud.WeaponMenuGo.SetActive(false); }
                     else if (_free.Count < 2)
                     {
                         _panPointer = p.Id; _lastPan = p.Pos;
@@ -126,6 +127,7 @@ namespace Krotoboom.Game
                     {
                         _aimPointer = int.MinValue;
                         bool shoot = _aiming && !p.Lost && _aimPower > .06f && _phase == Phase.Play;
+                        if (_aiming && !shoot && !_pulled && !p.Lost) Say("Тяните от крота назад, чтобы прицелиться", 2.4f);
                         _aiming = false;
                         if (shoot) { Fire(); Teach(Coach.Step.Aim); Coach.Shot(); }
                     }
@@ -236,12 +238,15 @@ namespace Krotoboom.Game
 
         void UpdateAim(Vector2 finger)
         {
-            Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.Y + World.HandY, 0));
-            Vector2 pull = ms - finger; // slingshot: pull back to shoot forward
+            Vector2 from = _aimFrom ?? (Vector2)_cam.WorldToScreenPoint(new Vector3(_active.X, _active.Y + World.HandY, 0));
+            Vector2 pull = from - finger; // slingshot: pull back to shoot forward
             float len = pull.magnitude;
-            if (len < Screen.height * .03f) { _aimPower = 0; return; }
+            if (len < Screen.height * .03f) { _aimPower = 0; return; } // a mere tap, or a change of mind
+            _pulled = true;
             _aimAngle = Mathf.Atan2(pull.y, pull.x);
-            _aimPower = Mathf.Clamp01(len / (Screen.height * .32f));
+            // Near the edge of the screen a shorter pull is enough: all of the power stays within reach.
+            float room = Mathf.Min(Mathf.Abs(pull.x) < 1 ? 1e6f : (pull.x > 0 ? from.x : Screen.width - from.x) / Mathf.Abs(pull.x), Mathf.Abs(pull.y) < 1 ? 1e6f : (pull.y > 0 ? from.y : Screen.height - from.y) / Mathf.Abs(pull.y)) * len;
+            _aimPower = Mathf.Clamp01(len / Mathf.Clamp(room * .95f, Screen.height * .16f, Screen.height * .32f));
             Face(_aimAngle);
         }
 

@@ -20,6 +20,7 @@ namespace Krotoboom.Core
         public float StillTime;
         public float DigTime, DigDX, DigDY;   // digging a tunnel: seconds left and direction
         public int ClingTick = -9;            // last tick it climbed foam with its claws
+        public int Singed = -1;               // last tick a burning block hurt it
         public bool Climbing, Skidding, Gliding;
         public float Slide;                   // speed left from walking on ice
         public Block On;                      // the block it stands on, null on the ground
@@ -116,6 +117,18 @@ namespace Krotoboom.Core
         public bool Has(int team, WeaponType t) => _left[team, (int)t] != 0 && Wait(team, t) == 0;
         /// <summary>Gives both teams so many shots of a weapon, to be had from their n-th turn on.</summary>
         public void Supply(WeaponType t, int shots, int from = 0) { _left[0, (int)t] = _left[1, (int)t] = shots; _from[(int)t] = from; }
+        readonly int[] _moved = { -1, -1 };
+        /// <summary>Whose turn it is in a team: the moles go one after another, the fallen are passed over, nobody goes twice in a row while a friend is waiting.</summary>
+        public Mole NextMole(int team)
+        {
+            int n = Moles.Count;
+            for (int i = 1; i <= n; i++)
+            {
+                int k = (_moved[team] + i) % n; var m = Moles[k];
+                if (m.Team == team && m.Alive) { _moved[team] = k; return m; }
+            }
+            return null;
+        }
         /// <summary>A team begins its turn. What has just been brought to it goes into the list.</summary>
         public void TakeTurn(int team, List<WeaponType> brought = null)
         {

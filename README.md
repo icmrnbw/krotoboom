@@ -30,11 +30,11 @@
 ## Проверки
 
     unity test . --mode EditMode                                     # правила, оружие, физика, все 15 дней; компьютер доигрывает каждый день до конца
-    unity test . --mode PlayMode --filter Krotoboom.Tests.MatchSmokeTest   # короткий бой в настоящей игре
-    unity test . --mode PlayMode --filter Krotoboom.Tests.FingersTest      # пальцы на сенсорном экране: ходьба с прыжком, щипок, рогатка, касания куда попало
+    unity test . --mode PlayMode --filter Krotoboom.Tests.MatchSmokeTest   # короткий бой в настоящей игре, прощание павших, пожар ждёт хода, плакаты падают со стен
+    unity test . --mode PlayMode --filter Krotoboom.Tests.FingersTest      # пальцы на сенсорном экране: ходьба с прыжком, щипок, рогатка, неподвижный прицел, удар по врагу на каждой местности, касания куда попало
 
 - `KROTO_DAYS=1+2+3` и фильтр `Krotoboom.Tests.CampaignTest`: компьютер проходит эти дни за обе команды в настоящей игре, от заставки до итогов; в отчёте скорость по частям кадра.
-- `KROTO_SHOTS=<папка> KROTO_SCENES=<сцены>` и фильтр `Krotoboom.Tests.PictureTest`: снимки экранов. Сцены: `menu, start, aim, boom, sky, weapons, ui, days, page, shapes, new, late, night, postcards, store`; для сцены `store` размер задаёт `KROTO_SIZE` (например, `1920x1440`), картинки для магазина доделывает `Tools/art/store.py`.
+- `KROTO_SHOTS=<папка> KROTO_SCENES=<сцены>` и фильтр `Krotoboom.Tests.PictureTest`: снимки экранов. Сцены: `menu, start, aim, boom, sky, weapons, ui, days, page, shapes, new, late, night, bye, strike, posters, postcards, store`; для сцены `store` размер задаёт `KROTO_SIZE` (например, `1920x1440`), картинки для магазина доделывает `Tools/art/store.py`.
 
 ## Онлайн-службы
 
