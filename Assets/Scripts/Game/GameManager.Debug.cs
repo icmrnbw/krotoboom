@@ -18,6 +18,7 @@ namespace Krotoboom.Game
         public bool ShotFired => _shotFired;
         public bool IsAiming => _aiming;
         public bool IsOver => _phase == Phase.GameOver;
+        public bool Leaving => _leaving.Count > 0;
         public string PhaseName => _phase.ToString();
         public int Team => _team;
         public Vfx Fx => _vfx;

@@ -170,7 +170,7 @@ namespace Krotoboom.Game
             if (_root != null) Destroy(_root.gameObject);
             _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.HideNews(); _hud.WeaponMenuGo.SetActive(false);
             _hud.PauseGo.SetActive(false); _hud.SettingsGo.SetActive(false); _hud.AboutGo.SetActive(false);
-            _acc = 0; _settleTime = _settleTotal = 0; _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
+            _acc = 0; _settleTime = _settleTotal = 0; _leaving.Clear(); _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }
 
@@ -221,6 +221,7 @@ namespace Krotoboom.Game
         {
             if (_phase != Phase.Curtain) return;
             _hud.Curtain.SetActive(false); _phase = Phase.Play;
+            _movedAt = Time.time + .5f; // a look at the mole whose turn it is before the camera goes over to the enemies
         }
 
         Mole PickMole(int team)
@@ -266,12 +267,51 @@ namespace Krotoboom.Game
 
         bool Beaten(int team) => !_world.Moles.Exists(m => m.Team == team && m.Alive);
 
+        // Those who have nothing left take leave in front of everybody, one group of neighbours after another.
+        const float ByeTime = .98f, GraveTime = 1.35f, Stagger = .16f;
+        readonly List<Mole> _leaving = new List<Mole>(); float _leaveT, _leaveWait;
+        bool Doomed => _world.Moles.Exists(m => m.Alive && m.Hp <= 0);
+
+        /// <summary>Is somebody saying goodbye? The turn does not go on until the graves stand.</summary>
+        bool Farewell(float dt)
+        {
+            if (_leaving.Count == 0)
+            {
+                foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0 && (_leaving.Count == 0 || Mathf.Abs(m.X - _leaving[0].X) < 300 && Mathf.Abs(m.Y - _leaving[0].Y) < 170)) _leaving.Add(m);
+                _leaveT = _leaveWait = 0; _followUser = false;
+                return _leaving.Count > 0;
+            }
+            // First the camera comes over.
+            if (_leaveT == 0 && (_leaveWait += dt) < 1.5f && (LeavingAt - _at).sqrMagnitude > 170 * 170) return true;
+            float was = _leaveT; _leaveT += dt;
+            if (was < ByeTime && _leaveT >= ByeTime) Say(LastWords());
+            for (int i = 0; i < _leaving.Count; i++) if (was < ByeTime + i * Stagger && _leaveT >= ByeTime + i * Stagger && _leaving[i].Alive) Kill(_leaving[i]);
+            if (_leaveT > ByeTime + (_leaving.Count - 1) * Stagger + GraveTime) { _leaving.Clear(); _settleTime = 1.5f; }
+            return true;
+        }
+
+        Vector2 LeavingAt { get { Vector2 at = default; foreach (var m in _leaving) at += new Vector2(m.X, m.Y + 54); return at / Mathf.Max(1, _leaving.Count); } }
+
+        static readonly string[] One = { "сдаёт лопату", "уходит в подполье", "отправляется к червям", "покидает карнавал", "теперь часть пейзажа", "роет уже на том свете", "больше не копает", "бабахнет в другой раз" },
+            Many = { "сдают лопаты", "уходят в подполье", "отправляются к червям", "покидают карнавал", "теперь часть пейзажа" }, Wet = { "идёт ко дну", "пускает пузыри", "кормит рыб" },
+            Hot = { "принимает горячую ванну", "теперь с хрустящей корочкой", "идёт на переплавку" }, Void = { "выходит в открытый космос" };
+        int _wordsAt = -1;
+        int NextWords { get { if (_wordsAt < 0) _wordsAt = Random.Range(0, 100); return ++_wordsAt; } }
+        string SunkWords(Mole m) { var s = _map.Lava ? Hot : _map.Space ? Void : Wet; return m.Name + " " + s[NextWords % s.Length]; }
+        string LastWords()
+        {
+            int at = NextWords;
+            string who = _leaving[0].Name;
+            for (int i = 1; i < _leaving.Count; i++) who += (i == _leaving.Count - 1 ? " и " : ", ") + _leaving[i].Name;
+            return who + " " + (_leaving.Count == 1 ? One[at % One.Length] : Many[at % Many.Length]);
+        }
+
         void Kill(Mole m)
         {
             m.Alive = false; m.DigTime = 0;
             Sound.At("death", new Vector2(m.X, m.Y), .9f, .05f);
-            _vfx.Smoke(m.X, m.CenterY + 10, 34, 0, 60, 1.2f);
-            _vfx.Word("grob", m.X, m.Y + 95, 40, 3, 1.3f);
+            _vfx.Vanish(m.X, m.Y, DirtAt(m.X, m.Y - 6));
+            _vfx.Word("grob", m.X, m.Y + 108, 40, 3, 1.3f);
         }
 
         void GameOver()
@@ -399,9 +439,8 @@ namespace Krotoboom.Game
                 if (_phase == Phase.Retreat && Bursting) _timer = Mathf.Max(_timer, RetreatTime * .8f);
                 else if (!_frozen) _timer -= dt;
                 if (_timer <= 0) Settle();
-                // A mole that drops to zero health (a fall, fire, its own blast) dies at once and the turn ends.
-                if (_active != null && _active.Alive && _active.Hp <= 0) Kill(_active);
-                if (_active != null && !_active.Alive) Settle();
+                // The turn ends at once for a mole that has nothing left (a fall, fire, its own blast).
+                if (_active != null && (!_active.Alive || _active.Hp <= 0)) { _active.DigTime = 0; Settle(); }
             }
 
             // Fixed-step simulation.
@@ -418,10 +457,11 @@ namespace Krotoboom.Game
 
             if (_phase == Phase.Settle)
             {
-                _settleTime = _world.IsSettled(_settleTotal) ? _settleTime + dt : 0;
+                if (_leaving.Count == 0) _settleTime = _world.IsSettled(_settleTotal) ? _settleTime + dt : 0;
                 _settleTotal += dt;
                 // Let the player take in the damage before the next turn, but never let a turn hang.
-                if (_settleTime > 1.4f && !_hud.NewsOn || _settleTotal > 16f) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
+                if (_leaving.Count > 0 || _settleTime > (Doomed ? .7f : 1.4f) && !_hud.NewsOn || _settleTotal > 16f)
+                    if (!Farewell(dt)) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
             }
             if (_phase == Phase.GameOver) UpdateOver();
 

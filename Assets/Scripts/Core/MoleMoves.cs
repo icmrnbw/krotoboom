@@ -6,7 +6,7 @@ namespace Krotoboom.Core
     public sealed partial class MoleRig
     {
         enum Legs { Stand, Walk, Air, Tumble, Climb, Dig, Sit }
-        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame }
+        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame, Bye }
 
         /// <summary>The ways to hold a weapon.</summary>
         public enum Grip { None, Gun, Tube, Heavy, Toss, Club, Both, Rat, Radio, Binoc, Pendant, Dish, Flare, Tele, Shovel }
@@ -219,6 +219,7 @@ namespace Krotoboom.Core
             Body want;
             if (_in.Digging) want = Body.Dig;
             else if ((_in.Knocked && air) || _fallT > .22f) want = Body.Flail;
+            else if (_in.Bye) want = Body.Bye;
             else if (_getUpT < .95f) want = Body.GetUp;
             else if (_acting) want = Body.Act;
             else if (_in.InFire && !_in.Aiming && !_in.Walking) want = Body.Burn;
@@ -256,6 +257,7 @@ namespace Krotoboom.Core
                 case Body.Climb: ClimbPose(_b); break;
                 case Body.Dig: DigPose(_b); break;
                 case Body.Dance: DancePose(_b); break;
+                case Body.Bye: ByePose(_b); break;
             }
         }
 
@@ -594,6 +596,18 @@ namespace Krotoboom.Core
             b[Ch.NY] = 8 * Math.Max(0, Sin(w * .5f)); b[Ch.FY] = 8 * Math.Max(0, -Sin(w * .5f)); b[Ch.NX] = 4 * Sin(w * .5f); b[Ch.FX] = 4 * Sin(w * .5f);
             PawN(b, -19 + 5 * Sin(w * .5f), 23 + 9 * s, .6f); PawF(b, 29 + 5 * Sin(w * .5f), 20 - 9 * s, -.6f); _handN = _handF = "open"; _farBack = true; b[Ch.HR] = b[Ch.GR] = 0; _tailWag = 1;
             if (_who == Kopusha || _who == Bur || _who == Hvost) _handN = _handF = "fist";
+        }
+
+        /// <summary>Nothing left to lose: looks up at its own zero, then raises its hat to the public.</summary>
+        void ByePose(float[] b)
+        {
+            float t = _bodyT, see = Bump(0, .1f, .36f, .5f, t), reach = Step(.38f, .56f, t), lift = Step(.58f, .82f, t);
+            b[Ch.Lean] = 5 * see - 4 * reach + 2 * Sin(t * 7) * reach; b[Ch.HipY] = -2.5f * reach; b[Ch.HeadR] = 16 * see - 5 * lift;
+            b[Ch.Lid] = see > .3f ? 1.2f : .5f; b[Ch.LookX] = b[Ch.Look2X] = .3f + .4f * reach; b[Ch.LookY] = b[Ch.Look2Y] = see; b[Ch.BrowY] = 3 * see; b[Ch.BrowR] = 11; b[Ch.Jaw] = 13 * see + 5 * lift;
+            b[Ch.HatY] = 15 * lift; b[Ch.HatR] = 16 * lift;
+            var hat = B.Neck + (B.Hat + new V2(15, 3 + b[Ch.HatY]) - B.Neck).Rot(b[Ch.HeadR]) - B.ShN; // the front of the brim
+            PawN(b, Lerp(5, hat.X, reach), Lerp(-28, hat.Y, reach), -.8f); _handN = reach > .8f ? "fist" : "open"; b[Ch.HR] = 0;
+            PawF(b, 7, -26);
         }
 
         // ---------------- on top of every pose ----------------

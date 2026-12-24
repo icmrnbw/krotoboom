@@ -58,6 +58,38 @@ namespace Krotoboom.Tests
             Time.captureFramerate = 0; gm.Cam.enabled = true;
         }
 
+        /// <summary>Whoever has nothing left takes leave before the next turn, neighbours together; the last one of a team ends the match.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheFallenTakeLeave()
+        {
+            Time.captureFramerate = 60;
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            gm.Cam.enabled = false; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            gm.DebugMatch(null, false, 5); yield return Wait(.3f); gm.DebugDismissCurtain(); yield return Wait(.3f);
+            var w = gm.SimWorld; int team = gm.Team;
+            var foes = w.Moles.FindAll(m => m.Team != team);
+            foes[1].X = foes[0].X + 40; foes[1].Y = foes[0].Y;
+            w.Hurt(foes[0], 999); w.Hurt(foes[1], 999); gm.DebugSkip();
+            for (int i = 0; i < 400 && !gm.Leaving; i++) yield return null;
+            Assert.That(gm.Leaving && foes[0].Alive && foes[1].Alive, "both are still there to say goodbye");
+            for (int i = 0; i < 600 && gm.Leaving; i++) yield return null;
+            Assert.That(!foes[0].Alive && !foes[1].Alive && foes[2].Alive, "both went together");
+            for (int i = 0; i < 180 && gm.PhaseName != "Curtain"; i++) yield return null;
+            Assert.That(gm.PhaseName, Is.EqualTo("Curtain")); Assert.That(gm.ActiveMole, Is.EqualTo(foes[2]));
+
+            // The active mole drops: its turn is over at once, and so is the match.
+            gm.DebugDismissCurtain(); yield return Wait(.3f);
+            w.Hurt(foes[2], 999); yield return Wait(.1f);
+            Assert.That(gm.PhaseName, Is.EqualTo("Settle"));
+            for (int i = 0; i < 900 && !gm.IsOver; i++) yield return null;
+            Assert.That(gm.IsOver && !foes[2].Alive, "the match is over");
+            for (float until = Time.realtimeSinceStartup + 8; Time.realtimeSinceStartup < until && !gm.ResultShown;) yield return null; // the winners dance by the real clock
+            Assert.That(gm.ResultShown, "the results are on the screen");
+            gm.DebugMenu(); yield return Wait(.2f);
+            Time.captureFramerate = 0; gm.Cam.enabled = true;
+        }
+
         static IEnumerator Wait(float s) { int n = Mathf.RoundToInt(s * 60); for (int i = 0; i < n; i++) yield return null; }
     }
 }

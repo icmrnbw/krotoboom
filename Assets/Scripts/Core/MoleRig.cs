@@ -111,7 +111,7 @@ namespace Krotoboom.Core
         public float X, Y, VX, VY;              // world pixels
         public float Unit;                      // world pixels per mole unit
         public int Facing;
-        public bool Grounded, Knocked, Climbing, Walking, Digging, Active, Aiming, Armed, Firing, InFire, InGas, Dance;
+        public bool Grounded, Knocked, Climbing, Walking, Digging, Active, Aiming, Armed, Firing, InFire, InGas, Dance, Bye;
         public WeaponType Weapon;
         public float Aim, Charge, DigAngle;
         public float Wind;                      // -10..10, to the right of the world

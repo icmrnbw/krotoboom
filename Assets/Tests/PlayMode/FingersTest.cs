@@ -49,7 +49,7 @@ namespace Krotoboom.Tests
             InputSystem.settings.editorInputBehaviorInPlayMode = _wasEditor;
 #endif
             Time.captureFramerate = 0; Time.timeScale = 1;
-            if (_gm != null) _gm.Cam.enabled = true;
+            if (_gm != null) { _gm.Cam.enabled = true; _gm.Cam.ResetAspect(); }
         }
 
         void Send(int id, Phase phase, Vector2 at) => InputSystem.QueueStateEvent(_glass, new TouchState { touchId = id, phase = phase, position = at, pressure = 1 });
@@ -145,6 +145,53 @@ namespace Krotoboom.Tests
             Assert.That(!_gm.MenuView.OnDays && _gm.MenuView.OnMain, "the first Back leads to the title");
             Back(true); Back(false); yield return Frames(3);
             Assert.That(Words("Нажмите «Назад» ещё раз, чтобы выйти") != null, "the next one asks whether to leave");
+        }
+
+        /// <summary>
+        /// For a weapon that strikes where the map is tapped the camera goes over to the enemies, on every place and for
+        /// both teams, and then one tap on one of them is enough.
+        /// </summary>
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator StrikesFindTheirTargets([Values(1.33f, 2.22f)] float wide)
+        {
+            yield return Open(); _gm.Cam.aspect = wide;   // a tablet and a phone
+            var bad = new List<string>(); int all = 0, shown = 0;
+            var screen = new Rect(Screen.width * .02f, Screen.height * .1f, Screen.width * .96f, Screen.height * .8f);
+            foreach (var day in Campaign.Days) for (int team = 0; team < 2; team++)
+            {
+                _gm.DebugFree(day, false, 4); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugTurn(team); yield return Frames(10);
+                _gm.DebugWeapon(WeaponType.Airstrike, false); yield return Frames(200);
+                Vector2 best = default; float near = float.MaxValue;
+                foreach (var m in _gm.SimWorld.Moles)
+                {
+                    if (m.Team == team || !m.Alive) continue;
+                    Vector2 at = _gm.Cam.WorldToScreenPoint(new Vector3(m.X, m.Y + 25, 0)); all++;
+                    if (!screen.Contains(at)) continue;
+                    shown++; float d = (at - screen.center).sqrMagnitude; if (d < near) { near = d; best = at; }
+                }
+                string who = $"day {day.Day}, {(team == 0 ? "red" : "blue")}: ";
+                if (near == float.MaxValue) { bad.Add(who + "no enemy in the picture"); continue; }
+                yield return Tap(best); yield return Frames(2);
+                if (!_gm.ShotFired) bad.Add(who + $"a tap at {best} on an enemy does nothing, {_gm.PhaseName}");
+            }
+
+            // Whoever walks sees the own mole again, and a moment later the enemies. The last of them sits at the very
+            // edge, where the camera cannot get it into the middle: the tap counts all the same.
+            _gm.DebugFree(Campaign.Days[2], false, 4); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugTurn(0); yield return Frames(10);
+            var foes = _gm.SimWorld.Moles.FindAll(m => m.Team == 1); var last = foes[2]; foes[0].Alive = foes[1].Alive = false;
+            var ground = _gm.SimWorld.Mask; int top = ground.Height - 1; while (top > 0 && !ground.Solid(14, top)) top--;
+            last.X = 14; last.Y = top + 3; last.Grounded = false; yield return Frames(120);
+            _gm.DebugWeapon(WeaponType.Orbital, false); yield return Frames(200);
+            Vector2 There() => _gm.Cam.WorldToScreenPoint(new Vector3(last.X, last.Y + 25, 0));
+            if (!last.Alive || !screen.Contains(There())) bad.Add($"the last enemy at the edge is not in the picture: {last.X}, {last.Y} {(last.Alive ? "alive" : "dead")}, on the screen {There()}, camera {_gm.Cam.transform.position} {_gm.Cam.orthographicSize}");
+            var arrow = Of(_gm.HudView.BtnRight); int walk = Down(arrow); yield return Frames(60);
+            if (!screen.Contains(OfMole())) bad.Add("a mole walks without being seen");
+            Up(walk, arrow); yield return Frames(240);
+            if (!screen.Contains(There())) bad.Add("the camera does not come back to the enemy");
+            yield return Tap(There()); yield return Frames(2);
+            if (!_gm.ShotFired) bad.Add($"a tap at {There()} on the enemy at the edge does nothing, {_gm.PhaseName}");
+            Debug.Log($"[fingers] strikes: {shown} of {all} enemies in the picture");
+            Assert.That(bad, Is.Empty, string.Join("\n", bad));
         }
 
         [UnityTest, Timeout(1200000)]

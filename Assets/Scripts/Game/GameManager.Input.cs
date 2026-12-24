@@ -157,7 +157,12 @@ namespace Krotoboom.Game
                 if (kb.enterKey.wasPressedThisFrame) _jumpQueued = true;
                 if (kb.backspaceKey.wasPressedThisFrame) _flipQueued = true;
             }
+            // Whoever walks wants to see where.
+            if (_walkDir != 0) { if (_walkWas == 0) _followUser = false; _movedAt = Time.time; }
+            _walkWas = _walkDir;
         }
+
+        int _walkWas; float _movedAt = -9;
 
         void Pan(Vector2 pixels)
         {
@@ -182,7 +187,7 @@ namespace Krotoboom.Game
         void OnMapTap(Vector2 screen, bool canAct)
         {
             if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
-            if (!canAct || !CanFire || !Weapons.Targeted(_weapon)) return;
+            if (!canAct || !CanFire || !Weapons.Targeted(_weapon) || _seeking) return;
             var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
             CallAt(w.x, w.y);
         }
@@ -197,7 +202,8 @@ namespace Krotoboom.Game
                     if (_hud.BtnWeapons[i].Tap(s) && CanFire)
                     {
                         if (!AllowedWeapon(Hud.MenuWeapons[i])) { _hud.Refuse(Hud.MenuWeapons[i]); Sound.Ui("deny"); return; }
-                        _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select"); return;
+                        _weapon = Hud.MenuWeapons[i]; _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select");
+                        _followUser = false; _movedAt = -9; return; // back to the mole, or over to the enemies if they are to be tapped
                     }
             }
             bool canAct = _phase == Phase.Play || _phase == Phase.Retreat;
@@ -205,7 +211,7 @@ namespace Krotoboom.Game
             {
                 if (_active != null && _active.Grounded) Sound.At("jump", new Vector2(_active.X, _active.Y), .7f);
                 if (Time.time - _lastJumpTap < .3f) _flipQueued = true; else _jumpQueued = true;
-                _lastJumpTap = Time.time;
+                _lastJumpTap = _movedAt = Time.time; _followUser = false;
             }
             if (canAct) { _hud.BtnLeft.Tap(s); _hud.BtnRight.Tap(s); }
             if (CanFire && _hud.BtnWeapon.Tap(s))

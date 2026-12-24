@@ -116,18 +116,18 @@ namespace Krotoboom.Game
             bool active = m == _active;
             if (!m.Alive)
             {
-                if (v.Dead < 0) v.Die();
+                if (v.Dead < 0) { v.Die(); if (m.Drowned) Say(SunkWords(m)); }
                 v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel);
                 return;
             }
-            bool turn = active && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle && Time.time - _shotAt < 1.4f);
+            bool bye = _leaving.Contains(m), turn = active && !bye && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle && Time.time - _shotAt < 1.4f);
             _walked.TryGetValue(m, out float walked);
             walked = m.WalkingThisTick ? .1f : Mathf.Max(0, walked - dt); _walked[m] = walked;
             var i = new MoleInput
             {
                 X = m.X, Y = m.Y, VX = m.VX, VY = m.VY, Facing = m.Facing, Grounded = m.Grounded, Knocked = m.Knocked, Climbing = m.Climbing, Walking = walked > 0,
                 Digging = m.DigTime > 0, Active = active, Aiming = active && _aiming, Armed = turn && _weapon != WeaponType.Skip, Firing = active && Bursting,
-                Dance = _phase == Phase.GameOver && m.Team == _winner, Weapon = active ? _weapon : WeaponType.Skip, Wind = _world.Wind,
+                Dance = _phase == Phase.GameOver && m.Team == _winner, Bye = bye && _leaveT > 0, Weapon = active ? _weapon : WeaponType.Skip, Wind = _world.Wind,
             };
             if (active) { i.Aim = Mirror(_aimAngle * Mathf.Rad2Deg); i.Charge = _aimPower; }
             if (m.DigTime > 0) i.DigAngle = Mathf.Atan2(m.DigDY, m.DigDX * m.Facing) * Mathf.Rad2Deg;
@@ -289,7 +289,7 @@ namespace Krotoboom.Game
                 return;
             }
             if (_phase == Phase.Intro) { LookAtAll(); ClampCamera(); _cam.transform.position = new Vector3(_at.x, _at.y, -10); return; }
-            float want = _zoom;
+            float want = _zoom; _seeking = false; var was = _at;
             if (!_followUser)
             {
                 // What to watch, most exciting first: shots in the air, falling debris, moles
@@ -309,7 +309,11 @@ namespace Krotoboom.Game
                 bool afterShot = _shotFired || _phase is Phase.Settle or Phase.GameOver;
                 _autoWide = shot != null || biggest != null || flying != null;
                 _wide = 360;
-                if (shot != null)
+                if (_leaving.Count > 0)
+                {
+                    target = LeavingAt; want = 160 * Tall; _autoWide = false;
+                }
+                else if (shot != null)
                 {
                     float v = Mathf.Sqrt(shot.VX * shot.VX + shot.VY * shot.VY);
                     // Looks a little ahead of the shot; bombers are waited for near the ground.
@@ -325,12 +329,18 @@ namespace Krotoboom.Game
                 {
                     target = new Vector2(_active.X, _active.Y + 60);
                     if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255 * Tall), Mathf.Clamp01(_aimPower * 1.6f)); }
+                    else if (_phase == Phase.Play && !BotTurn && Weapons.Targeted(_weapon) && Time.time - _movedAt > 1.1f)
+                    {
+                        Targets(ref target, ref want);
+                        _seeking = true;
+                    }
                 }
                 if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
                 _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
             }
             _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, want, 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
             ClampCamera();
+            if (_seeking) _seeking = (_at - was).sqrMagnitude > 440 * 440 * dt * dt;   // by its speed: it may never get to an enemy at the edge of the place
 
             // Shake (visual only): grows with its square, so small knocks stay small.
             Vector2 off = default;
@@ -340,6 +350,25 @@ namespace Krotoboom.Game
                 off = new Vector2(Mathf.PerlinNoise(t, 1.7f) - .5f, Mathf.PerlinNoise(4.1f, t) - .5f) * (2 * s);
             }
             _cam.transform.position = new Vector3(_at.x + off.x, _at.y + off.y, -10);
+        }
+
+        bool _seeking;   // the camera is on its way to the enemies: a tap would hit something else than was meant
+
+        /// <summary>For a weapon that strikes where the map is tapped: all the enemies in one picture, or the nearest if they are far apart. For a jump with the teleport: more of the surroundings.</summary>
+        void Targets(ref Vector2 at, ref float want)
+        {
+            if (_weapon == WeaponType.Teleport) { want = Mathf.Max(want, 330 * Tall); return; }
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; Mole near = null;
+            foreach (var m in _world.Moles)
+            {
+                if (!m.Alive || m.Team == _team) continue;
+                x0 = Mathf.Min(x0, m.X); x1 = Mathf.Max(x1, m.X); y0 = Mathf.Min(y0, m.Y); y1 = Mathf.Max(y1, m.Y + 70);
+                if (near == null || Mathf.Abs(m.X - _active.X) < Mathf.Abs(near.X - _active.X)) near = m;
+            }
+            if (near == null) return;
+            float all = Mathf.Max(((x1 - x0) * .5f + 260) / _cam.aspect, (y1 - y0) * .5f + 130), most = _cam.aspect < 1.6f ? 600 : 430; // no smaller than a finger can hit
+            if (all <= most) { at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f); want = Mathf.Max(want, all); }
+            else { at = new Vector2(near.X, near.Y + 40); want = Mathf.Max(want, 270 * Tall); }
         }
 
         void ClampCamera()
@@ -392,14 +421,24 @@ namespace Krotoboom.Game
         void UpdateCoach(float dt)
         {
             _coach ??= new Coach(_hud);
-            var step = Coach.Step.None;
-            if (_phase == Phase.Play && !BotTurn && !_shotFired && !_aiming && _active != null && Settings.Hints && !_hud.WeaponMenuGo.activeSelf && Time.time - _turnStart > 1f)
-                step = !Coach.Knows(Coach.Step.Aim) ? Weapons.Aimed(_weapon) ? Coach.Step.Aim : Coach.Step.None : _lesson == _turns[0] + _turns[1] ? Coach.Step.None : !Coach.Knows(Coach.Step.Arsenal) ? Coach.Step.Arsenal : !Coach.Knows(Coach.Step.Walk) ? Coach.Step.Walk : Coach.Step.None;
+            var step = NextStep();
             int foe = 1;
             if (step == Coach.Step.Aim) { float best = 1e9f; foreach (var m in _world.Moles) if (m.Alive && m.Team != _active.Team && Mathf.Abs(m.X - _active.X) < best) { best = Mathf.Abs(m.X - _active.X); foe = m.X > _active.X ? 1 : -1; } }
             _coach.Tick(step, _cam, _active == null ? Vector3.zero : new Vector3(_active.X, _active.Y + World.HandY), foe, Time.unscaledDeltaTime);
             if (!BotTurn && _phase == Phase.Play && Mathf.Abs(_walkDir) > 0 && !Coach.Knows(Coach.Step.Walk)) Teach(Coach.Step.Walk);
         }
+        Coach.Step NextStep()
+        {
+            if (_phase != Phase.Play || BotTurn || _shotFired || _aiming || _active == null || !Settings.Hints || _hud.WeaponMenuGo.activeSelf || Time.time - _turnStart < 1f) return Coach.Step.None;
+            bool aimed = Weapons.Aimed(_weapon); // the others have a line of their own, see Hint
+            if (!Coach.Knows(Coach.Step.Aim)) return aimed ? Coach.Step.Aim : Coach.Step.None;
+            if (_lesson == _turns[0] + _turns[1]) return Coach.Step.None;
+            if (!Coach.Knows(Coach.Step.Arsenal)) return Coach.Step.Arsenal;
+            if (!aimed || Coach.Knows(Coach.Step.Walk)) return Coach.Step.None;
+            if (_walkLesson != _turns[0] + _turns[1]) { _walkLesson = _turns[0] + _turns[1]; Coach.ToldToWalk(); }
+            return Coach.Step.Walk;
+        }
+        int _walkLesson = -1;
         int _lesson = -1; // the turn on which something was learned: enough for this turn
         void Teach(Coach.Step s) { if (Coach.Knows(s) || _setup.Demo) return; Coach.Learned(s); _lesson = _turns[0] + _turns[1]; }
 

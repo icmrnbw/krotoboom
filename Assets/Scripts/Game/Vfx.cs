@@ -160,6 +160,23 @@ namespace Krotoboom.Game
             Puff(x + R(-6, 6), y + R(-2, 6), 26 * k, Color.Lerp(c, Pale, .35f), R(-30, 30), 22, .6f);
         }
 
+        /// <summary>A mole is gone in a puff; a moment later the cross breaks through the floor.</summary>
+        public void Vanish(float x, float y, Color dirt)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                var d = Dir(i * .628f + R(-.2f, .2f));
+                Puff(x + d.x * 13, y + 29 + d.y * 19, R(20, 33), Color.Lerp(dirt, Pale, i % 3 == 0 ? .5f : .8f), d.x * 95, d.y * 75 + 16, R(.3f, .55f), Front);
+            }
+            for (int i = 0; i < 5; i++)
+            {   // a thick cloud at once: nobody sees the body go
+                ref var p = ref New(_dust[i % 3], x + R(-9, 9), y + 10 + i * 10, R(.26f, .4f), R(24, 30), R(36, 44), Mode.Puff, Front, Color.Lerp(dirt, Pale, .75f));
+                p.VY = 18; p.Drag = 2; p.A = R(0, 360); p.W = R(-60, 60);
+            }
+            Smoke(x, y + 38, 30, 0, 55, 1.1f);
+            Later(.17f, () => { Chunks(x, y + 4, 8, dirt, 200, 8, 9); for (int s = -1; s < 2; s += 2) Puff(x + s * 14, y + 5, 20, Color.Lerp(dirt, Pale, .35f), s * 70, 16, .5f); });
+        }
+
         /// <summary>Dust rolling along the ground from a heavy fall.</summary>
         public void Thud(float x, float y, float width, Color c, float shake)
         {

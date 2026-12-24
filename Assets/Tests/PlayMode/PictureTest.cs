@@ -57,6 +57,8 @@ namespace Krotoboom.Tests
                     case "new": yield return Newcomer(); break;
                     case "late": yield return Late(); break;
                     case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
+                    case "bye": yield return Bye(); break;
+                    case "strike": yield return Strike(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
@@ -195,6 +197,37 @@ namespace Krotoboom.Tests
                 float W = _gm.Map.Mask.Width, g = _gm.Map.Ground;
                 _gm.DebugZoom(360, new Vector3(W * .5f, g + 200)); yield return Wait(.2f); Shot($"night{l.Day:00}_b");
                 _gm.DebugWeather(WeatherKind.Rain); yield return Wait(.3f); Shot($"night{l.Day:00}_c");
+            }
+        }
+
+        /// <summary>How each of them takes leave, the last two of a team together.</summary>
+        IEnumerator Bye()
+        {
+            yield return Fresh(null, false, 7);
+            var all = _gm.SimWorld.Moles;
+            foreach (int k in new[] { 0, 3, 1, 4, 2 })
+            {
+                _gm.DebugDismissCurtain(); yield return Wait(.3f);
+                _gm.SimWorld.Hurt(all[k], 999); _gm.DebugSkip();
+                for (int t = 0; t < 600 && !_gm.Leaving; t++) yield return null;
+                for (int f = 0; f < 16; f++) { yield return Wait(.13f); Shot($"bye{k}_{f:00}"); }
+                for (int t = 0; t < 900 && _gm.PhaseName is not ("Curtain" or "GameOver"); t++) yield return null;
+                Shot($"bye{k}_99");
+            }
+            yield return Fresh(null, false, 7); all = _gm.SimWorld.Moles;
+            all[4].X = all[3].X + 44; all[4].Y = all[3].Y; yield return Wait(.3f);
+            _gm.SimWorld.Hurt(all[3], 40); _gm.SimWorld.Hurt(all[4], 999); _gm.SimWorld.Hurt(all[3], 999); _gm.DebugSkip();
+            for (int t = 0; t < 600 && !_gm.Leaving; t++) yield return null;
+            for (int f = 0; f < 16; f++) { yield return Wait(.13f); Shot($"bye7_{f:00}"); }
+        }
+
+        /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>
+        IEnumerator Strike()
+        {
+            foreach (var day in Campaign.Days)
+            {
+                yield return Fresh(day, true, 4); _gm.DebugFreezeTimer();
+                _gm.DebugWeapon(WeaponType.Airstrike, false); yield return Wait(3f); Shot($"strike{day.Day:00}");
             }
         }
 
