@@ -103,17 +103,20 @@ namespace Krotoboom.Tests
             for (int mi = 0; mi < 6; mi++)
             {
                 var w = Towers();
-                var start = new Dictionary<Block, (float x, float y)>();
-                foreach (var b in w.Blocks) start[b] = (b.X, b.Y);
                 int outward = w.Moles[mi].Team == 0 ? -1 : 1;
-                for (int i = 0; i < 60 * 15; i++) w.Step(w.Moles[mi], outward, false, false);
-                foreach (var kv in start)
+                void Lean(float most, string say)
                 {
-                    float dx = kv.Key.X - kv.Value.x, dy = kv.Key.Y - kv.Value.y;
-                    if (Math.Abs(dx) + Math.Abs(dy) > 1f) TestContext.WriteLine($"mole{mi} at {w.Moles[mi].X:0},{w.Moles[mi].Y:0}: #{kv.Key.Id} {kv.Key.Mat} at {kv.Value.x:0},{kv.Value.y:0} r {kv.Key.Radius:0} moved {dx:0.00},{dy:0.00}");
-                    Assert.That(Math.Abs(dx), Is.LessThan(1.5f), $"mole{mi} moved block #{kv.Key.Id}");
-                    Assert.That(Math.Abs(dy), Is.LessThan(2.5f), $"block #{kv.Key.Id} rose or sank with mole{mi} at the wall"); // the seams open by a tenth of a pixel each, that adds up to the roof
+                    var start = new Dictionary<Block, (float x, float y)>();
+                    foreach (var b in w.Blocks) start[b] = (b.X, b.Y);
+                    for (int i = 0; i < 60 * 15; i++) w.Step(w.Moles[mi], outward, false, false);
+                    foreach (var kv in start)
+                    {
+                        float dx = kv.Key.X - kv.Value.x, dy = kv.Key.Y - kv.Value.y;
+                        Assert.That(Math.Max(Math.Abs(dx), Math.Abs(dy)), Is.LessThan(most), $"mole{mi} at {w.Moles[mi].X:0},{w.Moles[mi].Y:0}: #{kv.Key.Id} {kv.Key.Mat} at {kv.Value.x:0},{kv.Value.y:0} moved {dx:0.00},{dy:0.00}: {say}");
+                    }
                 }
+                Lean(2.5f, "it wakes the tower, and the seams settle: a tenth of a pixel each, that adds up to the roof");
+                Lean(.1f, "but only once, however long it leans");
             }
         }
 
