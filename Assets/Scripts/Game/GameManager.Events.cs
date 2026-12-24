@@ -167,7 +167,7 @@ namespace Krotoboom.Game
                     Sound.Ui("marsh", .9f);
                     var gas = _world.GasClouds.FindLast(g => g.Marsh); if (gas != null) Seen(gas.X, gas.Y + 50);
                     break;
-                case DayEvent.Kegs: Sound.Ui("plane", .9f); break;
+                case DayEvent.Kegs: Sound.Ui("plane", .6f); break;
             }
         }
 
@@ -297,7 +297,7 @@ namespace Krotoboom.Game
                 case WeaponType.Soda: Sound.At("soda", z, .6f, .1f, .14f); if (first) _vfx.Word("pshsh", z.x + d.x * 40, z.y + 60, 38, 2); break;
                 case WeaponType.Dynamite or WeaponType.Mine: Sound.At("place", at, .8f); _vfx.Puff(at.x, m.Y + 2, 14, DustC); break;
                 case WeaponType.Rat: Sound.At("rat", at, .9f); break;
-                case WeaponType.Airstrike or WeaponType.Napalm or WeaponType.AcidRain: _shots.Fly(m.X < s.X ? 1 : -1); Sound.Ui("plane", .9f); break;
+                case WeaponType.Airstrike or WeaponType.Napalm or WeaponType.AcidRain: _shots.Fly(m.X < s.X ? 1 : -1); Sound.Ui("plane", .6f); break;
                 case WeaponType.Barrage: Sound.Ui("howitzer", .9f); break;
                 case WeaponType.Slab: Sound.Ui("crane", .8f); break;
                 case WeaponType.Orbital: _shots.Satellite(s.X); Sound.Ui("orbital"); break;

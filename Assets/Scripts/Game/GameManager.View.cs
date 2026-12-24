@@ -441,16 +441,16 @@ namespace Krotoboom.Game
         void UpdateAmbience()
         {
             if (Sound.I == null) return;
-            int fires = _world.GroundFires.Count;
+            float fires = 0; foreach (var g in _world.GroundFires) fires += Sound.I.Near(new Vector2(g.X, g.Y), out _);
             int falling = 0; Block heavy = null;
             foreach (var b in _world.Blocks)
             {
                 if (b.Broken) continue;
-                if (b.Burning) fires++;
+                if (b.Burning) fires += Sound.I.Near(new Vector2(b.X, b.Y), out _);
                 if (b.Awake && !b.IsFoam && b.Speed > 26f && b.Speed < 420f && b.Mass > 600f) { falling++; if (heavy == null || b.Mass > heavy.Mass) heavy = b; }
             }
             if (falling >= 5 && Time.time > _nextCreak && !_menu.Open) { _nextCreak = Time.time + Random.Range(1.1f, 2.2f); Sound.At("creak", new Vector2(heavy.X, heavy.Y), Mathf.Clamp(.35f + falling * .02f, .35f, .8f), .18f); }
-            Sound.I.FireLevel = Mathf.Clamp01(fires / 6f) * (_menu.Open ? .3f : 1f);
+            Sound.I.FireLevel = Mathf.Sqrt(Mathf.Clamp01(fires / 8)) * (_menu.Open ? .3f : 1f);
             Sound.I.RainLevel = _menu.Open ? 0 : _weather.Rain; Sound.I.WindLevel = _menu.Open ? .25f : Mathf.Clamp01(Mathf.Abs(_world.Wind) / 10f);
             bool fuse = false;
             foreach (var p in _world.Projectiles) if (p.Type is WeaponType.Dynamite or WeaponType.Grenade or WeaponType.Rat or WeaponType.Molotov) { fuse = true; break; }

@@ -39,7 +39,9 @@ namespace Krotoboom.Game
             if (I != null) return I;
             var go = new GameObject("Sound"); // not under the game root: that is cleared on every new match
             I = go.AddComponent<Sound>();
-            if (Object.FindFirstObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
+            var ear = Object.FindFirstObjectByType<AudioListener>();
+            if (ear == null) ear = new GameObject("Ear").AddComponent<AudioListener>();
+            ear.gameObject.AddComponent<Limiter>();
             return I;
         }
 
@@ -96,22 +98,23 @@ namespace Krotoboom.Game
             var clip = Clip(name);
             if (clip == null) return;
             float pan = 0, k = 1;
-            if (pos.HasValue && Cam != null)
-            {
-                Vector2 c = Cam.transform.position;
-                float half = Cam.orthographicSize * Cam.aspect;
-                float dx = (pos.Value.x - c.x) / Mathf.Max(1, half), dy = (pos.Value.y - c.y) / Mathf.Max(1, Cam.orthographicSize);
-                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                k = Mathf.Clamp01(1.25f - d * 0.45f);
-                k = Mathf.Max(k, 0.15f);
-                pan = Mathf.Clamp(dx * 0.6f, -0.8f, 0.8f);
-            }
+            if (pos.HasValue) k = Near(pos.Value, out pan);
             AudioSource src = null;
             foreach (var s in _pool) if (!s.isPlaying) { src = s; break; }
             if (src == null) { src = _pool[0]; _pool.RemoveAt(0); _pool.Add(src); }
             src.clip = clip; src.pitch = pitch * Slowness(.62f); src.panStereo = pan;
             src.volume = vol * k * Settings.SfxVolume;
             src.Play();
+        }
+
+        /// <summary>How well a place is heard: 1 in the middle of the picture, less and less beside it.</summary>
+        public float Near(Vector2 pos, out float pan)
+        {
+            pan = 0; if (Cam == null) return 1;
+            Vector2 c = Cam.transform.position; float up = Mathf.Max(1, Cam.orthographicSize);
+            float dx = (pos.x - c.x) / (up * Cam.aspect), dy = (pos.y - c.y) / up;
+            pan = Mathf.Clamp(dx * .6f, -.8f, .8f);
+            return Mathf.Clamp(1.25f - Mathf.Sqrt(dx * dx + dy * dy) * .45f, .15f, 1);
         }
 
         /// <summary>1 at normal speed, down to `low` in slow motion. The pause does not count.</summary>
@@ -160,12 +163,12 @@ namespace Krotoboom.Game
                 }
                 _to.volume = mv * _fade * _duck; _to.pitch = _tape;
             }
-            Loop(_fire, "fire_loop", Settings.Sfx ? FireLevel * Settings.SfxVolume * 0.7f : 0f, dt);
+            Loop(_fire, "fire_loop", Settings.Sfx ? FireLevel * Settings.SfxVolume * 0.3f : 0f, dt);
             Loop(_fuse, "fuse", Settings.Sfx ? FuseLevel * Settings.SfxVolume * 0.5f : 0f, dt);
             Loop(_rain, "rain_loop", Settings.Sfx ? RainLevel * Settings.SfxVolume * 0.5f : 0f, dt);
             Loop(_wind, "wind_loop", Settings.Sfx ? WindLevel * Settings.SfxVolume * 0.35f : 0f, dt);
             Loop(_waves, "waves_loop", Settings.Sfx ? WavesLevel * Settings.SfxVolume * 0.45f : 0f, dt);
-            Loop(_lava, "lava_loop", Settings.Sfx ? LavaLevel * Settings.SfxVolume * 0.4f : 0f, dt);
+            Loop(_lava, "lava_loop", Settings.Sfx ? LavaLevel * Settings.SfxVolume * 0.2f : 0f, dt);
         }
 
         void Loop(AudioSource s, string clip, float target, float dt)
