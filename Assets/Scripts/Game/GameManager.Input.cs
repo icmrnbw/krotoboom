@@ -233,7 +233,7 @@ namespace Krotoboom.Game
         {
             if (_active == null || !_active.Alive) return false;
             Vector2 ms = _cam.WorldToScreenPoint(new Vector3(_active.X, _active.Y + World.HandY, 0));
-            return Vector2.Distance(ms, screen) < Screen.height * .12f; // a generous finger
+            return Vector2.Distance(ms, screen) < Screen.height * Mathf.Max(.12f, 23 / _cam.orthographicSize); // a generous finger, or all of the mole when it is seen close up
         }
 
         void UpdateAim(Vector2 finger)

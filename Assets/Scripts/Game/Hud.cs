@@ -371,16 +371,33 @@ namespace Krotoboom.Game
 
         // ---------------- flying numbers ----------------
 
-        sealed class Pop { public Text T; public float Age, X; public Vector3 World; public bool Big; }
+        sealed class Pop { public Text T; public float Age, X, Y, Lift; public Vector2 Half; public Vector3 World; }
         readonly List<Pop> _popups = new List<Pop>();
         public void Popup(string text, Vector3 world, Color c, int size = 50)
         {
-            // Hits that come one after another pile up instead of covering each other.
-            foreach (var p in _popups) if (p.Age < .5f && (p.World - world).sqrMagnitude < 30 * 30) world.y += 16;
             var t = Ui.Label(_pops, text, size, Ui.Mid, Vector2.zero, new Vector2(300, 80), c, TextAnchor.MiddleCenter, true, 3.4f);
-            _popups.Add(new Pop { T = t, World = world, X = Random.Range(-14f, 14f), Big = size > 60 });
+            _popups.Add(new Pop { T = t, World = world, X = Random.Range(-14f, 14f), Half = new Vector2(t.preferredWidth * .5f, size * .42f) });
             if (_popups.Count > 26) { Object.Destroy(_popups[0].T.gameObject); _popups.RemoveAt(0); }
         }
+
+        /// <summary>Hits that come one after another pile up: a new number pushes the older ones away instead of covering them.</summary>
+        void StackPopups(float dt)
+        {
+            for (int i = _popups.Count - 2; i >= 0; i--)
+            {
+                var p = _popups[i]; var rt = p.T.rectTransform; float x = rt.anchoredPosition.x, y = p.Y;
+                for (int k = i + 1; k < _popups.Count; k++)
+                {
+                    var q = _popups[k]; var at = q.T.rectTransform.anchoredPosition; float room = p.Half.y + q.Half.y;
+                    if (Mathf.Abs(x - at.x) < p.Half.x + q.Half.x && Mathf.Abs(y - at.y) < room) y = at.y + (p.Y >= q.Y ? room : -room);
+                }
+                p.Lift = Mathf.Lerp(p.Lift, y - p.Y, 1 - Mathf.Exp(-22 * dt));
+                rt.anchoredPosition = new Vector2(x, p.Y + p.Lift);
+            }
+        }
+
+        /// <summary>Where the flying numbers are, for the tests.</summary>
+        public List<Rect> Numbers => _popups.FindAll(p => p.Age > .15f).ConvertAll(p => new Rect(p.T.rectTransform.anchoredPosition - p.Half, p.Half * 2));
 
         // ---------------- every frame ----------------
 
@@ -411,8 +428,9 @@ namespace Krotoboom.Game
                 PlaceAt(p.T.rectTransform, cam, p.World);
                 float u = p.Age / life, s = p.Age < .09f ? Mathf.Lerp(.3f, 1.35f, p.Age / .09f) : p.Age < .2f ? Mathf.Lerp(1.35f, 1, (p.Age - .09f) / .11f) : u > .8f ? Mathf.Max(.01f, (1 - u) / .2f) : 1;
                 p.T.rectTransform.anchoredPosition += new Vector2(p.X * u * 2, 74 * Mathf.Sqrt(u));
-                p.T.rectTransform.localScale = new Vector3(s, s, 1);
+                p.T.rectTransform.localScale = new Vector3(s, s, 1); p.Y = p.T.rectTransform.anchoredPosition.y;
             }
+            StackPopups(dt);
             TickCurtain(un); TickNews(un); TickTitle(un);
         }
 

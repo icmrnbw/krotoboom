@@ -134,6 +134,34 @@ namespace Krotoboom.Tests
             Time.captureFramerate = 0; gm.Cam.enabled = true;
         }
 
+        /// <summary>Hits one after another, or neighbours hit together: every number can be read.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator NumbersDoNotCoverEachOther()
+        {
+            Time.captureFramerate = 60;
+            GameManager gm = null;
+            for (int i = 0; i < 600 && (gm == null || !gm.IsReady); i++) { gm = Object.FindAnyObjectByType<GameManager>(); yield return null; }
+            gm.Cam.enabled = false; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            gm.DebugMatch(null, false, 5); yield return Wait(.3f); gm.DebugDismissCurtain(); yield return Wait(.3f);
+            var w = gm.SimWorld; var foes = w.Moles.FindAll(m => m.Team != gm.Team); gm.DebugFreezeTimer();
+            foes[1].X = foes[0].X + 40; foes[1].Y = foes[0].Y;
+            int most = 0; float worst = 0;
+            w.Hurt(foes[0], 15); w.Hurt(foes[1], 38);
+            for (int i = 0; i < 180; i++)
+            {
+                if (i % 24 == 20 && i < 130) w.Hurt(foes[0], 3 + i / 24);
+                yield return null; var all = gm.HudView.Numbers; most = Mathf.Max(most, all.Count);
+                for (int a = 0; a < all.Count; a++) for (int b = 0; b < a; b++)
+                {
+                    float x = Mathf.Min(all[a].xMax, all[b].xMax) - Mathf.Max(all[a].xMin, all[b].xMin), y = Mathf.Min(all[a].yMax, all[b].yMax) - Mathf.Max(all[a].yMin, all[b].yMin);
+                    if (x > 0) worst = Mathf.Max(worst, y / Mathf.Min(all[a].height, all[b].height));
+                }
+            }
+            Assert.That(most, Is.GreaterThanOrEqualTo(4)); Assert.That(worst, Is.LessThan(.3f), "one number covers another");
+            gm.DebugMenu(); yield return Wait(.2f);
+            Time.captureFramerate = 0; gm.Cam.enabled = true;
+        }
+
         static IEnumerator Wait(float s) { int n = Mathf.RoundToInt(s * 60); for (int i = 0; i < n; i++) yield return null; }
     }
 }

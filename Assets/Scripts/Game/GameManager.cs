@@ -87,7 +87,9 @@ namespace Krotoboom.Game
             _menu = new Menu(_hud);
             _hud.BuildLoading();
             Sound.Create().Cam = _cam;
+            if (Application.isMobilePlatform) _pace = new Pace(Pace.Draw);
         }
+        Pace _pace; readonly System.Diagnostics.Stopwatch _work = new System.Diagnostics.Stopwatch();
 
         IEnumerator Start()
         {
@@ -421,6 +423,7 @@ namespace Krotoboom.Game
         void Update()
         {
             if (_phase == Phase.Loading || _world == null) { _hud.Tick(_cam, Time.deltaTime); return; }
+            _pace?.Tick(Time.unscaledDeltaTime, (float)_work.Elapsed.TotalSeconds); _work.Restart();
             UpdateTimeScale();
             float dt = _covered ? World.Dt : Time.deltaTime;       // the time of loading is not a part of the match
             if (Mathf.Abs(dt - World.Dt) < .004f) dt = World.Dt;   // a steady picture on a steady screen
@@ -469,6 +472,8 @@ namespace Krotoboom.Game
             KeepAwake();
             if (_covered) { _covered = false; _hud.LoadingGo.SetActive(false); }
         }
+
+        void LateUpdate() => _work.Stop();
 
         // Shown by the profiler; next to nothing in a release build.
         static readonly ProfilerMarker StepTime = new ProfilerMarker("Kroto.Step"), EventTime = new ProfilerMarker("Kroto.Events"), HudTime = new ProfilerMarker("Kroto.Hud"),

@@ -60,6 +60,7 @@ namespace Krotoboom.Tests
                     case "bye": yield return Bye(); break;
                     case "strike": yield return Strike(); break;
                     case "posters": yield return Posters(); break;
+                    case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
                 }
@@ -233,6 +234,16 @@ namespace Krotoboom.Tests
                 foreach (var b in w.Blocks.FindAll(b => b.Mat is Mat.Brick or Mat.Concrete or Mat.RConcrete && Mathf.Abs(b.X - at.x) < 420 && b.Y < at.y - 100 && b.Y > at.y - 260 && b.Radius > 40)) w.DamageBlock(b, 99999);
                 for (int f = 1; f < 16; f++) { _gm.DebugZoom(300, at); yield return Wait(f < 9 ? .3f : 1f); Shot($"posters{day}_{f:00}"); }
             }
+        }
+
+        /// <summary>Hits in quick succession, on one mole and on a neighbour.</summary>
+        IEnumerator Numbers()
+        {
+            yield return Fresh(null, false, 5); _gm.DebugFreezeTimer();
+            var foes = _gm.SimWorld.Moles.FindAll(m => m.Team != _gm.Team); foes[1].X = foes[0].X + 40; foes[1].Y = foes[0].Y;
+            var at = new Vector3(foes[0].X, foes[0].Y + 60); int[] hits = { 15, 0, 3, 0, 24, 0, 3, 0, 3, 0, 0, 0 };
+            _gm.SimWorld.Hurt(foes[1], 38);
+            for (int i = 0; i < hits.Length; i++) { if (hits[i] > 0) _gm.SimWorld.Hurt(foes[0], hits[i]); _gm.DebugZoom(185, at); yield return Wait(.2f); Shot($"numbers{i:00}"); }
         }
 
         /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>
