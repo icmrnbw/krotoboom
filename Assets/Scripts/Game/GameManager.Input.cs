@@ -44,12 +44,20 @@ namespace Krotoboom.Game
             }
         }
 
+        /// <summary>
+        /// The Back key of a phone, which arrives as Escape. An action and not Keyboard.current: a phone may get its keyboard
+        /// only with the first press, and a swipe from the edge presses and lets go within one frame.
+        /// </summary>
+        readonly InputAction _back = new InputAction("Back", InputActionType.Button, "<Keyboard>/escape");
+        void OnEnable() => _back.Enable();
+        void OnDisable() => _back.Disable();
+
         void HandleInput()
         {
             CollectPointers();
             _walkDir = 0;
             var kb = Keyboard.current;
-            bool back = kb != null && kb.escapeKey.wasPressedThisFrame; // also the Back key of a phone
+            bool back = _back.WasPressedThisFrame();
             if (HandlePanels(back)) return;
             if (_menu.Open) { HandleMenu(back); return; }
             if (_phase == Phase.GameOver) return;
@@ -266,12 +274,11 @@ namespace Krotoboom.Game
             }
         }
 
-        float _leaveAt = -9;
-        /// <summary>The back key on the title: once is a slip of the finger, twice means it.</summary>
+        /// <summary>The Back key on the title: once is a slip of the finger, twice (while the words about it are there) means it.</summary>
         void Leave()
         {
-            if (Time.unscaledTime - _leaveAt < 2.4f) { Application.Quit(); return; }
-            _leaveAt = Time.unscaledTime; _menu.Toast("Нажмите «Назад» ещё раз, чтобы выйти");
+            const string ask = "Нажмите «Назад» ещё раз, чтобы выйти";
+            if (_menu.Says(ask)) Application.Quit(); else _menu.Toast(ask);
         }
 
         bool _settingsFromPause;

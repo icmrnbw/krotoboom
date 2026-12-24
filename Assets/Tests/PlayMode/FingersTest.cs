@@ -125,6 +125,28 @@ namespace Krotoboom.Tests
             Assert.That(_gm.SimWorld.Moles.Count, Is.EqualTo(6));
         }
 
+        /// <summary>
+        /// A phone may have no keyboard until its Back key is pressed for the first time, and that press is over within
+        /// one frame. The same goes for the glass and the first touch.
+        /// </summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator TheVeryFirstPresses()
+        {
+            yield return Open();
+            foreach (var d in InputSystem.devices.ToArray()) if (d is Keyboard or Touchscreen) InputSystem.RemoveDevice(d);
+            _keys = null; _glass = null; _gm.DebugMenu(); yield return Frames(40);
+            Assert.That(_gm.MenuView.OnMain, "the title is open");
+            Text Words(string s) { foreach (var t in Object.FindObjectsByType<Text>(FindObjectsSortMode.None)) if (t.text == s) return t; return null; }
+
+            var at = Of(Words("КАМПАНИЯ").rectTransform);
+            _glass = InputSystem.AddDevice<Touchscreen>(); Up(Down(at), at); yield return Frames(3);
+            Assert.That(_gm.MenuView.OnDays, "the first touch opens the page of days");
+            _keys = InputSystem.AddDevice<Keyboard>(); Back(true); Back(false); yield return Frames(3);
+            Assert.That(!_gm.MenuView.OnDays && _gm.MenuView.OnMain, "the first Back leads to the title");
+            Back(true); Back(false); yield return Frames(3);
+            Assert.That(Words("Нажмите «Назад» ещё раз, чтобы выйти") != null, "the next one asks whether to leave");
+        }
+
         [UnityTest, Timeout(1200000)]
         public IEnumerator FingersAnywhere([Values(1, 2, 3, 4)] int seed)
         {

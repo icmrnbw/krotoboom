@@ -169,6 +169,7 @@ namespace Krotoboom.Game
             DropViews();
             if (_root != null) Destroy(_root.gameObject);
             _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.HideNews(); _hud.WeaponMenuGo.SetActive(false);
+            _hud.PauseGo.SetActive(false); _hud.SettingsGo.SetActive(false); _hud.AboutGo.SetActive(false);
             _acc = 0; _settleTime = _settleTotal = 0; _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }

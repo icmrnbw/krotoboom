@@ -522,13 +522,14 @@ namespace Krotoboom.Game
             _toastText.text = s; _toastT = seconds; _toast.gameObject.SetActive(true); _toast.transform.SetAsLastSibling();
             _toast.rectTransform.sizeDelta = new Vector2(_toastText.preferredWidth + 80, 70);
         }
+        public bool Says(string s) => _toastT > 0 && _toastText.text == s;
         public bool OnResult => _result.gameObject.activeSelf;
 
         static float Bounce(float t) => t <= 0 ? 0 : t < .16f ? Mathf.Lerp(.2f, 1.16f, t / .16f) : t < .28f ? Mathf.Lerp(1.16f, 1, (t - .16f) / .12f) : 1;
 
         public void Tick(float dt, Camera cam)
         {
-            float un = Time.unscaledDeltaTime;
+            float un = Mathf.Min(Time.unscaledDeltaTime, .1f);   // a long frame (loading, coming back to the game) swallows nothing
             _t += un;
             if (_toastT > 0 && (_toastT -= un) <= 0) _toast.gameObject.SetActive(false);
             Stage?.Update(Mathf.Min(un, .05f), cam, Mathf.Max(1080, _hud.Root.rect.height));
