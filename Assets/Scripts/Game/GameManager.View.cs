@@ -367,7 +367,7 @@ namespace Krotoboom.Game
             }
             if (near == null) return;
             float all = Mathf.Max(((x1 - x0) * .5f + 260) / _cam.aspect, (y1 - y0) * .5f + 130), most = _cam.aspect < 1.6f ? 600 : 430; // no smaller than a finger can hit
-            if (all <= most) { at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f); want = Mathf.Max(want, all); }
+            if (all <= most) { want = Mathf.Max(want, all); at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f + want * .12f); } // the upper ones not under the line of the hint
             else { at = new Vector2(near.X, near.Y + 40); want = Mathf.Max(want, 270 * Tall); }
         }
 
