@@ -26,7 +26,7 @@ namespace Krotoboom.Core
             {
                 Day = 3, Title = "Голые холмы", Story = "Ни стен, ни крыш. Зато под ногами мины, а с неба идёт гуманитарная помощь: порох.",
                 Won = "Холмы стали ещё голее.",
-                Build = Maps.BareHills, Look = "Hills", BlueHp = 75, Turns = 8, BotError = .065f, Hour = .42f, HourStep = .05f, Event = DayEvent.Kegs,
+                Build = Maps.BareHills, Look = "Hills", BlueHp = 70, Turns = 8, BotError = .075f, Hour = .42f, HourStep = .05f, Event = DayEvent.Kegs,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain }, Music = "carnival",
             },
             new LevelDef
@@ -95,7 +95,7 @@ namespace Krotoboom.Core
             {
                 Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, ветра нет совсем, совести тоже. Снаряды летят вдвое дальше, кроты за ними.",
                 Won = "Маленький шаг для крота, большой бабах для Луны.",
-                Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 10, BotError = .04f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
+                Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 10, BotError = .046f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,
             },
             new LevelDef
@@ -153,7 +153,7 @@ namespace Krotoboom.Core
             k.Paint(40);
             var ours = k.Build(330, 690, a, B(Brick, Brick), B(Wood), true, Wood, 110, false); // the clever one of the three little pigs
             var theirs = k.Build(1510, 1870, b, B(Wood, Wood), B(Wood), false, Straw, 110, false);
-            Bales(k, 810, a, 2); Bales(k, 1390, b, 2);
+            Bales(k, 810, a, 2); Bales(k, 1362, b, 2);
             k.Kegs(1690, theirs.FloorY(0), 2, 2); k.Keg(1480, b);
             // The windmill between them; its sails turn round one bolt.
             int body = k.Stack(Brick, 1100, c, 124, 80, 84, 3);
@@ -162,7 +162,7 @@ namespace Krotoboom.Core
             Sails(k, 1100, c + 262, 124, cap);
             k.Kegs(1006, c, 2, 1); k.Kegs(1194, c, 2, 1);
             Team(k, 0, l.Reds, (ours.Spot(1, 90), ours.FloorY(1)), (ours.Spot(0, 40), ours.FloorY(0)));
-            Team(k, 1, l.Blues, (theirs.Spot(1, 90), theirs.FloorY(1)), (theirs.Spot(0, 30), theirs.FloorY(0)));
+            Team(k, 1, l.Blues, (theirs.Spot(1, 90), theirs.FloorY(1)), (1437, b)); // the other one keeps watch between the hay and the powder
             return k.Map;
         }
 

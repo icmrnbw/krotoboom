@@ -73,6 +73,7 @@ namespace Krotoboom.Game
                     if (_weapon == WeaponType.Soda) { Fire(); _botStage = 0; _botT = 0; return; }
                     _botRecent.Enqueue(_weapon); if (_botRecent.Count > 3) _botRecent.Dequeue();
                     if (Weapons.Targeted(_weapon)) CallAt(_botPlan.TargetX, _botPlan.HitY); else { Face(_aimAngle); Fire(); }
+                    if (_weapon == WeaponType.Skip) Say($"{Hud.TeamNames[_team]} пропускают ход");
                     if (!_shotFired) Settle();
                     _botStage = 4;
                     break;

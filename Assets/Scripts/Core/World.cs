@@ -416,7 +416,7 @@ namespace Krotoboom.Core
 
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
-            if (!Has(shooter.Team, type)) return null;
+            if (type == WeaponType.Skip || !Has(shooter.Team, type)) return null;
             Spend(shooter.Team, type);
             switch (type)
             {

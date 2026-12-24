@@ -81,6 +81,7 @@ namespace Krotoboom.Core
         readonly List<Pile> _piles = new List<Pile>();
         readonly List<Block> _hulls = new List<Block>();   // of the ships and floes the other side stands on
         readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
+        float _worth = float.MinValue;                     // the best that any shot from here would do, likes aside
 
         Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent, float error)
         {
@@ -104,6 +105,7 @@ namespace Krotoboom.Core
         {
             float like = _taste[(int)weapon];
             if (like <= 0) return;
+            _worth = Math.Max(_worth, score);
             if (score > 0) score *= like;
             if (score <= _best.Score) return;
             _best.Score = score; _best.Weapon = weapon; _best.Angle = angle; _best.Power = power; _best.HitX = x; _best.HitY = y; _best.TargetX = x;
@@ -132,12 +134,37 @@ namespace Krotoboom.Core
                 if (_w.SafeAhead(_me, dir)) _best.WalkDir = dir;
             }
 
-            // Humans miss a little; so does the bot.
+            // Shut in among walls or its own powder: a jump through space to where there is something to shoot at, or nothing at all.
+            if (_best.WalkDir == 0 && _worth < 4f && left + right > 0)
+            {
+                if (_taste[(int)WeaponType.Teleport] > 0 && Perch(out float px, out float py)) return new BotPlan { Weapon = WeaponType.Teleport, TargetX = px, HitX = px, HitY = py, Score = _worth };
+                if (_worth < 0) return new BotPlan { Weapon = WeaponType.Skip, Score = _worth };
+            }
+
+            // Humans miss a little; so does the bot. But it looks where the shot would go and does not hit its own roof.
             if (Weapons.Straight(_best.Weapon)) aimError *= 1.3f;
-            _best.Angle += (float)((_rng.NextDouble() * 2 - 1) * aimError);
+            float angle = _best.Angle, power = _best.Power, planned = Backfire(_best.Weapon, angle, power);
+            for (int i = 0; i < 9; i++, aimError *= .8f)
+            {
+                _best.Angle = angle + (float)((_rng.NextDouble() * 2 - 1) * aimError);
+                _best.Power = Math.Min(1f, Math.Max(0.1f, power * (1f + (float)((_rng.NextDouble() * 2 - 1) * aimError * .7))));
+                if (Backfire(_best.Weapon, _best.Angle, _best.Power) < planned + 4f) break;
+                if (i == 8) { _best.Angle = angle; _best.Power = power; }
+            }
             _best.TargetX += (float)(_rng.NextDouble() * 2 - 1) * aimError * 1000f;                                // (jumps are planned before and stay exact)
-            _best.Power = Math.Min(1f, Math.Max(0.1f, _best.Power * (1f + (float)((_rng.NextDouble() * 2 - 1) * aimError * .7))));
             return _best;
+        }
+
+        /// <summary>What a shot would cost its own side if it flew like this, its spread included.</summary>
+        float Backfire(WeaponType t, float angle, float power)
+        {
+            if (Weapons.Straight(t)) return PowderAhead(angle, 2600f, 0.01f) ? 100f : 0f;
+            if (Weapons.Targeted(t) || t == WeaponType.Rat) return 0f;
+            int radius = Weapons.Radius(t), damage = Weapons.Damage(t); float worst = 0, spread = Weapons.Def(t).SpreadAngle;
+            foreach (var f in Flights) foreach (var pick in f) if (pick.Weapon == t) { radius = pick.Radius; damage = pick.Damage; }
+            for (int i = spread > 0 ? -1 : 0; i <= (spread > 0 ? 1 : 0); i++)
+                if (Lands(t, angle + i * spread, power, out float x, out float y)) worst = Math.Max(worst, Harm(x, y, radius, damage));
+            return worst;
         }
 
         struct Shot { public float Score, Angle, Power, X, Y; }
@@ -175,8 +202,10 @@ namespace Krotoboom.Core
             for (int k = 0; k < near.Length; k++)
                 for (int n = 0; n < near[k].Length; n++)
                 {
-                    var s = near[k][n];
-                    if (s.Score > float.MinValue) Offer(Flights[kinds[k]][n].Weapon, s.Score, s.Angle, s.Power, s.X, s.Y);
+                    var s = near[k][n]; var pick = Flights[kinds[k]][n];
+                    if (s.Score == float.MinValue || _taste[(int)pick.Weapon] <= 0) continue;
+                    float stray = Weapons.Def(pick.Weapon).SpreadAngle > 0 ? Backfire(pick.Weapon, s.Angle, s.Power) - Harm(s.X, s.Y, pick.Radius, pick.Damage) : 0f; // some of a salvo go astray
+                    Offer(pick.Weapon, s.Score - Math.Max(0f, stray), s.Angle, s.Power, s.X, s.Y);
                 }
         }
 
@@ -186,13 +215,20 @@ namespace Krotoboom.Core
         void Try(int kind, float angle, float power, Shot[] best)
         {
             var flight = Flights[kind];
-            if (!_w.SimulateShot(_me, flight[0].Weapon, angle, power, 3, out float x, out float y, out var p)) return;
-            if (flight[0].Weapon == WeaponType.Drill) { x += p.VX * World.DrillTime; y += p.VY * World.DrillTime; if (y < _w.WaterY) return; } // goes off inside
+            if (!Lands(flight[0].Weapon, angle, power, out float x, out float y)) return;
             for (int n = 0; n < flight.Length; n++)
             {
                 float s = Score(x, y, flight[n].Radius, flight[n].Damage);
                 if (s > best[n].Score) best[n] = new Shot { Score = s, Angle = angle, Power = power, X = x, Y = y };
             }
+        }
+
+        /// <summary>Where a shot goes off; false when it flies away or sinks.</summary>
+        bool Lands(WeaponType t, float angle, float power, out float x, out float y)
+        {
+            if (!_w.SimulateShot(_me, t, angle, power, 3, out x, out y, out var p)) return false;
+            if (t == WeaponType.Drill) { x += p.VX * World.DrillTime; y += p.VY * World.DrillTime; } // goes off inside
+            return t != WeaponType.Drill || y >= _w.WaterY;
         }
 
         /// <summary>Runs small jobs side by side; two cores are left to the picture.</summary>
@@ -206,9 +242,10 @@ namespace Krotoboom.Core
             float cost = _w.LineCost(_me, tx, ty, 100f, out float angle, out float dist);
             int away = foe.X > _me.X ? 1 : 0;                              // the side it would fly to when pushed
             float wetAway = _drowns[foe.Id, away] ? 45f : 0, wetHere = _drowns[foe.Id, 1 - away] ? 45f : 0;
+            bool powder = PowderAhead(angle, dist, 1.3f * _error);
             void Gun(WeaponType t, float energy, float damage, float reach, float extra = 0, float wide = 24f)
             {
-                if (dist > reach || cost >= energy) return;
+                if (dist > reach || cost >= energy || powder) return;
                 damage *= Math.Min(1f, 1.25f - cost / energy);
                 float sure = Math.Min(1f, wide / (1.3f * _error * dist + 1f));
                 Offer(t, (damage + extra + (damage >= foe.Hp ? 40f : 0f)) * (.3f + .7f * sure), angle, 1f, tx, ty);
@@ -220,6 +257,7 @@ namespace Krotoboom.Core
             Gun(WeaponType.Shotgun, 5f, 52f, 200f, wetAway);
             Gun(WeaponType.Flamethrower, 2f, 44f, 190f);
             Gun(WeaponType.Club, 0.5f, 60f, 34f, wetAway);
+            if (powder) return;
             if (dist < 480f) Offer(WeaponType.Tesla, 36f + (foe.Hp <= 36 ? 40f : 0f), angle, 1f, tx, ty);
             if (dist < 760f && cost < 9f && Arc(WeaponType.Cannonball, tx, ty, out float flat)) Offer(WeaponType.Cannonball, 44f + wetAway + (foe.Hp <= 44 ? 40f : 0f), flat, 1f, tx, ty);
             if (dist < 1100f && Arc(WeaponType.Harpoon, tx, ty, out float hook) && _w.SimulateShot(_me, WeaponType.Harpoon, hook, 1f, 3, out float hx, out float hy) && Math.Abs(hx - tx) < 22f && Math.Abs(hy - ty) < 34f)
@@ -242,7 +280,13 @@ namespace Krotoboom.Core
         void Sky(Mole foe)
         {
             float tx = foe.X, ty = foe.Y + 25f, away = Math.Abs(tx - _me.X), sky = _w.SkyCost(tx, ty, 160f);
-            if (away > 260f) Offer(WeaponType.Homing, (sky < 25f ? 30f : 13f) + (foe.Hp <= 34 && sky < 25f ? 20f : 0f), _me.X < tx ? 0.9f : (float)Math.PI - 0.9f, 0.7f, tx, ty);
+            if (away > 260f && _taste[(int)WeaponType.Homing] > 0)
+                foreach (float up in new[] { 0.9f, 1.25f, 0.5f })              // out through the window, not into the ceiling
+                {
+                    float angle = _me.X < tx ? up : (float)Math.PI - up;
+                    if (Lands(WeaponType.Homing, angle, 0.7f, out float hx, out float hy) && Harm(hx, hy, 50, 42) > 6f) continue;
+                    Offer(WeaponType.Homing, (sky < 25f ? 30f : 13f) + (foe.Hp <= 34 && sky < 25f ? 20f : 0f), angle, 0.7f, tx, ty); break;
+                }
             if (away < 220f) return;
             float mates = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team && Math.Abs(m.X - tx) < 170f) mates += 20f;
             if (sky < 25f)
@@ -267,7 +311,8 @@ namespace Krotoboom.Core
         {
             foreach (var k in p.Kegs)
             {
-                float cost = _w.LineCost(_me, k.X, k.Y, 60f, out float angle, out _);
+                float cost = _w.LineCost(_me, k.X, k.Y, 60f, out float angle, out float dist);
+                if (PowderAhead(angle, dist, 1.3f * _error)) continue;
                 if (cost < 14f) Offer(WeaponType.Rifle, p.Worth, angle, 1f, k.X, k.Y);
                 if (cost < 60f) Offer(WeaponType.Blaster, p.Worth * 0.9f, angle, 1f, k.X, k.Y);
             }
@@ -285,29 +330,67 @@ namespace Krotoboom.Core
 
         // ---------------- what a blast is worth ----------------
 
-        /// <summary>Damage to enemies minus (weighted) damage to friends, plus a pull towards the enemy.</summary>
+        /// <summary>Damage to enemies minus harm to its own side, plus a pull towards the enemy.</summary>
         float Score(float x, float y, int radius, int damage)
         {
             float score = 0, nearest = float.MaxValue, reach = radius + 10f;
             foreach (var m in _w.Moles)
             {
-                if (!m.Alive) continue;
+                if (!m.Alive || m.Team == _me.Team) continue;
                 float d = World.BlastDistance(m, x, y);
-                if (m.Team != _me.Team && d < nearest) nearest = d;
+                nearest = Math.Min(nearest, d);
                 if (d >= reach) continue;
                 float dmg = damage * (1f - d / reach);
-                bool kills = dmg >= m.Hp || dmg > 8f && _drowns[m.Id, m.X > x ? 1 : 0];
-                if (m.Team != _me.Team) score += dmg + (kills ? 40f : 0f);
-                else score -= (m == _me ? 2.5f : 1.5f) * dmg + (kills ? 80f : 0f);
+                score += dmg + (dmg >= m.Hp || dmg > 8f && _drowns[m.Id, m.X > x ? 1 : 0] ? 40f : 0f);
             }
             foreach (var p in _piles)
-                foreach (var k in p.Kegs)
+                if (p.Worth > 0) foreach (var k in p.Kegs)
                     if ((k.X - x) * (k.X - x) + (k.Y - y) * (k.Y - y) < radius * radius * 0.55f) { score += p.Worth; break; }
             foreach (var b in _hulls)
                 if ((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < (b.Radius * 0.7f + radius * 0.5f) * (b.Radius * 0.7f + radius * 0.5f)) { score += 11f; break; }
             // Blasting the way through to the enemy is worth a bit even without a hit.
             if (nearest < 1200f) score += 10f * (1f - nearest / 1200f) + (nearest < 220f ? 4f * (1f - nearest / 220f) : 0f);
-            return score;
+            return score - Harm(x, y, radius, damage);
+        }
+
+        /// <summary>What a blast costs its own side: moles hurt, powder beside them that goes up, the walls and the roof round them.</summary>
+        float Harm(float x, float y, int radius, int damage)
+        {
+            float harm = 0, reach = radius + 10f; bool? house = null, rock = null;
+            foreach (var m in _w.Moles)
+            {
+                if (!m.Alive || m.Team != _me.Team) continue;
+                float d = World.BlastDistance(m, x, y);
+                if (d < reach)
+                {
+                    float dmg = damage * (1f - d / reach);
+                    harm += (m == _me ? 2.5f : 1.5f) * dmg + (dmg >= m.Hp || dmg > 8f && _drowns[m.Id, m.X > x ? 1 : 0] ? 80f : 0f);
+                }
+                // What stands round it falls on its head, and so does the ceiling of a cave.
+                if (d < 260f && ((house ??= _w.HouseAt(x, y)) || y > m.Y + 40f && Math.Abs(m.X - x) < 100f && (rock ??= _w.RockAt(x, y))))
+                    harm += (m == _me ? 30f : 20f) * (1f - d / 260f) * Math.Min(2f, radius / 50f);
+            }
+            foreach (var p in _piles)
+            {
+                if (p.Worth >= 0) continue;
+                float calm = 1f; foreach (var k in p.Kegs) calm *= 1f - _w.Lights(k, x, y, radius, damage);
+                harm -= p.Worth * (1f - calm);
+            }
+            return harm;
+        }
+
+        /// <summary>Is its own powder in the line of fire?</summary>
+        /// <param name="spread">How far a shot may stray, in radians.</param>
+        bool PowderAhead(float angle, float dist, float spread)
+        {
+            float c = (float)Math.Cos(angle), s = (float)Math.Sin(angle);
+            foreach (var p in _piles)
+                if (p.Worth < 0) foreach (var k in p.Kegs)
+                {
+                    float dx = k.X - _me.X, dy = k.Y - _me.Y - World.HandY, along = dx * c + dy * s;
+                    if (along > -10f && along < dist && Math.Abs(dy * c - dx * s) < 20f + spread * along) return true;
+                }
+            return false;
         }
 
         void FindPiles()
@@ -350,6 +433,42 @@ namespace Krotoboom.Core
         }
 
         // ---------------- getting away ----------------
+
+        /// <summary>A place under the open sky from where it can reach somebody: not on something that gives way, not beside powder.</summary>
+        bool Perch(out float x, out float y)
+        {
+            x = y = 0; float best = float.MinValue; var spots = new List<(float s, float x, float y)>();
+            for (int i = 0; i < 160; i++)
+            {
+                float tx = _me.X + ((float)_rng.NextDouble() * 2 - 1) * 520f, q = _w.Mask.Height - 10;
+                if (tx < 60 || tx > _w.Mask.Width - 60) continue;
+                while (q > _w.WaterY && !_w.SolidAt(tx, q)) q -= 6f;
+                if (q < _w.WaterY + _w.Rise * 2f + 40f || _w.Shaky(tx, q) || Math.Abs(tx - _me.X) < 40f && Math.Abs(q - _me.Y) < 60f) continue;
+                float s = (float)_rng.NextDouble() * 10f - Math.Abs(tx - _me.X) * 0.02f;
+                foreach (var m in _w.Moles)
+                {
+                    if (!m.Alive || m == _me) continue;
+                    float d = Math.Abs(m.X - tx) + Math.Abs(m.Y - q);
+                    if (d < (m.Team == _me.Team ? 80f : 320f)) s -= 60f;
+                }
+                foreach (var k in _w.Kegs) if (!k.Broken && Math.Abs(k.X - tx) + Math.Abs(k.Y - q) < 170f) s -= 60f;
+                foreach (var n in _w.Mines) if (Math.Abs(n.X - tx) + Math.Abs(n.Y - q) < 90f) s -= 60f;
+                if (s > -20f && _w.TeleportSpot(tx, q + 8f + Mole.H * 0.5f, out _, out _)) spots.Add((s, tx, q + 8f));
+            }
+            spots.Sort((a, b) => b.s.CompareTo(a.s));
+            for (int i = 0; i < Math.Min(10, spots.Count); i++)
+            {
+                // What could it do from there with something simple?
+                var there = new Mole { Id = _me.Id, Team = _me.Team, X = spots[i].x, Y = spots[i].y }; float hit = 0;
+                for (int a = 1; a <= 8; a++)
+                    for (int p = 4; p <= 10; p += 2)
+                        foreach (int side in new[] { 1, -1 })
+                            if (_w.SimulateShot(there, WeaponType.Rocket, side > 0 ? a * 0.17f : (float)Math.PI - a * 0.17f, p * 0.1f, 3, out float hx, out float hy))
+                                foreach (var m in _w.Moles) if (m.Alive && m.Team != _me.Team) hit = Math.Max(hit, 30f * (1f - World.BlastDistance(m, hx, hy) / 400f));
+                if (hit > 8f && spots[i].s + hit > best) { best = spots[i].s + hit; x = spots[i].x; y = spots[i].y + Mole.H * 0.5f; }
+            }
+            return best > float.MinValue;
+        }
 
         /// <summary>A dry place high above the water, not too near the enemy.</summary>
         bool Refuge(out float x, out float y)

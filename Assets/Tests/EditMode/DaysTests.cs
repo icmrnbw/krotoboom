@@ -167,6 +167,59 @@ namespace Krotoboom.Tests
             };
         }
 
+        /// <summary>What the computer's n-th turn does to itself, were it the first shot of the day: hp lost by its own moles, by the others, own moles dead.</summary>
+        static (int own, int foe, int dead, WeaponType used, string said) OneTurn(int day, int seed, int turn)
+        {
+            var w = Open(day, seed, out _, out var l); var rng = new Random(seed * 100 + day);
+            for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
+            var list = w.Moles.FindAll(m => m.Team == 1); var me = list[seed % list.Count];
+            for (int i = 0; i < turn; i++) w.TakeTurn(1);
+            w.Wind = w.Airless ? 0 : rng.Next(-6, 7);
+            int Hp(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => Math.Max(0, m.Hp)); int own = Hp(1), foe = Hp(0);
+            float miss = Bot.AimError(l.BotError, day, turn), walked = me.X; int walks = 0;
+            var plan = Bot.Plan(w, me, rng, miss, true, null, day);
+            for (; plan.WalkDir != 0; plan = Bot.Plan(w, me, rng, miss, ++walks < 2, null, day))   // the way GameManager.Bot does it
+            {
+                float x = me.X;
+                for (int i = 0, still = 0; i < 210 && still <= 10 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) { w.Step(me, plan.WalkDir, false, false); Clear(w); still = Math.Abs(me.X - x) < .01f ? still + 1 : 0; x = me.X; }
+                for (int i = 0; i < 90 && !me.Grounded; i++) w.Step(null, 0, false, false);
+                if (!me.Alive) return (own - Hp(1), 0, 1, WeaponType.Skip, $"{day}/{seed} died walking");
+            }
+            string seen = $" {me.Id} at {walked:0}->{me.X:0},{me.Y:0} angle {plan.Angle * 57.3f:0} power {plan.Power:0.00} score {plan.Score:0} aims at {plan.HitX:0},{plan.HitY:0}" + (w.SimulateShot(me, plan.Weapon, plan.Angle, plan.Power, 3, out float sx, out float sy) ? $" would fall at {sx:0},{sy:0}" : " flies away");
+            me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
+            if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
+            else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
+            for (int t = 0, calm = 0; t < 60 * 18 && calm < 40; t++) { w.Step(null, 0, false, false); Clear(w); calm = w.IsSettled(t / 60f) ? calm + 1 : 0; }
+            foreach (var m in w.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
+            int dead = list.Count(m => !m.Alive);
+            return (own - Hp(1), foe - Hp(0), dead, plan.Weapon, $"{day}/{seed}/{turn} {plan.Weapon} own -{own - Hp(1)} foe -{foe - Hp(0)} dead {dead}{seen}");
+        }
+
+        /// <summary>It lives among its own powder and under its own roofs: the first shots must not bring them down on it.</summary>
+        [Test, Timeout(300000)]
+        public void TheComputerDoesNotBlowItselfUp([Values(1, 4, 6, 11)] int day)
+        {
+            var all = Enumerable.Range(1, 6).Select(s => OneTurn(day, s, 1)).ToList();
+            TestContext.Out.WriteLine(string.Join("; ", all.Select(a => a.said)));
+            Assert.That(all.Sum(a => a.dead), Is.Zero, "no mole dies of its own shot");
+            Assert.That(all.Count(a => a.own >= 30), Is.LessThanOrEqualTo(1), "hurts itself badly");
+        }
+
+        /// <summary>For the eye: how often the computer hurts itself. KROTO_OWN = number of tries.</summary>
+        [Test, Timeout(900000)]
+        public void HowOftenItHurtsItself([ValueSource(nameof(All))] int day)
+        {
+            if (!int.TryParse(Environment.GetEnvironmentVariable("KROTO_OWN"), out int n)) Assert.Ignore("set KROTO_OWN");
+            string said = $"day {day}:";
+            foreach (int turn in new[] { 1, 3 })
+            {
+                var all = Enumerable.Range(1, n).Select(s => OneTurn(day, s, turn)).ToList();
+                said += $" turn {turn}: hurts itself {all.Count(a => a.own >= 10)}/{n}, badly {all.Count(a => a.own >= 30)}, loses a mole {all.Count(a => a.dead > 0)}, hits {all.Count(a => a.foe >= 10)}, mean own {all.Average(a => a.own):0} foe {all.Average(a => a.foe):0}, used {string.Join(" ", all.GroupBy(a => a.used).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))};";
+                if (Environment.GetEnvironmentVariable("KROTO_TALK") != null) said += " [" + string.Join("; ", all.Where(a => a.own >= 10 || Environment.GetEnvironmentVariable("KROTO_TALK") == "all").Select(a => a.said)) + "]";
+            }
+            TestContext.Out.WriteLine(said);
+        }
+
         [Test, Timeout(900000)]
         public void BotsFinishEveryDay([ValueSource(nameof(All))] int day)
         {

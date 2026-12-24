@@ -25,6 +25,22 @@ namespace Krotoboom.Core
 
         void LightKeg(float x, float y) => _powder.Add(new Powder { X = x, Y = y, Wait = 0.05f + 0.13f * (float)_rng.NextDouble(), Radius = KegRadius, Damage = KegDamage, Power = KegPower, Sparks = true });
 
+        /// <summary>How likely a blast is to set off a keg: a hard knock does it at once, the flames often do (for the bot).</summary>
+        public float Lights(Block k, float x, float y, int radius, int damage, float power = 2.2f)
+        {
+            float reach = radius + 15f, fire = reach * 1.5f + 20f, dx = k.X - x, dy = k.Y - y;
+            if (dx * dx + dy * dy > (fire + k.Radius) * (fire + k.Radius)) return 0f;
+            float d = DistanceTo(k, x, y);
+            if (d < reach && damage * power * (1f - d / reach) >= k.Hp) return 1f;
+            return d < fire ? Materials.Flammability(k.Mat) * (0.5f + 0.5f * (1f - d / fire)) * FireFactor : 0f;
+        }
+
+        /// <summary>Is there a part of a building at this point, or right beside it (for the bot)?</summary>
+        public bool HouseAt(float x, float y) { var b = BlockAt(x, y, 8f); return b != null && b.Mat != Mat.Keg; }
+
+        /// <summary>Is there earth or stone at this point, or a hand's breadth beside it (for the bot)?</summary>
+        public bool RockAt(float x, float y) { int i = (int)x, j = (int)y; return Mask.Solid(i, j) || Mask.Solid(i, j + 9) || Mask.Solid(i - 9, j) || Mask.Solid(i + 9, j); }
+
         void StepKegs()
         {
             for (int i = _powder.Count - 1; i >= 0; i--)
