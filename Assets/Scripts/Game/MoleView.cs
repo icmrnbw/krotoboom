@@ -27,6 +27,8 @@ namespace Krotoboom.Game
         float _flip, _foot0, _foot1, _y = float.NaN, _hurt = 9;
         /// <summary>Seconds since death, or less than zero while alive.</summary>
         public float Dead = -1;
+        /// <summary>How black with oil it is, 0..1.</summary>
+        public float Oil;
         float _hatX, _hatY, _hatA;
 
         public float Unit => Scale * Rig.B.Size;
@@ -100,6 +102,7 @@ namespace Krotoboom.Game
             _hurt += dt;
             Color near = Color.white;
             if (_hurt < .3f && (int)(_hurt * 20) % 2 == 0) near = new Color(1f, .42f, .36f);
+            if (Oil > .01f) near *= Color.Lerp(Color.white, new Color(.27f, .24f, .31f), Mathf.Sqrt(Oil) * .94f);
             Color32 c0 = near, c1 = near * new Color(.68f, .66f, .70f, 1);
             _mesh.Clear();
             for (int s = 0; s < (int)Slot.Count; s++)

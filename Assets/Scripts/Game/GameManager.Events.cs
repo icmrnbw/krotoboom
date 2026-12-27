@@ -138,8 +138,9 @@ namespace Krotoboom.Game
             w.NewBlocks.Clear();
             foreach (var t in w.Teleports) Teleported(t);
             w.Teleports.Clear();
-            foreach (var a in w.AcidHits) { Noticed(a.X, a.Y); _vfx.Puff(a.X, a.Y + 3, 12, AcidC, 0, 36, .5f, Vfx.Mid); Sound.At("hiss", new Vector2(a.X, a.Y), .35f, .15f, .18f); }
+            foreach (var a in w.AcidHits) { Noticed(a.X, a.Y); if (Random.value < .5f) _vfx.Puff(a.X, a.Y + 3, 12, AcidC, 0, 36, .5f, Vfx.Mid); Sound.At("hiss", new Vector2(a.X, a.Y), .35f, .15f, .18f); }
             w.AcidHits.Clear();
+            Splashes();
             foreach (var a in w.FoamHits) _vfx.Puff(a.X + Random.Range(-6f, 6f), a.Y + Random.Range(-3f, 6f), Random.Range(16f, 30f), SteamC, 0, 12, Random.Range(.6f, 1.2f), Vfx.Mid, .4f);
             w.FoamHits.Clear();
             foreach (var a in w.FoamPuffs) _vfx.Puff(a.X, a.Y, 15, BlocksView.Bits(Mat.Foam), 0, 10, .45f, Vfx.Mid);
@@ -151,6 +152,43 @@ namespace Krotoboom.Game
                 else { _vfx.Splinters(p.x, p.y + 20, 4, Comic.Hex("6a5138"), 200, 16); _vfx.Puff(p.x, p.y + 10, 24, DustC); }
             _scenery.Lost.Clear();
         }
+
+        /// <summary>Acid and oil splash, oil gushes and catches fire, and so do those who are covered with it.</summary>
+        void Splashes()
+        {
+            var w = _world;
+            foreach (var s in w.Splats)
+            {
+                var at = new Vector2(s.X, s.Y); Noticed(s.X, s.Y);
+                bool acid = s.Kind == Liquid.Acid;
+                Sound.At("splat", at, Mathf.Clamp(.12f + s.Hard * .05f, .15f, .6f), .2f, .07f);
+                if (acid) Sound.At("hiss", at, .3f, .15f, .22f);
+                if (Random.value < .3f) _vfx.Drops(s.X, s.Y + 3, 2, 30 + s.Hard * 14, acid ? AcidC : OilC);
+                if (acid && Random.value < .22f) _vfx.Puff(s.X, s.Y + 4, 13, AcidC, 0, 36, .5f, Vfx.Mid);
+            }
+            w.Splats.Clear();
+            foreach (var g in w.Gushers)
+            {
+                Seen(g.VentX, g.VentY + 90); _followUser = false;
+                Sound.At("gush", new Vector2(g.VentX, g.VentY), 1f, .05f, .5f); Sound.Vibrate(220, .6f); _vfx.Shake = Mathf.Max(_vfx.Shake, .6f);
+                _vfx.Word("bulk", g.VentX, g.VentY + 150, 62, 4, 1.3f);
+            }
+            w.Gushers.Clear();
+            foreach (var o in w.OilLit)
+            {
+                Noticed(o.X, o.Y); Sound.At("ignite", new Vector2(o.X, o.Y), .8f, .12f, .3f);
+                if (Random.value < .5f) _vfx.Flames(o.X, o.Y + 6, 1, 26, 5);
+                if (Random.value < .2f) _light.Flash(new Vector2(o.X, o.Y + 10), 170, FireC, .4f, 1.2f);
+            }
+            w.OilLit.Clear();
+            foreach (var m in w.Torches)
+            {
+                Seen(m.X, m.Y + 40); Sound.At("ignite", new Vector2(m.X, m.Y + 30), 1f, .08f, .1f);
+                _vfx.Flames(m.X, m.Y + 26, 8, 34, 14); _vfx.Word("vuh", m.X, m.Y + 86, 42, 2); _light.Flash(new Vector2(m.X, m.Y + 30), 240, FireC, .5f, 1.5f);
+            }
+            w.Torches.Clear();
+        }
+        static readonly Color OilC = Comic.Hex("1d1822");
 
         static readonly Color LavaC = Comic.Hex("ff8a2a"), MarshC = Comic.Hex("9ccf5a");
 

@@ -3,21 +3,14 @@ using System.Collections.Generic;
 
 namespace Krotoboom.Core
 {
-    /// <summary>A drop of acid in the air.</summary>
-    public sealed class AcidDrop { public float X, Y, VX, VY, Amount; public Block From; }
-    /// <summary>A puddle of acid sinking into the ground.</summary>
-    public sealed class AcidPool { public float X, Y, Life; }
-
     /// <summary>
-    /// Acid: eats the blocks it lands on for a couple of turns, drips through to what is below them,
+    /// Acid: runs over what it is poured on and eats it for a turn or two, soaks through to what is below,
     /// etches pits in the ground and burns the moles that stand in it. Concrete, brick and steel go
     /// fast, wood slowly, glass hardly at all. Rain washes it away.
     /// </summary>
     public sealed partial class World
     {
-        public readonly List<AcidDrop> AcidDrops = new List<AcidDrop>();
-        public readonly List<AcidPool> AcidPools = new List<AcidPool>();
-        /// <summary>Drops that have just landed, for hiss and steam.</summary>
+        /// <summary>Where acid has just landed or is being neutralised, for hiss and steam.</summary>
         public readonly List<DigEvent> AcidHits = new List<DigEvent>();
 
         /// <summary>Hit points a block loses per second when it is covered in acid.</summary>
@@ -27,19 +20,16 @@ namespace Krotoboom.Core
             Mat.Wood => 2.4f, Mat.Stairs => 2.4f, Mat.Straw => 1.6f, Mat.Foam => 14f, Mat.Glass => 0.03f, _ => 5f,
         };
 
-        const float DropAmount = 0.3f;
+        const int FlaskDrops = 96, BarrelDrops = 60;
+        /// <summary>How long a drop goes on eating, on a block and on the ground.</summary>
+        const float AcidSeconds = 42f, GroundSeconds = 15f;
 
-        /// <summary>A flask or a barrel breaks: drops fly in all directions.</summary>
-        void SplashAcid(float x, float y, int count, float speed)
+        /// <summary>A flask or a barrel breaks: everything in it splashes away from what it hit.</summary>
+        void SplashAcid(float x, float y, int count, float speed, float vx, float vy)
         {
             foreach (var m in Moles)
                 if (m.Alive && BlastDistance(m, x, y) < 26f) Hurt(m, 8);
-            for (int i = 0; i < count; i++)
-            {
-                double a = Math.PI * (0.08 + 0.84 * (i + _rng.NextDouble()) / count);
-                float s = speed * (0.45f + 0.75f * (float)_rng.NextDouble());
-                AcidDrops.Add(new AcidDrop { X = x, Y = y + 5, VX = (float)Math.Cos(a) * s, VY = (float)Math.Sin(a) * s, Amount = DropAmount });
-            }
+            Spill(Liquid.Acid, x, y, count, speed, vx * 0.28f, vy * 0.1f);
         }
 
         // ---------------- soda foam ----------------
@@ -60,7 +50,14 @@ namespace Krotoboom.Core
                 if (dx * dx + dy * dy > rr * rr || DistanceTo(b, x, y) > r) continue;
                 b.Acid = 0; b.Burning = false; b.Foam = FoamSeconds;
             }
-            AcidPools.RemoveAll(p => (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 44f * 44f);
+            for (int i = DropCount - 1; i >= 0; i--)
+            {
+                ref var d = ref Drops[i];
+                if ((d.X - x) * (d.X - x) + (d.Y - y) * (d.Y - y) > 44f * 44f) continue;
+                if (d.Kind == Liquid.Acid) { if (AcidHits.Count < 12) AcidHits.Add(new DigEvent { X = d.X, Y = d.Y }); RemoveDrop(i); }
+                else { d.Fire = 0; d.Foam = FoamSeconds; }
+            }
+            foreach (var m in Moles) if ((m.Oil > 0 || m.Blaze > 0) && BlastDistance(m, x, y) < 40f) Wash(m);
             GroundFires.RemoveAll(f => (f.X - x) * (f.X - x) + (f.Y - y) * (f.Y - y) < 44f * 44f);
         }
 
@@ -68,6 +65,13 @@ namespace Krotoboom.Core
         public bool FireNear(Mole m, out float angle)
         {
             angle = 0; float best = 22f;
+            if (m.Blaze > 0) { angle = (float)Math.Atan2(-HandY, 34f * m.Facing); return true; }
+            for (int i = 0; i < DropCount; i++)
+            {
+                ref var d = ref Drops[i];
+                if (d.Fire <= 0 || Math.Abs(d.X - m.X) > 34f || Math.Abs(d.Y - m.Y) > 30f) continue;
+                angle = (float)Math.Atan2(d.Y - (m.Y + HandY), d.X - m.X); return true;
+            }
             foreach (var b in Blocks)
             {
                 if (b.Broken || !b.Burning) continue;
@@ -92,85 +96,107 @@ namespace Krotoboom.Core
                 if (d > 200f || b.Acid <= best) continue;
                 best = b.Acid; angle = (float)Math.Atan2(dy, dx);
             }
+            for (int i = 0; best <= 0 && i < DropCount; i++)
+            {
+                ref var d = ref Drops[i];
+                if (d.Kind == Liquid.Acid && Math.Abs(d.X - m.X) < 40f && Math.Abs(d.Y - m.Y) < 30f) { best = 1; angle = (float)Math.Atan2(d.Y - (m.Y + HandY), d.X - m.X); }
+            }
             return best > 0;
         }
 
         void StepAcid()
         {
-            for (int i = AcidDrops.Count - 1; i >= 0; i--)
+            bool tick = Tick % 30 == 0, rain = DouseChance > 0;
+            // How much of it lies on what.
+            foreach (var b in Blocks) { b.Soak = 0; if (b.Foam > 0) b.Foam -= Dt; }
+            bool dug = false; var pit = DirtyRect.Empty;
+            for (int i = DropCount - 1; i >= 0; i--)
             {
-                var d = AcidDrops[i];
-                d.VY -= G * Dt;
-                float dx = d.VX * Dt, dy = d.VY * Dt;
-                int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) / 2f));
-                bool gone = false;
-                for (int k = 0; k < n && !gone; k++)
+                ref var d = ref Drops[i];
+                if (d.Kind != Liquid.Acid) continue;
+                if (d.Y < WaterLevel) { RemoveDrop(i); continue; }
+                if (d.Speed2 > 1.6f && Bites(ref d)) { RemoveDrop(i); continue; }
+                var b = d.On >= 0 ? Blocks[d.On] : null;
+                if (b != null && b.Foam > 0) { d.Left -= Dt * 1.6f; if ((Tick + i) % 20 == 0) AcidHits.Add(new DigEvent { X = d.X, Y = d.Y }); }
+                else if (b != null) { b.Soak += d.Left; d.Left -= Dt / AcidSeconds; }
+                else if (d.On == OnGround && !(d.Life < 0.5f))
                 {
-                    d.X += dx / n; d.Y += dy / n;
-                    foreach (var m in Moles)
-                        if (m.Alive && Math.Abs(d.X - m.X) < Mole.HitHalfW && d.Y > m.Y && d.Y < m.Y + Mole.HitH) { Hurt(m, 3); gone = true; break; }
-                    if (gone) break;
-                    var b = BlockAt(d.X, d.Y, 1);
-                    if (b != null && b != d.From)
+                    d.Left -= Dt / GroundSeconds;
+                    if ((Tick + i * 41) % 160 == 0)                      // a shallow bite out of the ground, a bit to one side: basins, not shafts
                     {
-                        if (b.Foam <= 0) b.Acid = Math.Min(1.2f, b.Acid + d.Amount);
-                        gone = true;
-                    }
-                    else if (Mask.Solid((int)Math.Floor(d.X), (int)Math.Floor(d.Y)))
-                    {
-                        AcidPools.Add(new AcidPool { X = d.X, Y = d.Y + 2, Life = 4f + 14f * d.Amount });
-                        gone = true;
+                        float aside = ((float)_rng.NextDouble() * 2f - 1f) * 8f;
+                        var c = Mask.Carve((int)Math.Round(d.X + d.NY * aside), (int)Math.Round(d.Y - d.NX * aside), 7, 0.75f, 1);
+                        pit.Add(c); dug = true;
                     }
                 }
-                if (gone) AcidHits.Add(new DigEvent { X = d.X, Y = d.Y });
-                if (gone || d.Y < WaterLevel || AcidDrops.Count > 400) AcidDrops.RemoveAt(i);
+                else if (d.Crowd > 0) d.Left -= Dt / AcidSeconds * 0.5f;
+                if (rain) d.Left -= Dt / 14f;
+                if (d.Left < 0.12f) RemoveDrop(i);
             }
+            if (dug) { Mask.Crumble(pit); Dirty.Add(pit); GroundDirty.Add(pit); }
 
-            float wash = DouseChance > 0 ? 4f : 1f;
-            bool tick = Tick % 30 == 0;
             foreach (var b in Blocks)
             {
-                if (b.Foam > 0) b.Foam -= Dt;
-                if (b.Acid <= 0) continue;
-                if (b.Broken) { Drip(b, 3, b.Acid / 3f); b.Acid = 0; continue; } // the rest pours down through the hole
-                if (b.Y < WaterLevel) { b.Acid = 0; continue; }
+                if (b.Soak <= 0 && b.Acid <= 0) continue;
+                if (b.Broken || b.Y < WaterLevel) { b.Acid = 0; continue; }
+                float film = Math.Min(1.2f, b.Soak * 0.085f);
+                b.Acid = film > b.Acid ? Math.Min(film, b.Acid + 0.9f * Dt) : Math.Max(film, b.Acid - (rain ? 0.09f : 0.02f) * Dt);
                 DamageBlock(b, AcidRate(b.Mat) * Math.Min(1f, b.Acid) * Dt);
-                b.Eaten = Math.Min(1f, b.Eaten + Dt * 0.03f);
-                b.Acid = Math.Max(0, b.Acid - 0.012f * wash * Dt);
-                if (tick && b.Acid > 0.25f && _rng.NextDouble() < 0.22) { Drip(b, 1, 0.12f); b.Acid -= 0.06f; }
-            }
-
-            for (int i = AcidPools.Count - 1; i >= 0; i--)
-            {
-                var p = AcidPools[i];
-                p.Life -= Dt * wash;
-                if (!SolidAt(p.X, p.Y - 2)) p.Y -= 2f;
-                if (p.Life <= 0 || p.Y < WaterLevel) { AcidPools.RemoveAt(i); continue; }
-                if ((Tick + i * 7) % 24 == 0)
-                {
-                    var c = Mask.Carve((int)Math.Round(p.X), (int)Math.Round(p.Y) - 2, 5, 0.6f, 1);
-                    Dirty.Add(c); GroundDirty.Add(c);
-                }
+                b.Eaten = Math.Min(1f, b.Eaten + Dt * 0.03f * Math.Min(1f, b.Acid * 2f));
+                if (!tick || b.Acid <= 0.3f || b.Foam > 0) continue;
+                for (int k = 1 + (int)(b.Soak / 9f); k > 0; k--) if (_rng.NextDouble() < 0.3) SoakThrough(b);
             }
 
             if (!tick) return;
-            foreach (var m in Moles)
-            {
-                if (!m.Grounded || !Feels(m)) continue;
-                bool wet = false;
-                foreach (var p in AcidPools) if (Math.Abs(p.X - m.X) < 13f && Math.Abs(p.Y - m.Y) < 12f) { wet = true; break; }
-                if (!wet) { var b = BlockAt(m.X, m.Y - 3f, 2); wet = b != null && b.Acid > 0.15f; }
-                if (wet) Hurt(m, 2);
-            }
+            foreach (var m in Moles) if (m.Grounded && Feels(m) && InAcid(m)) Hurt(m, 2);
         }
 
-        /// <summary>Lets drops fall from the underside of a block.</summary>
-        void Drip(Block b, int count, float amount)
+        /// <summary>A drop that splashes against a mole burns it. No more than a bite in a while, however much rains down on it.</summary>
+        bool Bites(ref Drop d)
         {
-            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue;
-            for (int i = 0; i < b.Verts.Length; i++) { b.World(i, out float x, out float y); x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); }
-            for (int i = 0; i < count; i++)
-                AcidDrops.Add(new AcidDrop { X = x0 + (x1 - x0) * (float)_rng.NextDouble(), Y = b.Broken ? b.Y : y0 - 1f, Amount = amount, From = b });
+            foreach (var m in Moles)
+            {
+                if (!m.Alive || Math.Abs(d.X - m.X) > Mole.HitHalfW || d.Y < m.Y || d.Y > m.Y + Mole.HitH) continue;
+                if (Tick - m.Bitten < 5) return false;
+                m.Bitten = Tick; Hurt(m, 1);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Does it stand in acid, or on something that is wet with it?</summary>
+        public bool InAcid(Mole m)
+        {
+            for (int i = 0; i < DropCount; i++)
+            {
+                ref var d = ref Drops[i];
+                if (d.Kind == Liquid.Acid && Math.Abs(d.X - m.X) < 13f && d.Y > m.Y - 6f && d.Y < m.Y + 16f) return true;
+            }
+            return m.On != null && m.On.Acid > 0.4f;
+        }
+
+        /// <summary>One of the drops lying on a block comes out underneath.</summary>
+        void SoakThrough(Block b)
+        {
+            int from = DropCount == 0 ? 0 : _rng.Next(DropCount);
+            for (int k = 0; k < DropCount; k++)
+            {
+                int i = (from + k) % DropCount;
+                ref var d = ref Drops[i];
+                if (d.On != b.Id || d.Kind != Liquid.Acid || d.NY < 0.5f) continue;
+                // Through this block and through what it lies on, as long as there is a room below them.
+                float y = d.Y - Skin - 2f, end = y - 90f; Block under = b;
+                while (y > end)
+                {
+                    if (Distance(under, d.X, y, out _, out _) < Skin) { y -= 1f; continue; }
+                    var next = BlockAt(d.X, y - 2f, Skin);
+                    if (next == null || next == under) break;
+                    under = next; under.Acid = Math.Max(under.Acid, 0.35f); y -= 1f;
+                }
+                if (y <= end || SolidAt(d.X, y)) return;
+                d.Y = y; d.VX = d.VY = 0; d.On = InAir; d.Still = 0;
+                return;
+            }
         }
     }
 }

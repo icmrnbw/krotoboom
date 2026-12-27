@@ -9,20 +9,20 @@ namespace Krotoboom.Game
     /// Draws what flies, lies in wait, burns and flows: projectiles with their trails, mines, acid,
     /// flames on blocks and ground, harpoon lines, gas, whirls, the aiming marks and the plane.
     /// </summary>
-    public sealed class ShotView
+    public sealed partial class ShotView
     {
         sealed class Shown { public float OX, OY, T, Spin, Trail; public Spr S; public bool Seen; }
 
         readonly World _w;
         readonly Vfx _vfx;
-        readonly SpriteMesh _things, _fire, _aim, _plane, _low, _mist;
+        readonly SpriteMesh _things, _fire, _aim, _plane, _mist;
         readonly Dictionary<Projectile, Shown> _shown = new Dictionary<Projectile, Shown>();
         readonly List<Projectile> _gone = new List<Projectile>();
         /// <summary>Where a mole's weapon ends right now; shots start there.</summary>
         public Func<int, Vector2?> MuzzleOf;
 
         readonly Spr[] _flame = Comic.Set("flame", 4), _dust = Comic.Set("dust", 3), _rat = Comic.Set("shot_rat", 3), _foam = Comic.Set("foam", 3);
-        readonly Spr _foamInk = Comic.Get("foam_ink"), _drop = Comic.Get("drop"), _pool = Comic.Get("acidpool"), _bubble = Comic.Get("bubble"), _mine = Comic.Get("shot_mine"), _harpoon = Comic.Get("shot_harpoon"),
+        readonly Spr _foamInk = Comic.Get("foam_ink"), _bubble = Comic.Get("bubble"), _mine = Comic.Get("shot_mine"), _harpoon = Comic.Get("shot_harpoon"),
             _white = Comic.Get("white"), _disc = Comic.Get("disc"), _ember = Comic.Get("ember"), _dot = Comic.Get("aimdot"), _marker = Comic.Get("marker"), _ring = Comic.Get("ring"), _lines = Comic.Get("lines"),
             _planeSpr = Comic.Get("wp_plane"), _sat = Comic.Get("wp_satellite");
         static readonly Color32 White = SpriteMesh.White, Ink = Comic.Ink, Pale = Comic.Hex("f4e6c4"), AcidC = Comic.Hex("a6e03f"), GasC = Comic.Hex("a7ad3a"), Steam = Comic.Hex("cdbfa6"), Soot = Comic.Hex("6f6257"), Wisp = Comic.Hex("e6ffb0");
@@ -30,7 +30,8 @@ namespace Krotoboom.Game
         public ShotView(World w, Vfx vfx, Transform parent)
         {
             _w = w; _vfx = vfx;
-            _low = new SpriteMesh("Pools", parent, Comic.Mat("world"), Order.PropsFront);
+            _sheen = (x, y) => Sheen(x, y, .85f); _swirl = (x, y) => Sheen(x, y, .16f);
+            _wet = new SpriteMesh("Acid and oil", parent, Comic.Mat("fx"), Order.PropsFront + 2);
             _mist = new SpriteMesh("Marsh gas", parent, Comic.Mat("fx"), Order.PropsFront + 1);
             _things = new SpriteMesh("Shots", parent, Comic.Mat("world"), Order.Shots);
             _fire = new SpriteMesh("Fire", parent, Comic.Mat("fx"), Order.Shots + 1);
@@ -38,7 +39,7 @@ namespace Krotoboom.Game
             _plane = new SpriteMesh("Plane", parent, Comic.Mat("ui"), Order.Marks + 1);
         }
 
-        public void Destroy() { _mist.Destroy(); _low.Destroy(); _things.Destroy(); _fire.Destroy(); _aim.Destroy(); _plane.Destroy(); }
+        public void Destroy() { _mist.Destroy(); _wet.Destroy(); _things.Destroy(); _fire.Destroy(); _aim.Destroy(); _plane.Destroy(); }
 
         static Spr Picture(WeaponType t) => Comic.Get(t switch
         {
@@ -54,9 +55,10 @@ namespace Krotoboom.Game
         public void Update(float dt)
         {
             float t = Time.time;
-            _low.Clear(); _things.Clear(); _fire.Clear(); _mist.Clear();
+            _wet.Clear(); _things.Clear(); _fire.Clear(); _mist.Clear();
             Fires(t);
-            Acid(dt, t);
+            Liquids(dt, t);
+            Smeared(dt, t);
             foreach (var n in _w.Mines)
             {
                 _things.Add(_mine, n.X, n.Y - 1);
@@ -71,7 +73,7 @@ namespace Krotoboom.Game
             Gas(t);
             Whirls(dt, t);
             DrawPlane(dt);
-            _low.Flush(); _things.Flush(); _fire.Flush(); _mist.Flush();
+            _wet.Flush(); _things.Flush(); _fire.Flush(); _mist.Flush();
         }
 
         void Projectile(Projectile p, float dt, float t)
@@ -218,35 +220,6 @@ namespace Krotoboom.Game
         }
 
         static float Hash(int n) { unchecked { uint h = (uint)n * 374761393u + 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xffff) / 65535f; } }
-
-        // ---------------- acid ----------------
-
-        float _bub;
-        void Acid(float dt, float t)
-        {
-            foreach (var p in _w.AcidPools)
-            {
-                float k = Mathf.Clamp(.35f + p.Life * .06f, .35f, .8f);
-                _low.Add(_pool, p.X, p.Y - 1, 0, k * (Hash((int)p.X) > .5f ? 1 : -1), k * (1 + .06f * Mathf.Sin(t * 6 + p.X)), White);
-            }
-            foreach (var d in _w.AcidDrops)
-            {
-                float v = Mathf.Sqrt(d.VX * d.VX + d.VY * d.VY), k = 8 + 14 * Mathf.Min(.5f, d.Amount);
-                float a = v < 20 ? 0 : Mathf.Atan2(d.VY, d.VX) * Mathf.Rad2Deg - 90;
-                _fire.Add(_drop, d.X, d.Y, a, k, k * (1 + Mathf.Min(.5f, v * .001f)), AcidC);
-            }
-            _bub += dt;
-            if (_bub < .07f) return;
-            _bub = 0;
-            foreach (var b in _w.Blocks)
-                if (!b.Broken && b.Acid > .12f && UnityEngine.Random.value < .3f)
-                {
-                    b.World(UnityEngine.Random.Range(0, b.Verts.Length), out float vx, out float vy);
-                    float u = UnityEngine.Random.value, x = Mathf.Lerp(b.X, vx, u), y = Mathf.Lerp(b.Y, vy, u);
-                    _vfx.Puff(x, y, 6 + 6 * b.Acid, UnityEngine.Random.value < .5f ? AcidC : Steam, 0, 38, .6f, Vfx.Mid);
-                }
-            foreach (var p in _w.AcidPools) if (UnityEngine.Random.value < .12f) _vfx.Stamp(_bubble, p.X + UnityEngine.Random.Range(-9, 9), p.Y + 3, 0, 2.6f, .22f, AcidC, Vfx.Mid, 1.7f, 0, 14);
-        }
 
         // ---------------- ropes, gas, whirls ----------------
 

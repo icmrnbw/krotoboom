@@ -137,6 +137,7 @@ namespace Krotoboom.Game
             if (m.DigTime > 0) i.DigAngle = Mathf.Atan2(m.DigDY, m.DigDX * m.Facing) * Mathf.Rad2Deg;
             Surroundings(m, ref i);
             v.Mesh.Renderer.sortingOrder = active ? Order.Active : Order.Moles + m.Id % 7;
+            v.Oil = Mathf.MoveTowards(v.Oil, m.Oil, dt * 2.5f);
             v.Update(dt, ref i, _world.SolidAt);
             Cues.Play(v, _vfx, m.Facing, !_menu.Open);
         }
@@ -147,6 +148,7 @@ namespace Krotoboom.Game
             float cy = m.Y + 28, best = 900 * 900, fear = 0;
             Vector2 look = default; float lookW = 0;
             foreach (var g in _world.GroundFires) if (Mathf.Abs(g.X - m.X) < 15 && Mathf.Abs(g.Y - m.Y) < 26) i.InFire = true;
+            i.InFire |= m.Blaze > 0 || _world.OnFire(m);
             foreach (var g in _world.GasClouds) if ((g.X - m.X) * (g.X - m.X) + (g.Y - cy) * (g.Y - cy) < g.R * g.R) i.InGas = true;
             foreach (var p in _world.Projectiles)
             {
@@ -234,6 +236,13 @@ namespace Krotoboom.Game
             foreach (var g in _scenery.Glows) _light.Add(g.At, g.R, g.C, g.I);
             foreach (var b in _world.Blocks) if (!b.Broken && b.Burning) _light.Add(new Vector2(b.X, b.Y), 90f + b.Radius, FireC, 1f + .15f * Mathf.Sin(Time.time * 13f + b.Id));
             foreach (var g in _world.GroundFires) _light.Add(new Vector2(g.X, g.Y + 10), 78f, FireC, .9f);
+            for (int i = 0; i < _world.DropCount; i++)
+            {
+                ref var d = ref _world.Drops[i];
+                if (d.Fire > 0) { if (d.Above == 0 && i % 5 == 0) _light.Add(new Vector2(d.X, d.Y + 12), 88f, FireC, .55f); }
+                else if (d.Kind == Liquid.Acid && i % 9 == 0) _light.Add(new Vector2(d.X, d.Y + 4), 46f, AcidC, .4f);
+            }
+            foreach (var m in _world.Moles) if (m.Blaze > 0) _light.Add(new Vector2(m.X, m.Y + 30), 150f, FireC, 1.2f);
             foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
             foreach (var m in _world.Moles) if (m.Alive && !m.Drowned) _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 130f : 92f, new Color(1f, .95f, .75f), m == _active ? 1.25f : 1.1f);
         }
@@ -488,6 +497,8 @@ namespace Krotoboom.Game
         {
             if (Sound.I == null) return;
             float fires = 0; foreach (var g in _world.GroundFires) fires += Sound.I.Near(new Vector2(g.X, g.Y), out _);
+            for (int i = 0; i < _world.DropCount; i += 3) if (_world.Drops[i].Fire > 0) fires += .4f * Sound.I.Near(new Vector2(_world.Drops[i].X, _world.Drops[i].Y), out _);
+            foreach (var m in _world.Moles) if (m.Blaze > 0) fires += 2 * Sound.I.Near(new Vector2(m.X, m.Y), out _);
             int falling = 0; Block heavy = null;
             foreach (var b in _world.Blocks)
             {

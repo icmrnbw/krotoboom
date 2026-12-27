@@ -60,6 +60,7 @@ namespace Krotoboom.Tests
                     case "bye": yield return Bye(); break;
                     case "strike": yield return Strike(); break;
                     case "edges": yield return Edges(parts.Length > 1 ? parts[1] : ""); break;
+                    case "wet": yield return Wet(parts.Length > 1 ? parts[1] : ""); break;
                     case "posters": yield return Posters(); break;
                     case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
@@ -263,6 +264,59 @@ namespace Krotoboom.Tests
                     yield return Wait(1.6f); _gm.DebugZoom(300, new Vector3(x, at + 60)); yield return Wait(.1f); Shot(n + q + "1");
                 }
                 _gm.DebugZoom(5000, new Vector3(W * .5f, _gm.Map.Ground + 300)); yield return Wait(.2f); Shot(n + "w");
+            }
+        }
+
+        /// <summary>Acid and oil: a flask in a tower, barrels on a roof, pockets of oil that are blown open, moles covered with it.</summary>
+        IEnumerator Wet(string only)
+        {
+            bool Want(string n) => only == "" || System.Array.IndexOf(only.Split('+'), n) >= 0;
+            IEnumerator Watch(string name, float x, float y, float size, params float[] at)
+            {
+                float t = 0;
+                foreach (float s in at)
+                {
+                    while (t < s) { yield return null; t += 1 / 60f; }
+                    _gm.DebugZoom(size, new Vector3(x, y)); Shot($"wet_{name}{Mathf.RoundToInt(s * 100):0000}"); yield return null; t += 1 / 60f;
+                }
+            }
+            foreach (var (name, angle) in new[] { ("flask", .9f), ("wall", .2f) })
+            {
+                if (!Want(name)) continue;
+                yield return Fresh(Campaign.Days[7], false, 4); _gm.DebugFreezeTimer(); var m = _gm.ActiveMole;
+                _gm.DebugZoom(170, new Vector3(m.X + 60, m.Y - 20)); _gm.SimWorld.Fire(m, WeaponType.Acid, angle, .12f, 0);
+                yield return Watch(name, m.X + 60, m.Y - 20, 170, .15f, .4f, .7f, 1.1f, 2f, 4f, 8f, 16f);
+            }
+            if (Want("rain"))
+            {
+                yield return Fresh(Campaign.Days[7], false, 4); _gm.DebugFreezeTimer(); var foe = _gm.SimWorld.Moles.Find(q => q.Team != _gm.Team);
+                float top = 0; foreach (var b in _gm.SimWorld.Blocks) if (Mathf.Abs(b.X - foe.X) < 200) top = Mathf.Max(top, b.Y);
+                _gm.SimWorld.Call(_gm.ActiveMole, WeaponType.AcidRain, foe.X);
+                yield return Watch("rain", foe.X, top - 60, 300, 1.6f, 2f, 2.4f, 3f, 4f, 7f, 12f);
+            }
+            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 14 })
+            {
+                if (!Want("oil") && !Want("oil" + d)) continue;
+                yield return Fresh(Campaign.Days[d - 1], false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; var o = _gm.Map.Oil[0];
+                float up = o.Y; while (w.SolidAt(o.X, up) || up < o.Y + 40) up++;
+                _gm.DebugZoom(240, new Vector3(o.X, up + 60)); yield return Wait(.1f); Shot($"wet_oil{d:00}_0");
+                w.Explode(o.X + 14, up, 50, 45, 1f, 2f);
+                yield return Watch($"oil{d:00}_", o.X, up + 60, 240, .1f, .3f, .6f, 1f, 1.6f, 2.4f, 4f, 8f);
+            }
+            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 14 })
+            {
+                if (!Want("dig") && !Want("dig" + d)) continue;
+                yield return Fresh(Campaign.Days[d - 1], false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; var o = _gm.Map.Oil[0];
+                float up = o.Y; while (w.Mask.Solid((int)o.X, (int)up) || up < o.Y + 40) up++;
+                for (float y = up; y > o.Y; y -= 8) { var c = w.Mask.Carve((int)o.X, (int)y, 13, 1f, 2); w.Dirty.Add(c); w.GroundDirty.Add(c); }
+                yield return Watch($"dig{d:00}_", o.X, up + 60, 240, .1f, .3f, .6f, 1f, 1.6f, 2.4f, 4f, 8f);
+            }
+            if (Want("coat"))
+            {
+                yield return Fresh(Campaign.Days[2], false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; var m = _gm.ActiveMole;
+                for (int i = 0; i < 12; i++) w.Pour(Liquid.Oil, m.X - 20 + i * 4, m.Y + 70 + i * 3, 0, 0);
+                yield return Watch("coat", m.X, m.Y + 40, 110, .1f, .3f, .6f, 1.2f); w.SetAlight(m); yield return Watch("torch", m.X, m.Y + 40, 110, .1f, .3f, .6f, 1.2f, 2f);
+                w.Fire(m, WeaponType.Soda, -.4f, 1, 0); yield return Watch("soda", m.X, m.Y + 40, 110, .2f, .6f, 1.4f);
             }
         }
 

@@ -120,6 +120,24 @@ namespace Krotoboom.Game
         public void Shards(float x, float y, int n, Color c, float speed = 260, float size = 11) => Chunks(x, y, n, c, speed, size, 10, _shard);
         public void Splinters(float x, float y, int n, Color c, float speed = 260, float size = 20) => Chunks(x, y, n, c, speed, size, 12, _splinter);
 
+        /// <summary>Small drops flying up from a splash.</summary>
+        public void Drops(float x, float y, int n, float speed, Color c)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float a = R(.5f, 2.64f);
+                ref var p = ref New(_drop, x, y, R(.25f, .5f), R(5, 9), 0, Mode.Streak, Mid, c);
+                p.VX = Mathf.Cos(a) * speed * R(.5f, 1.2f); p.VY = Mathf.Sin(a) * speed * R(.6f, 1.3f); p.G = 620; p.SX = .7f;
+            }
+        }
+
+        /// <summary>One heavy drop that falls straight down.</summary>
+        public void Drip(float x, float y, float size, Color c)
+        {
+            ref var p = ref New(_drop, x, y, .7f, size, 0, Mode.Streak, Mid, c);
+            p.VY = -20; p.G = 520;
+        }
+
         /// <summary>A picture that appears at full size, holds for a moment and is gone.</summary>
         public void Stamp(Spr s, float x, float y, float deg, float k, float life, Color c, int layer = Mid, float grow = 1.15f, float vx = 0, float vy = 0)
         {

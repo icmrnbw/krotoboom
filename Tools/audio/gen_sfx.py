@@ -487,6 +487,26 @@ def _(i):
     for k in range(64): d = r.u(.07, .2); b = bubble(r, 90, 330, d); j = int(r.u(0, m - .25) * SR); x[j:j + len(b)] += b[:n - j] * r.u(.5, 1.5); q = int(.05 * SR); j += len(b) - 200; x[j:j + q] += (bp(r.n(.05), 500, 2600) * dec(.05, .009))[:max(0, min(q, n - j))] * r.u(.4, 1.6)
     return norm(sat(seamless(x + crackle(r, m, 12, 900, 6000)[:n] * .5, s), 1.3), .75)
 
+# ------------------------------------------------------------------ acid and oil
+
+@sound('splat', 'splat_2', 'splat_3')
+def _(i):
+    r = R(801 + i); s = .26; y = tv(r.n(s), (3000 - 500 * i, 420, .5), .9) * dec(s, .03, .0015) * 1.5
+    for k in range(5): d = r.u(.03, .07); f = r.u(240, 620); y = put(y, sine(f, f * r.u(1.4, 2.4), d) * np.hanning(int(d * SR)), .015 + .1 * r.u(0, 1), r.u(.2, .6))
+    return cut(norm(mix(y, (sat(sine(190 - 20 * i, 70, .1, .5) * dec(.1, .03), 2), 0, .7)), .8))
+@sound('gush')
+def _(i):
+    r = R(811); s = 2.9; t = T(s); press = np.interp(t, [0, .10, .22, 1.7, 2.3, s], [0, .5, 1, .8, .35, 0])
+    roar = tv(r.n(s), 500 + 1900 * press, .9) * press * 1.3; spray = bp(r.n(s), 2200, 9000) * press ** 2 * .35 * (1 + .6 * np.clip(lp(r.n(s), 14) / .03, -1, 2))
+    deep = sat(lp(r.n(s), 120) * 12 * press, 1.4) * .8; y = mix(roar, spray, deep, (sat(sine(130, 42, .5, .4) * dec(.5, .14), 3), .05, 1.1))
+    for k in range(60): at = .15 + 2.3 * r.u(0, 1); d = r.u(.03, .10); f = r.u(120, 520); y = put(y, sine(f, f * r.u(1.3, 2.2), d) * np.hanning(int(d * SR)), at, r.u(.1, .5))
+    return cut(sat(air(norm(y, 1), 500, 4) * .8, 1.7))
+@sound('ignite', 'ignite_2')
+def _(i):
+    r = R(821 + i); s = 1.0; t = T(s); e = np.interp(t, [0, .05 + .02 * i, .16, .45, s], [0, 1, .6, .22, 0])
+    y = tv(r.n(s), np.interp(t, [0, .06, .3, s], [300, 2600, 900, 400]), .8) * e * 1.8 + crackle(r, s, 60, 900, 7000) * .5 * np.interp(t, [0, .1, .3, s], [0, .3, 1, .1])
+    return cut(sat(norm(mix(y, (sat(sine(125 - 14 * i, 48, .5, .5) * dec(.5, .12, .02), 2.4), 0, .9)), 1), 1.8) * .92)
+
 LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):
     f, i = BANK[name]; x = np.asarray(f(i), float); assert np.isfinite(x).all(), name

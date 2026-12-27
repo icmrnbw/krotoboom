@@ -151,6 +151,22 @@ namespace Krotoboom.Core
             return dirty;
         }
 
+        /// <summary>Clears away the last crumbs: solid pixels with next to nothing around them.</summary>
+        public void Crumble(DirtyRect r)
+        {
+            int x0 = Math.Max(2, r.XMin - 1), x1 = Math.Min(Width - 3, r.XMax), y0 = Math.Max(2, r.YMin - 1), y1 = Math.Min(Height - 3, r.YMax);
+            for (int pass = 0; pass < 2; pass++)
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int i = y * Width + x;
+                        if ((Data[i] & Mat.TypeMask) == 0) continue;
+                        int n = 0;
+                        for (int oy = -2; oy <= 2; oy++) for (int ox = -2; ox <= 2; ox++) if ((Data[i + oy * Width + ox] & Mat.TypeMask) != 0) n++;
+                        if (n < 9) Data[i] = Mat.Air;
+                    }
+        }
+
         // ---------- Island detection ----------
 
         ulong[] _visited, _current;

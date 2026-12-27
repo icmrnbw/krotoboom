@@ -112,6 +112,19 @@ namespace Krotoboom.Core
             }
         }
 
+        /// <summary>A closed pocket in the ground, full of oil. After Paint, and well below the surface.</summary>
+        public void Oil(float cx, float cy, float rx, float ry)
+        {
+            float seed = (float)R.NextDouble() * 500f;
+            for (int y = Math.Max(4, (int)(cy - ry * 1.4f)); y <= Math.Min(H - 1, (int)(cy + ry * 1.4f)); y++)
+                for (int x = Math.Max(0, (int)(cx - rx * 1.4f)); x <= Math.Min(W - 1, (int)(cx + rx * 1.4f)); x++)
+                {
+                    float dx = (x - cx) / rx, dy = (y - cy) / ry, a = (float)Math.Atan2(dy, dx), r = 0.8f + 0.4f * Noise(seed + 5f + 2.2f * (float)Math.Cos(a)) + 0.24f * (Noise(seed + 60f + 3.1f * (float)Math.Sin(a)) - 0.5f);
+                    if (dx * dx + dy * dy < r * r) M.Data[y * W + x] = Mat.Air;
+                }
+            Map.Oil.Add(new OilPocket { X = cx, Y = cy, RX = rx, RY = ry });
+        }
+
         /// <summary>The first solid height below a point.</summary>
         public int Floor(float x, float from = -1)
         {

@@ -21,6 +21,9 @@ namespace Krotoboom.Core
         public float DigTime, DigDX, DigDY;   // digging a tunnel: seconds left and direction
         public int ClingTick = -9;            // last tick it climbed foam with its claws
         public int Singed = -1;               // last tick a burning block hurt it
+        public int Bitten = -99;              // last tick a drop of acid hurt it
+        public float Oil, Blaze;              // how black with oil it is, 0..1, and how many seconds it goes on burning
+        public float Scorched;                // seconds in which the last remains of burning oil cannot set it alight again
         public bool Climbing, Skidding, Gliding;
         public float Slide;                   // speed left from walking on ice
         public Block On;                      // the block it stands on, null on the ground
@@ -182,12 +185,15 @@ namespace Krotoboom.Core
             StepFire();
             StepGroundFires();
             StepGas();
+            StepLiquid();
             StepAcid();
+            StepOil();
             StepMines();
             StepKegs();
             StepVolley();
             StepWeather();
             Islands.RemoveAll(f => f.Done);
+            _dug = GroundDirty;
             if (!GroundDirty.IsEmpty) { _physics?.GroundChanged(GroundDirty); GroundDirty = DirtyRect.Empty; }
         }
 
@@ -208,7 +214,7 @@ namespace Krotoboom.Core
             if (Vortices.Count > 0) return "vortex";
             if (Tugs.Count > 0) return "tug";
             foreach (var g in GasClouds) if (!g.Marsh) return "gas";
-            foreach (var d in AcidDrops) if (d.From == null) return "acid";
+            if (waited < 7f && Flowing) return "liquid";
             foreach (var n in Mines) if (n.Beep >= 0) return "mine";
             foreach (var m in Moles)
             {
@@ -275,7 +281,7 @@ namespace Krotoboom.Core
                 else if (m.Alive && dir != 0)
                 {
                     if (!m.Skidding) m.Facing = dir;
-                    m.WalkAcc += m.Skidding ? m.Slide * Dt : dir * WalkSpeed * Dt;
+                    m.WalkAcc += m.Skidding ? m.Slide * Dt : dir * WalkSpeed * (1f - 0.3f * m.Oil) * Dt; // oil sticks
                     while (Math.Abs(m.WalkAcc) >= 1f)
                     {
                         int s = Math.Sign(m.WalkAcc); m.WalkAcc -= s;
@@ -435,6 +441,7 @@ namespace Krotoboom.Core
         {
             if (type == WeaponType.Skip || !Has(shooter.Team, type)) return null;
             Spend(shooter.Team, type);
+            if (type == WeaponType.Soda) Wash(shooter);          // the first puff goes over itself
             switch (type)
             {
                 case WeaponType.Dig: StartDig(shooter, angle); return null;
@@ -580,8 +587,8 @@ namespace Krotoboom.Core
             int r = Integrate(p, true);
             if (r == 1)
             {
-                if (p.Type == WeaponType.Acid) SplashAcid(p.X, p.Y, 12, 150f);
-                else if (p.Type == WeaponType.AcidBarrel) SplashAcid(p.X, p.Y, 10, 190f);
+                if (p.Type == WeaponType.Acid) SplashAcid(p.X, p.Y, FlaskDrops, 160f, p.VX, p.VY);
+                else if (p.Type == WeaponType.AcidBarrel) SplashAcid(p.X, p.Y, BarrelDrops, 190f, p.VX, p.VY);
                 else if (p.Type == WeaponType.Vacuum) Vortices.Add(new Vortex { X = p.X, Y = p.Y, Left = 0.8f });
                 else ExplodeAs(p.Type, p.X, p.Y);
                 if (p.Type == WeaponType.Cluster) SpawnBomblets(p);
@@ -745,6 +752,8 @@ namespace Krotoboom.Core
             ExplodeBlocks(x, y, radius, maxDamage, blockPower);
             ShakeMines(x, y, radius);
             LightMarshGas(x, y, radius);
+            BlastDrops(x, y, radius);
+            LightOil(x, y, radius * 1.1f + 12f);
 
             foreach (var isl in Mask.DetachIslands(cx, cy, radius))
             {

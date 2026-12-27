@@ -106,7 +106,8 @@ namespace Krotoboom.Core
         public BlockLayer Layer;
         public bool Burning;
         public float Charred;            // 0..1
-        public float Acid, Eaten;        // acid on it now, and how much it has been eaten away (0..1)
+        public float Acid, Eaten;        // how wet with acid it is now, and how much it has been eaten away (0..1)
+        public float Soak;               // drops of acid that touch it in this tick
         public float Foam;               // seconds of protection left from soda foam
         public float Grow = 1f;          // a bubble of building foam swelling up, 0..1
         public float Load, LoadSent, Standing, Bearing; // extra weight on building foam: moles, minus what the water carries

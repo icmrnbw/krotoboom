@@ -224,12 +224,20 @@ namespace Krotoboom.Game
             if (_phase != Phase.Curtain) return;
             _hud.Curtain.SetActive(false); _phase = Phase.Play;
             _movedAt = Time.time + .5f; // a look at the mole whose turn it is before the camera goes over to the enemies
-            if (!BotTurn && Settings.Hints && _world.Has(_team, WeaponType.Soda))
-            {
-                var mine = _world.Moles.FindAll(m => m.Alive && m.Team == _team);
-                string alarm = mine.Exists(m => _world.FireNear(m, out _)) ? "Горим! Содомёт погасит и не займёт ход" : mine.Exists(m => _world.AcidNear(m, out _)) ? "Кислота! Содомёт смоет и не займёт ход" : null;
-                if (alarm != null) { Say(alarm, 4.5f); _movedAt = Time.time + 3.4f; }
-            }
+            if (BotTurn || !Settings.Hints) return;
+            var mine = _world.Moles.FindAll(m => m.Alive && m.Team == _team);
+            string alarm = !_world.Has(_team, WeaponType.Soda) ? null : mine.Exists(m => _world.FireNear(m, out _)) ? "Горим! Содомёт погасит и не займёт ход"
+                : mine.Exists(m => _world.AcidNear(m, out _)) ? "Кислота! Содомёт смоет и не займёт ход" : mine.Exists(m => m.Oil > .4f) ? "Крот в нефти. Содомёт отмоет, пока никто не поджёг" : null;
+            if (alarm == null && _world.Wells.Count > 0 && Once("oil")) alarm = "Чёрные пятна под землёй это нефть. Взорви, и ударит фонтан";
+            if (alarm != null) { Say(alarm, 4.5f); _movedAt = Time.time + 3.4f; }
+        }
+
+        /// <summary>Something that is worth telling once in a lifetime: true the first time.</summary>
+        static bool Once(string what)
+        {
+            if (Coach.Off || PlayerPrefs.GetInt("told_" + what, 0) != 0) return false;
+            PlayerPrefs.SetInt("told_" + what, 1); PlayerPrefs.Save();
+            return true;
         }
 
         void Settle() { _phase = Phase.Settle; _settleTime = 0; _aiming = false; _aimPointer = int.MinValue; _hud.WeaponMenuGo.SetActive(false); }

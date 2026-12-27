@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Krotoboom.Core
 {
+    /// <summary>A hollow in the ground full of oil: its middle and how far it reaches.</summary>
+    public struct OilPocket { public float X, Y, RX, RY; }
+
     /// <summary>A place to fight in: the ground with the blocks to be built on it, water and where the moles stand.</summary>
     public sealed class GameMap
     {
@@ -19,6 +22,7 @@ namespace Krotoboom.Core
         public readonly List<SpawnPoint> Spawns = new List<SpawnPoint>();
         /// <summary>Mines lying in wait from the start.</summary>
         public readonly List<(float x, float y)> Mines = new List<(float, float)>();
+        public readonly List<OilPocket> Oil = new List<OilPocket>();
         /// <summary>Where a volcano spits from, and how far the water rises each time.</summary>
         public float CraterX, CraterY, FloodStep;
         /// <summary>Lava instead of water.</summary>
@@ -35,6 +39,7 @@ namespace Krotoboom.Core
         {
             var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space, Side = Side };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
+            foreach (var o in Oil) w.FillPocket(o.X, o.Y, o.RX, o.RY);
             return w;
         }
 
@@ -82,6 +87,7 @@ namespace Krotoboom.Core
             foreach (var l in old.Links) { var q = l; q.X += side; m.Links.Add(q); }
             for (int i = 0; i < Spawns.Count; i++) { var s = Spawns[i]; s.X += side; Spawns[i] = s; }
             for (int i = 0; i < Mines.Count; i++) Mines[i] = (Mines[i].x + side, Mines[i].y);
+            for (int i = 0; i < Oil.Count; i++) { var o = Oil[i]; o.X += side; Oil[i] = o; }
             if (CraterX > 0) CraterX += side;
             Mask = m; Back = back; Side += side;
             return this;

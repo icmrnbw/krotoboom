@@ -149,6 +149,38 @@ namespace Krotoboom.Game
             Tri(k, k + 1, k + 2);
         }
 
+        /// <summary>Four corners, each with its own colour.</summary>
+        public void Quad(Spr s, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 ca, Color32 cb, Color32 cc, Color32 cd)
+        {
+            if (_nv > 65000) return;
+            float u = (s.U0 + s.U1) * .5f, v = (s.V0 + s.V1) * .5f;
+            Room(4, 6);
+            int k = _nv;
+            Vert(a, u, v, ca); Vert(b, u, v, cb); Vert(c, u, v, cc); Vert(d, u, v, cd);
+            Tri(k, k + 1, k + 2); Tri(k, k + 2, k + 3);
+        }
+
+        /// <summary>The soft rim of a filled shape along one piece of its edge; the shape lies to the left of it.</summary>
+        public void Fringe(Spr s, Vector2 a, Vector2 b, Color32 c, float w)
+        {
+            float x = b.x - a.x, y = b.y - a.y, l = Mathf.Sqrt(x * x + y * y);
+            if (l < 1e-3f) return;
+            var o = new Vector2(y / l * w, -x / l * w);
+            var none = c; none.a = 0;
+            Quad(s, a, a + o, b + o, b, c, none, none, c);
+        }
+
+        /// <summary>A filled shape without dents.</summary>
+        public void Fan(Spr s, Vector2[] p, int n, Color32 c)
+        {
+            if (n < 3 || _nv > 65000) return;
+            float u = (s.U0 + s.U1) * .5f, v = (s.V0 + s.V1) * .5f;
+            Room(n, (n - 2) * 3);
+            int k = _nv;
+            for (int i = 0; i < n; i++) Vert(p[i], u, v, c);
+            for (int i = 2; i < n; i++) Tri(k, k + i - 1, k + i);
+        }
+
         // ---------------- pictures bent along a line ----------------
 
         static readonly float[] _len = new float[16];

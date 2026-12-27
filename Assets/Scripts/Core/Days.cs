@@ -151,6 +151,7 @@ namespace Krotoboom.Core
             k.Land(x => 330 + Rim(x, k.W, 210) + 40 * MapKit.Bump(x, 1100, 230), 40, 10);
             int a = k.Flat(300, 900), b = k.Flat(1300, 1900), c = k.Flat(960, 1240);
             k.Paint(40);
+            k.Oil(1100, c - 74, 66, 24);                        // what the mill really pumps
             var ours = k.Build(330, 690, a, B(Brick, Brick), B(Wood), true, Wood, 110, false); // the clever one of the three little pigs
             var theirs = k.Build(1510, 1870, b, B(Wood, Wood), B(Wood), false, Straw, 110, false);
             Bales(k, 810, a, 2); Bales(k, 1362, b, 2);
@@ -223,6 +224,7 @@ namespace Krotoboom.Core
             var trees = new List<float>();
             for (int i = 0; i < 6; i++) { float x = 520 + i * 330f + k.Rnd(-60, 60); if (!Near(at, x, 70)) { trees.Add(x); k.Flat(x - 15, x + 15, -1, 24); } }
             k.Paint(90);
+            for (int i = 0; i < l.Reds + l.Blues - 1; i += i == 1 ? 2 : 1) { float x = (at[i] + at[i + 1]) * .5f; k.Oil(x, Lowest(k, x, 70) - 58, 54, 22); }
             foreach (float x in trees) k.Tree(x, k.Rnd(150, 250), k.Rnd(-26, 26));
             var mines = new List<float>(at);
             for (int i = 0; i < 200 && mines.Count < at.Count + 11; i++)
@@ -234,6 +236,9 @@ namespace Krotoboom.Core
             return k.Map.Widen();
         }
 
+        /// <summary>The lowest point of the surface near an x.</summary>
+        static float Lowest(MapKit k, float x, float r) { float y = 1e9f; for (float d = -r; d <= r; d += 4) y = Math.Min(y, k.Top(x + d)); return y; }
+
         static bool Near(List<float> list, float x, float d) { foreach (float q in list) if (Math.Abs(q - x) < d) return true; return false; }
 
         // ---------------- 4. the powder works ----------------
@@ -244,6 +249,7 @@ namespace Krotoboom.Core
             k.Land(x => 330 + Rim(x, k.W, 240), 50, 10);
             int y = k.Flat(230, 2570, 350);
             k.Paint(70);
+            k.Oil(1010, y - 66, 60, 24); k.Oil(1790, y - 66, 60, 24); k.Oil(1400, y - 118, 92, 26);
             var ours = k.Build(270, 710, y, B(Brick, Brick), B(Concrete, Wood), true, 0, 0, false);
             k.Saw(Steel, 262, 718, (int)ours.Top, 64, 4, true);
             var theirs = k.Build(2090, 2530, y, B(Brick, Brick), B(Concrete, Wood), false, 0, 0, false);
@@ -277,6 +283,7 @@ namespace Krotoboom.Core
             int isle = k.Flat(1240, 1360, 306, 40);
             foreach (float x in new[] { 340f, 850f, 1750f, 2260f }) k.Flat(x - 150, x + 150, 252, 40);   // mud just above the water: whoever falls off gets dirty, not drowned
             k.Paint(30);
+            k.Oil(1300, isle - 62, 74, 24);
             int Stilts(float cx, int top)
             {
                 foreach (float x in new[] { cx - 146, cx, cx + 146 }) k.Pole(Wood, x - 10, k.Floor(x), x + 10, top - 22);
@@ -319,6 +326,7 @@ namespace Krotoboom.Core
             k.Cave(170, 802, 860, 940, 8); k.Cave(1540, 802, 2230, 940, 8); // upper ones
             k.Tunnel(31, (270, 540), (520, 800)); k.Tunnel(31, (2130, 540), (1880, 800));
             k.Fill(1160, 960, 1240, day + 40, Mat.Air);                     // the shaft
+            foreach (float q in new[] { 0f, 1f }) { k.Oil(q == 0 ? 300 : k.W - 300, 724, 56, 22); k.Oil(q == 0 ? 800 : k.W - 800, 1092, 66, 24); }   // over the galleries and over the hall
             var ours = k.Build(645, 1031, 330, B(Wood, Wood, Wood), B(Wood), true, 0, 0, true, true);
             var theirs = k.Build(1369, 1755, 330, B(Wood, Wood, Wood), B(Wood), false, 0, 0, true, true);
             foreach (float q in new[] { 667f, 1733f }) k.Box(Stone, q - 20, ours.Top, q + 20, ours.Top + 38);   // the stairs hang on the other end of that floor
@@ -440,6 +448,7 @@ namespace Krotoboom.Core
             // Shelves for the boulders.
             int up = k.Flat(20, 170, 700, 60); k.Flat(2630, 2780, 700, 60);
             k.Paint(60);
+            k.Oil(1020, y - 68, 62, 24); k.Oil(1780, y - 68, 62, 24); k.Oil(1400, y - 78, 74, 26);
             // The slabs taper towards the foot and are lighter than they look: any good hit sends the row down.
             for (int i = 0; i < 13; i++)
             {
@@ -469,6 +478,7 @@ namespace Krotoboom.Core
             k.Land(x => 330 + Rim(x, k.W, 220), 40, 10);
             int y = k.Flat(230, 2370, 340);
             k.Paint(60); k.Map.Horizon = "front_fair";
+            k.Oil(1300, y - 74, 80, 26); k.Oil(1010, y - 66, 50, 22); k.Oil(1590, y - 66, 50, 22);
             const float R = 226; float cx = 1300, cy = y + R + 74;
             // Legs in depth, the hub on one bolt.
             int leg = k.Strut(Steel, cx - 170, y, cx, cy + 6, 24, 16), leg2 = k.Bolt(k.Strut(Steel, cx + 170, y, cx, cy + 6, 24, 16), leg);
@@ -568,6 +578,7 @@ namespace Krotoboom.Core
             int y = k.Flat(230, 975, 600, 22);
             k.Paint(80);
             k.Fill(975, 200, 1015, 592, Mat.Stone); // the quay
+            k.Oil(840, y - 92, 84, 26);              // runs out into the sea when somebody finds it
             var keep = k.Build(260, 650, y, B(Stone, Stone, Brick), B(Concrete, Wood, Concrete), true, 0, 0);
             k.Merlons(Stone, keep);
             var wall = k.Build(690, 950, y, B(Stone), B(Concrete), true, 0, 0);

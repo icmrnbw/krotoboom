@@ -183,8 +183,8 @@ namespace Krotoboom.Tests
             for (; t < 60 * 45 && settled < 40; t++)
             {
                 w.Step(null, 0, false, false);
-                marks += w.Explosions.Count + w.Beams.Count + w.Arcs.Count + w.Digs.Count + w.Bounces.Count + w.Splashes.Count + w.AcidHits.Count + w.NewBlocks.Count + w.Mines.Count + (type == WeaponType.Club ? 1 : 0) + (type == WeaponType.Flamethrower ? w.Projectiles.Count : 0);
-                w.Explosions.Clear(); w.Beams.Clear(); w.Arcs.Clear(); w.Digs.Clear(); w.Bounces.Clear(); w.Splashes.Clear(); w.AcidHits.Clear();
+                marks += w.Explosions.Count + w.Beams.Count + w.Arcs.Count + w.Digs.Count + w.Bounces.Count + w.Splashes.Count + w.AcidHits.Count + w.Splats.Count + w.NewBlocks.Count + w.Mines.Count + (type == WeaponType.Club ? 1 : 0) + (type == WeaponType.Flamethrower ? w.Projectiles.Count : 0);
+                w.Explosions.Clear(); w.Beams.Clear(); w.Arcs.Clear(); w.Digs.Clear(); w.Bounces.Clear(); w.Splashes.Clear(); w.AcidHits.Clear(); w.Splats.Clear();
                 if (t == 60 * 12) UnityEngine.Debug.Log($"[{type}] still busy at 12 s: {Busy(w)}");
                 settled = w.IsSettled() ? settled + 1 : 0;
             }
@@ -365,7 +365,7 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 40; i++) w.Step(m, i < 20 ? -1 : 1, false, false);
             Go(w, 12f);
             int wet = 0; foreach (var b in w.Blocks) if (b.Acid > 0) wet++;
-            UnityEngine.Debug.Log($"[Acid] {Materials.Name(floor.Mat)} hp {hp:F0} -> {floor.Hp:F0}, {wet} blocks wet, {w.AcidPools.Count} pools, mole hp {m.Hp}");
+            UnityEngine.Debug.Log($"[Acid] {Materials.Name(floor.Mat)} hp {hp:F0} -> {floor.Hp:F0}, {wet} blocks wet, {w.DropCount} drops, mole hp {m.Hp}");
             Assert.That(floor.Hp, Is.LessThan(hp - 40), "eaten little by little");
             Assert.That(wet, Is.GreaterThan(1), "it spreads to other blocks");
             Go(w, 90f);
@@ -387,7 +387,7 @@ namespace Krotoboom.Tests
             Assert.That(floor.Acid, Is.EqualTo(0), "washed off"); Assert.That(floor.Foam, Is.GreaterThan(0));
             float left = floor.Hp;
             Assert.That(left, Is.LessThan(hp), "what is eaten stays eaten");
-            w.AcidDrops.Add(new AcidDrop { X = m.X + m.Facing * 30, Y = m.Y + 20, Amount = 0.5f });
+            for (int i = 0; i < 6; i++) w.Pour(Liquid.Acid, m.X + m.Facing * 30, m.Y + 14 + i * 5, 0, 0);
             Go(w, 1f);
             Assert.That(floor.Acid, Is.EqualTo(0), "the foam keeps new acid away");
             Assert.That(w.Left(0, WeaponType.Soda), Is.EqualTo(1));

@@ -100,7 +100,7 @@ namespace Krotoboom.Core
                     }
                 }
             }
-            if (burns) LightMarshGas(x0, y0, x0 + dx * d, y0 + dy * d);
+            if (burns) { LightMarshGas(x0, y0, x0 + dx * d, y0 + dy * d); LightOil(x0, y0, x0 + dx * d, y0 + dy * d); }
             foreach (var kv in hitBlocks)
             {
                 var b = kv.Key;
