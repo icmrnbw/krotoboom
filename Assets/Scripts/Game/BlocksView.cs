@@ -172,7 +172,7 @@ namespace Krotoboom.Game
                     var b = it.B;
                     if (it.Gone) continue;
                     if (b.Broken) { it.Gone = true; g.Dirty = true; continue; }
-                    if (it.X == b.X && it.Y == b.Y && it.A == b.Angle && Mathf.Abs(it.Dmg - b.Damage01) < .004f && Mathf.Abs(it.Char - b.Charred) < .004f && Mathf.Abs(it.Acid - b.Acid) < .004f
+                    if (it.X == b.X && it.Y == b.Y && it.A == b.Angle && Mathf.Abs(it.Dmg - b.Damage01) < .004f && Mathf.Abs(it.Char - b.Soot) < .004f && Mathf.Abs(it.Acid - b.Acid) < .004f
                         && Mathf.Abs(it.Soda - b.Foam) < .2f && it.Eaten == b.Eaten) continue;
                     g.Dirty = true;
                 }
@@ -185,7 +185,7 @@ namespace Krotoboom.Game
                 var b = it.B;
                 if (b.Broken) continue;
                 int s = b.Damage01 > .66f ? 2 : b.Damage01 > .28f ? 1 : 0;
-                float k = 1f - .72f * Mathf.Min(1f, b.Charred * 1.2f);
+                float k = 1f - .72f * Mathf.Min(1f, b.Soot * 1.2f);
                 _stairMesh.Add(it.Turned ? _stairR[s] : _stairL[s], b.X, b.Y, b.Angle * Mathf.Rad2Deg, 1, 1, new Color(k, k * .97f, k * .94f));
             }
             _stairMesh.Flush();
@@ -257,7 +257,7 @@ namespace Krotoboom.Game
                 var b = it.B; float a = b.Angle * Mathf.Rad2Deg, x = b.X + it.PX * b.C - it.PY * b.S, y = b.Y + it.PX * b.S + it.PY * b.C;
                 if (b.Chute) { _hanging.Add(b); _thingsFront.Add(_chute, b.X, b.Y, a * .6f + 3.5f * Mathf.Sin(t * 2.3f + b.Id), 1, 1, SpriteMesh.White); }
                 else if (_hanging.Count > 0 && _hanging.Contains(b)) Let(b);
-                float k = (1f - .72f * Mathf.Min(1f, b.Charred * 1.2f)) * (1f - .22f * b.Damage01) * (b.Background ? .9f : 1f);
+                float k = (1f - .72f * Mathf.Min(1f, b.Soot * 1.2f)) * (1f - .22f * b.Damage01) * (b.Background ? .9f : 1f);
                 var c = new Color(k, k * .98f, k * .95f);
                 if (b.Acid > .05f) c = Color.Lerp(c, new Color(.66f * k, .95f * k, .36f * k), Mathf.Clamp01(b.Acid) * .85f);
                 if (b.Foam > 0) c = Color.Lerp(c, new Color(.96f, 1f, 1f), Mathf.Clamp01(b.Foam / 6f) * .5f);
@@ -302,7 +302,7 @@ namespace Krotoboom.Game
                     float g = b.Grow, r = b.Radius * (g < 1 ? 1.16f * Mathf.Sin(g * 1.95f) / Mathf.Sin(1.95f) * Mathf.Min(1, g * 2.2f + .25f) - .16f * g : 1f);
                     float a = b.Angle * Mathf.Rad2Deg;
                     if (pass == 0) { float q = (r + 2.1f) / (57f / 65f); _foamMesh.Add(_foamInk, b.X, b.Y, a, q, q, SpriteMesh.White); continue; }
-                    float k = 1f - .8f * Mathf.Min(1f, b.Charred * 1.3f + b.Damage01 * .25f), s = (r + .4f) / (49f / 65f);
+                    float k = 1f - .8f * Mathf.Min(1f, b.Soot * 1.3f + b.Damage01 * .25f), s = (r + .4f) / (49f / 65f);
                     Color c = b.Acid > .1f ? new Color(.78f * k, .95f * k, .55f * k) : new Color(k, k * .98f, k * .95f);
                     // The picture keeps its light side up whatever way the bubble rolls: only a nudge of the real turn.
                     _foamMesh.Add(_foamSpr[b.Id % 3], b.X, b.Y, Mathf.Clamp(Mathf.DeltaAngle(0, a), -35, 35) * .5f, s, s, c);
@@ -319,7 +319,7 @@ namespace Krotoboom.Game
             {
                 if (it.Gone) continue;
                 var b = it.B;
-                it.X = b.X; it.Y = b.Y; it.A = b.Angle; it.Dmg = b.Damage01; it.Char = b.Charred; it.Acid = b.Acid; it.Soda = b.Foam; it.Eaten = b.Eaten;
+                it.X = b.X; it.Y = b.Y; it.A = b.Angle; it.Dmg = b.Damage01; it.Char = b.Soot; it.Acid = b.Acid; it.Soda = b.Foam; it.Eaten = b.Eaten;
                 float c = Mathf.Cos(b.Angle), s = Mathf.Sin(b.Angle);
                 Vector4 k = default;
                 for (int i = 0; i < 4; i++)

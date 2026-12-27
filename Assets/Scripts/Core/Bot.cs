@@ -71,8 +71,9 @@ namespace Krotoboom.Core
 
         /// <param name="recent">What it has used in its last turns: it likes a change.</param>
         /// <param name="day">Day of the campaign; the later, the more weapons it knows.</param>
-        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99)
-            => new Bot(w, me, rng, day, recent, aimError).Think(aimError, allowWalk);
+        /// <param name="opening">The first turns of a free fight, where everything lies ready from the start: nobody wants to lose before he has had a shot.</param>
+        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99, bool opening = false)
+            => new Bot(w, me, rng, day, recent, aimError, opening).Think(aimError, allowWalk);
 
         readonly World _w; readonly Mole _me; readonly Random _rng;
         readonly float _error;                             // how badly it aims: it knows that a rifle far away is a lottery
@@ -86,7 +87,7 @@ namespace Krotoboom.Core
         readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
         float _worth = float.MinValue;                     // the best that any shot from here would do, likes aside
 
-        Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent, float error)
+        Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent, float error, bool opening = false)
         {
             _w = w; _me = me; _rng = rng; _error = error;
             _best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Facing > 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
@@ -95,6 +96,7 @@ namespace Krotoboom.Core
             {
                 var t = (WeaponType)i; float like = 0.72f + 0.56f * (float)rng.NextDouble();
                 if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild || t == WeaponType.Nuke && !great || t == WeaponType.Teleport && me.Iron) like = 0;
+                if (opening && t is WeaponType.MegaBomb or WeaponType.Orbital or WeaponType.Nuke) like = 0;
                 _taste[i] = day >= Since(t) && w.Has(me.Team, t) ? like : 0;
             }
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;

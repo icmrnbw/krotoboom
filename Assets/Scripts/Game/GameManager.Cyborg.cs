@@ -18,6 +18,7 @@ namespace Krotoboom.Game
         // ---------------- when the crate comes ----------------
 
         int _crateRound, _crateFirst, _crateFor;     // in which round it comes (0 = not at all), who moves next then, whom it should rather be near to (-1 = see below)
+        int _crateFree;                              // before this many turns the computer keeps its paws off it
         int _crateTries, _crateTried;                // how many times a place may still be looked for, and after which turn that was done last
         bool _crateCame, _crateHung, _crateOut;      // it has come in this match; it hangs on its parachute; it is somewhere on the map
         Vector2 _crateAt; World.DropSpot _crateSpot;
@@ -74,6 +75,7 @@ namespace Krotoboom.Game
             var at = _dropTask.IsFaulted ? default : _dropTask.Result; _dropTask = null;
             if (_phase != Phase.Settle || !_world.DropCrate(at)) { if (--_crateTries <= 0) _crateRound = 0; return; }
             _crateRound = 0; _crateSpot = at;
+            _crateFree = _crateFor == 0 ? _turns[0] + _turns[1] + 5 : 0;                        // a present is a present: there are three turns to find out what it is
             _crateCame = _crateHung = _crateOut = true;
             if (_setup.Crate < 0) { PlayerPrefs.SetInt("crate_met", 1); PlayerPrefs.SetInt("crate_dry", 0); PlayerPrefs.Save(); }
             _hud.Announce("ЯЩИК С КИБОРГОМ", IronC); _followUser = false; Seen(_world.Crate.X, _world.Crate.Y);
@@ -140,15 +142,18 @@ namespace Krotoboom.Game
 
         // ---------------- setting him down ----------------
 
+        bool _ghostHeld; Vector2 _ghostOff;     // he stays where he is on the screen while the camera comes closer: the second tap hits the same place
         MoleView _ghost; bool _ghostOn; float _ghostX, _ghostY, _builtAt = -99;
 
         /// <summary>The first tap shows him there, the second one on the same place leaves him there for good.</summary>
         void TryIron(float x, float y)
         {
-            float near = Mathf.Max(40, _cam.orthographicSize * .14f);
-            if (_ghostOn && Mathf.Abs(x - _ghostX) < near && y > _ghostY - near && y < _ghostY + 60 + near) { SetIron(_ghostX, _ghostY + 2); return; }
-            if (!_world.IronSpot(x, y, out float fx, out float fy)) { NoPlace(x, y); return; }
+            float near = Mathf.Max(40, _cam.orthographicSize * .14f); bool fits = _world.IronSpot(x, y, out float fx, out float fy);
+            // The same place once more: a finger on him, or anywhere over him, so that he would come down where he stands already.
+            if (_ghostOn && (Mathf.Abs(x - _ghostX) < near && y > _ghostY - near && y < _ghostY + 60 + near || fits && Mathf.Abs(fx - _ghostX) < near && Mathf.Abs(fy - _ghostY) < 12)) { SetIron(_ghostX, _ghostY + 2); return; }
+            if (!fits) { NoPlace(x, y); return; }
             _ghostOn = true; _ghostX = fx; _ghostY = fy; Sound.Ui("select", .7f);
+            _ghostHeld = true; _ghostOff = (new Vector2(fx, fy) - _at) / _cam.orthographicSize;
         }
 
         void NoPlace(float x, float y) { Say("Здесь ему не встать"); Sound.Ui("deny"); _vfx.Ring(x, y, 60, 20, .3f, Comic.Red, Vfx.Top); }

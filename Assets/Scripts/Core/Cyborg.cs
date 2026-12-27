@@ -183,7 +183,7 @@ namespace Krotoboom.Core
         public bool IronSpot(float x, float y, out float fx, out float fy)
         {
             fx = (float)Math.Round(x); fy = (float)Math.Round(y);
-            if (x < Mole.HitHalfW + 4 || x > Mask.Width - Mole.HitHalfW - 4 || y < WaterLevel - 4f || y > Mask.Height + 400f) return false;
+            if (x < Brink + 4 || x > Mask.Width - Brink - 4 || y < WaterLevel - 4f || y > Mask.Height + 400f) return false;
             for (int up = 0; up < 46 && BoxHit(fx, fy); up += 2) fy += 2f;      // the finger is on the floor itself
             if (BoxHit(fx, fy)) return false;
             while (fy > WaterLevel && !BoxHit(fx, fy - 1f)) fy -= 1f;

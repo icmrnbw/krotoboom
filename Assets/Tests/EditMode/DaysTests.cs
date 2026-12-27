@@ -12,15 +12,16 @@ namespace Krotoboom.Tests
     {
         static readonly int[] All = Enumerable.Range(1, Campaign.Days.Length).ToArray();
 
-        internal static World Open(int day, int seed, out GameMap map, out LevelDef l, List<BlockSpec> specs = null)
+        /// <param name="free">A free fight: everybody has a hundred lives and all the weapons from the start.</param>
+        internal static World Open(int day, int seed, out GameMap map, out LevelDef l, List<BlockSpec> specs = null, bool free = false)
         {
             l = Campaign.Days[day - 1];
             map = l.Build(seed, l);
             specs?.AddRange(map.Mask.BlockSpecs);
             var w = Phys.Attach(map.Open());
             var n = new int[2];
-            foreach (var s in map.Spawns) { var m = w.AddMole(s.Team, "m" + w.Moles.Count, s.X, s.Y); m.Hp = l.Hp(s.Team, n[s.Team]++); }
-            l.Arm(w);
+            foreach (var s in map.Spawns) { var m = w.AddMole(s.Team, "m" + w.Moles.Count, s.X, s.Y); if (!free) m.Hp = l.Hp(s.Team, n[s.Team]++); }
+            if (!free) l.Arm(w); else if (l.NoSky) w.Supply(WeaponType.Nuke, 0);
             return w;
         }
 
@@ -86,10 +87,10 @@ namespace Krotoboom.Tests
             for (int t = 0; t < 60 * 20; t++)
             {
                 w.Step(a, t < 600 ? -1 : 0, t < 600 && t % 90 == 0, false);
-                foreach (var m in w.Moles) Assert.That(m.X, Is.InRange(Mole.HalfW - 1f, W - Mole.HalfW), m.Name);
+                foreach (var m in w.Moles) Assert.That(m.X, Is.InRange(World.Brink - 1f, W - World.Brink), m.Name);
             }
             foreach (var m in w.Moles) Assert.That(m.Alive && !m.Drowned && m.Grounded, $"{m.Name} at {m.X:0},{m.Y:0}");
-            Assert.That(a.X, Is.LessThan(20), "it did get to the edge");
+            Assert.That(a.X, Is.LessThan(World.Brink + 14), "it did get to the edge");
         }
 
         [Test]
@@ -237,22 +238,24 @@ namespace Krotoboom.Tests
         }
 
         /// <summary>What the computer's n-th turn does to itself, were it the first shot of the day: hp lost by its own moles, by the others, own moles dead.</summary>
-        static (int own, int foe, int dead, WeaponType used, string said) OneTurn(int day, int seed, int turn)
+        /// <param name="nerve">Not the campaign but a free fight against the computer in this temper.</param>
+        static (int own, int foe, int dead, WeaponType used, string said, int lost) OneTurn(int day, int seed, int turn, int nerve = -1)
         {
-            var w = Open(day, seed, out _, out var l); var rng = new Random(seed * 100 + day);
+            var w = Open(day, seed, out _, out var l, null, nerve >= 0); var rng = new Random(seed * 100 + day);
+            var (error, like, knows) = nerve < 0 ? (l.BotError, day, day) : Bot.Temper(nerve);
             for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
             var list = w.Moles.FindAll(m => m.Team == 1); var me = list[seed % list.Count];
             for (int i = 0; i < turn; i++) w.TakeTurn(1);
             w.Wind = w.Airless ? 0 : rng.Next(-6, 7);
             int Hp(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => Math.Max(0, m.Hp)); int own = Hp(1), foe = Hp(0);
-            float miss = Bot.AimError(l.BotError, day, turn), walked = me.X; int walks = 0;
-            var plan = Bot.Plan(w, me, rng, miss, true, null, day);
-            for (; plan.WalkDir != 0; plan = Bot.Plan(w, me, rng, miss, ++walks < 2, null, day))   // the way GameManager.Bot does it
+            float miss = Bot.AimError(error, like, turn), walked = me.X; int walks = 0; bool opening = nerve >= 0 && turn < 3;
+            var plan = Bot.Plan(w, me, rng, miss, true, null, knows, opening);
+            for (; plan.WalkDir != 0; plan = Bot.Plan(w, me, rng, miss, ++walks < 2, null, knows, opening))   // the way GameManager.Bot does it
             {
                 float x = me.X;
                 for (int i = 0, still = 0; i < 210 && still <= 10 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) { w.Step(me, plan.WalkDir, false, false); Clear(w); still = Math.Abs(me.X - x) < .01f ? still + 1 : 0; x = me.X; }
                 for (int i = 0; i < 90 && !me.Grounded; i++) w.Step(null, 0, false, false);
-                if (!me.Alive) return (own - Hp(1), 0, 1, WeaponType.Skip, $"{day}/{seed} died walking");
+                if (!me.Alive) return (own - Hp(1), 0, 1, WeaponType.Skip, $"{day}/{seed} died walking", 0);
             }
             string seen = $" {me.Id} at {walked:0}->{me.X:0},{me.Y:0} angle {plan.Angle * 57.3f:0} power {plan.Power:0.00} score {plan.Score:0} aims at {plan.HitX:0},{plan.HitY:0}" + (w.SimulateShot(me, plan.Weapon, plan.Angle, plan.Power, 3, out float sx, out float sy) ? $" would fall at {sx:0},{sy:0}" : " flies away");
             me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
@@ -261,7 +264,31 @@ namespace Krotoboom.Tests
             for (int t = 0, calm = 0; t < 60 * 18 && calm < 40; t++) { w.Step(null, 0, false, false); Clear(w); calm = w.IsSettled(t / 60f) ? calm + 1 : 0; }
             foreach (var m in w.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
             int dead = list.Count(m => !m.Alive);
-            return (own - Hp(1), foe - Hp(0), dead, plan.Weapon, $"{day}/{seed}/{turn} {plan.Weapon} own -{own - Hp(1)} foe -{foe - Hp(0)} dead {dead}{seen}");
+            int lost = w.Moles.Count(m => m.Team == 0 && !m.Alive);
+            return (own - Hp(1), foe - Hp(0), dead, plan.Weapon, $"{day}/{seed}/{turn} {plan.Weapon} own -{own - Hp(1)} foe -{foe - Hp(0)} dead {dead} killed {lost}{seen}", lost);
+        }
+
+        /// <summary>In a free fight everything lies ready from the start, but the computer does not end it before the player has had a shot.</summary>
+        [Test, Timeout(300000)]
+        public void ItsFirstTurnIsNotTheLast([Values(1, 13)] int day)
+        {
+            var all = Enumerable.Range(1, 12).Select(s => OneTurn(day, s, 1, 2)).ToList();
+            TestContext.Out.WriteLine(string.Join("; ", all.Select(a => a.said)));
+            Assert.That(all.Any(a => a.used is WeaponType.MegaBomb or WeaponType.Orbital or WeaponType.Nuke), Is.False);
+            Assert.That(all.Max(a => a.lost), Is.LessThan(3), "nobody is left");
+        }
+
+        /// <summary>For the eye: what the very first shot of a free fight costs the player when the computer has it. KROTO_FIRST = number of tries, KROTO_NERVE = its temper.</summary>
+        [Test, Timeout(900000)]
+        public void WhatItsFirstTurnCosts([ValueSource(nameof(All))] int day)
+        {
+            if (!int.TryParse(Environment.GetEnvironmentVariable("KROTO_FIRST"), out int n)) Assert.Ignore("set KROTO_FIRST");
+            int nerve = int.TryParse(Environment.GetEnvironmentVariable("KROTO_NERVE"), out int v) ? v : 1;
+            var all = Enumerable.Range(1, n).Select(s => OneTurn(day, s, 1, nerve)).ToList();
+            string said = $"day {day}, temper {nerve}: the first turn costs {all.Average(a => a.foe):0} hp, half of all in {all.Count(a => a.foe >= 150)}/{n}; a mole in {all.Count(a => a.lost > 0)}, two in {all.Count(a => a.lost > 1)}, all in {all.Count(a => a.lost > 2)}; own -{all.Average(a => a.own):0}";
+            said += "; worst: " + string.Join(", ", all.OrderByDescending(a => a.foe).Take(6).Select(a => $"{a.used} -{a.foe} ({a.lost})"));
+            if (Environment.GetEnvironmentVariable("KROTO_TALK") != null) said += " [" + string.Join("; ", all.Where(a => a.foe >= 100).Select(a => a.said)) + "]";
+            TestContext.Out.WriteLine(said);
         }
 
         /// <summary>It lives among its own powder and under its own roofs: the first shots must not bring them down on it.</summary>

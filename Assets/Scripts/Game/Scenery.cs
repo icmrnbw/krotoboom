@@ -743,7 +743,7 @@ namespace Krotoboom.Game
             for (int i = _bulbAt.Count - 1; i >= 0; i--)
             {
                 var q = _bulbAt[i]; var b = q.B;
-                if (b.Broken || b.Charred > .4f) { _bulbAt.RemoveAt(i); continue; }
+                if (b.Broken || b.Soot > .4f) { _bulbAt.RemoveAt(i); continue; }
                 float x = b.X + q.X * b.C - q.Y * b.S, y = b.Y + q.X * b.S + q.Y * b.C;
                 bool on = (q.N + beat) % 3 != 0; var c = Dyes[q.N % 5];
                 if (on) Glows.Add(new Glow { At = new Vector2(x, y), R = 74, C = c, I = .62f });

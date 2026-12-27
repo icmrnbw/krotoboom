@@ -44,15 +44,15 @@ namespace Krotoboom.Game
                         return;
                     }
                     var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = _botWalks < 2;
-                    var recent = _botRecent.ToArray(); bool post = _botIrons > 0 && _world.Has(_team, WeaponType.Cyborg), fetch = !me.Iron && _botFetch > 0 && _timer > 26 && _crateOut && !_crateHung, jump = fetch && _botJumps && _world.Has(_team, WeaponType.Teleport);
+                    var recent = _botRecent.ToArray(); bool post = _botIrons > 0 && _world.Has(_team, WeaponType.Cyborg), fetch = !me.Iron && _botFetch > 0 && _timer > 26 && _crateOut && !_crateHung && _turns[0] + _turns[1] >= _crateFree, jump = fetch && _botJumps && _world.Has(_team, WeaponType.Teleport);
                     walk &= !me.Iron;
-                    var (own, like, day) = Today != null ? (Today.BotError, Today.Day, Today.Day) : Bot.Temper(_setup.Nerve); float error = Bot.AimError(own, like, _turns[_team]);
+                    var (own, like, day) = Today != null ? (Today.BotError, Today.Day, Today.Day) : Bot.Temper(_setup.Nerve); float error = Bot.AimError(own, like, _turns[_team]); bool opening = Today == null && _turns[_team] < 3;
                     _botTask = System.Threading.Tasks.Task.Run(() =>
                     {
                         if (post && Bot.Post(world, me, rng, out float px, out float py)) return new BotPlan { Weapon = WeaponType.Cyborg, TargetX = px, HitX = px, HitY = py };
                         if (fetch && world.WayToCrate(me, 14f) is { Count: > 0 } way) return new BotPlan { Way = way };
                         if (jump && world.BesideCrate(out float bx, out float by)) return new BotPlan { Weapon = WeaponType.Teleport, TargetX = bx, HitX = bx, HitY = by };
-                        return Bot.Plan(world, me, rng, error, walk, recent, day);
+                        return Bot.Plan(world, me, rng, error, walk, recent, day, opening);
                     });
                     _botStage = 1; _botT = 0;
                     break;

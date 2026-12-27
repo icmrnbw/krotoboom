@@ -205,8 +205,8 @@ namespace Krotoboom.Tests
             // edge, where the camera cannot get it into the middle: the tap counts all the same.
             _gm.DebugFree(Campaign.Days[2], false, 4); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugTurn(0); yield return Frames(10);
             var foes = _gm.SimWorld.Moles.FindAll(m => m.Team == 1); var last = foes[2]; foes[0].Alive = foes[1].Alive = false;
-            var ground = _gm.SimWorld.Mask; int top = ground.Height - 1; while (top > 0 && !ground.Solid(14, top)) top--;
-            last.X = 14; last.Y = top + 3; last.Grounded = false; yield return Frames(120);
+            var ground = _gm.SimWorld.Mask; int top = ground.Height - 1; const int edge = World.Brink + 1; while (top > 0 && !ground.Solid(edge, top)) top--;
+            last.X = edge; last.Y = top + 3; last.Grounded = false; yield return Frames(120);
             _gm.DebugWeapon(WeaponType.Orbital, false); yield return Frames(200);
             Vector2 There() => _gm.Cam.WorldToScreenPoint(new Vector3(last.X, last.Y + 25, 0));
             if (!last.Alive || !screen.Contains(There())) bad.Add($"the last enemy at the edge is not in the picture: {last.X}, {last.Y} {(last.Alive ? "alive" : "dead")}, on the screen {There()}, camera {_gm.Cam.transform.position} {_gm.Cam.orthographicSize}");
@@ -218,6 +218,31 @@ namespace Krotoboom.Tests
             if (!_gm.ShotFired) bad.Add($"a tap at {There()} on the enemy at the edge does nothing, {_gm.PhaseName}");
             Debug.Log($"[fingers] strikes: {shown} of {all} enemies in the picture");
             Assert.That(bad, Is.Empty, string.Join("\n", bad));
+        }
+
+        /// <summary>"The same place once more, and he stays there": the finger need not follow him, however much the camera has come closer.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TwoTapsSetTheCyborgDown([Values(1.33f, 2.22f)] float wide)
+        {
+            yield return Open(); _gm.Cam.aspect = wide;
+            var rnd = new System.Random(3); var bad = new List<string>(); int refused = 0, stands = 0; float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            foreach (var day in Campaign.Days) for (int go = 0; go < 2; go++)
+            {
+                _gm.DebugFree(day, false, 4 + go); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugTurn(go); yield return Frames(10);
+                _gm.DebugIron(); yield return Frames(170);
+                for (int i = 0; i < 25; i++)
+                {
+                    var at = new Vector2(Screen.width * R(.15f, .85f), Screen.height * R(.32f, .84f));
+                    yield return Tap(at); yield return Frames(2);
+                    if (!_gm.GhostOn) { refused++; continue; }
+                    int wait = rnd.Next(2, 70); float size = _gm.Cam.orthographicSize; yield return Frames(wait); yield return Tap(at); yield return Frames(3);
+                    if (_gm.SimWorld.Moles.Exists(m => m.Iron)) stands++;
+                    else bad.Add($"day {day.Day}, team {go}: a second tap at {at} after {wait} frames does nothing, camera {size:0} to {_gm.Cam.orthographicSize:0}, {(_gm.GhostOn ? "he still waits" : "he is gone")}");
+                    break;
+                }
+            }
+            Debug.Log($"[fingers] cyborgs set down: {stands}, places refused {refused}");
+            Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(stands, Is.GreaterThan(28));
         }
 
         [UnityTest, Timeout(1200000)]

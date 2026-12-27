@@ -115,6 +115,38 @@ namespace Krotoboom.Tests
             Assert.That(second, Is.GreaterThan(1), "with one gone the next is worth a shot"); Assert.That(second, Is.GreaterThanOrEqualTo(first));
         }
 
+        /// <summary>One fire is not the end of a scaffold: how many turns it stands if nobody puts it out, and what that costs those who stand on it.</summary>
+        [Test]
+        public void OneFireIsNotTheEndOfAScaffold([Values(WeaponType.Napalm, WeaponType.Molotov)] WeaponType with, [Values(WeatherKind.Clear, WeatherKind.Windy)] WeatherKind sky)
+        {
+            int turns = 0, lost = 0; const int n = 4, most = 12;
+            for (int seed = 1; seed <= n; seed++)
+            {
+                var w = Begin(out _); w.Weather = sky; var me = w.Moles.First(m => m.Team == 0 && m.Y > 1000);
+                if (with == WeaponType.Napalm) w.Call(me, with, w.Mask.Width - me.X - 130 + seed * 30);
+                else
+                {
+                    float best = 1e9f, angle = 1, power = 1; float tx = w.Mask.Width - me.X - 120 + seed * 40;
+                    for (int a = 20; a <= 70; a += 2) for (int q = 40; q <= 100; q += 4)
+                        if (w.SimulateShot(me, with, a * .01745f, q * .01f, 3, out float x, out float y) && Math.Abs(x - tx) + Math.Abs(y - Decks0(w, true)[2].Y) * .2f is var d && d < best) { best = d; angle = a * .01745f; power = q * .01f; }
+                    w.Fire(me, with, angle, power, 3);
+                }
+                int down = most; string told = "";
+                for (int turn = 1; turn <= most; turn++)
+                {
+                    w.FireWaits = false; Go(w, turn == 1 ? 11 : 8); w.FireWaits = true; Go(w, 2);
+                    int fires = w.Blocks.Count(b => b.Burning && !b.Broken && b.X > w.Mask.Width * .5f), up = _decks[1].Count(b => !b.Broken && b.HomeY - b.Y < 60);
+                    told += $" {turn}: {fires} burn, {up} decks, hp {w.Moles.Where(m => m.Team == 1 && m.Alive).Sum(m => m.Hp)};";
+                    if (up < 3) { down = turn; break; }
+                    if (fires == 0) break;
+                }
+                turns += down; lost += 300 - w.Moles.Where(m => m.Team == 1 && m.Alive).Sum(m => m.Hp);
+                TestContext.Out.WriteLine($"{with} {sky} {seed}: stood {down} turns.{told}");
+            }
+            TestContext.Out.WriteLine($"=> {with} {sky}: {turns / (float)n:0.0} turns, cost {lost / n} of 300");
+            Assert.That(turns, Is.EqualTo(n * most), "scorched, but it hangs"); Assert.That(lost / n, Is.InRange(40, 170), "and it hurts");
+        }
+
         [Test]
         public void ACraneFallsWithAllThatHangsOnIt([Values(false, true)] bool dug)
         {
@@ -144,6 +176,17 @@ namespace Krotoboom.Tests
             Go(w, 6); TestContext.Out.WriteLine(Told(w, false));
             var low = _decks[0].OrderBy(b => b.HomeY).Take(4).ToList(); var high = _decks[0].OrderBy(b => b.HomeY).Skip(4).ToList();
             Assert.That(Drop(low), Is.GreaterThan(150), "the lower half is down"); Assert.That(Drop(high), Is.LessThan(3), "the upper one still hangs");
+        }
+
+        /// <summary>From the end of the lower deck a mole gets down to the shed: boards at the ends stop those who walk, not those who jump.</summary>
+        [Test]
+        public void OverTheBoardsAtTheEndsOnlyWithAJump()
+        {
+            var w = Begin(out _); var m = w.Moles.First(q => q.Team == 0 && q.Y < 800); float y = m.Y;
+            for (int i = 0; i < 60 * 3; i++) w.Step(m, -1, false, false);
+            TestContext.Out.WriteLine($"stops at {m.X:0},{m.Y:0}"); Assert.That(m.Y, Is.EqualTo(y).Within(12)); Assert.That(m.X, Is.LessThan(_decks[0].Min(b => b.X - b.Radius) + 30));
+            w.Step(m, -1, true, false); for (int i = 0; i < 60 * 3; i++) w.Step(m, 0, false, false);
+            TestContext.Out.WriteLine($"lands at {m.X:0},{m.Y:0}, hp {m.Hp}"); Assert.That(m.Y, Is.InRange(540, 640), "on the shed"); Assert.That(m.Hp, Is.GreaterThan(80));
         }
 
         [Test]

@@ -753,6 +753,36 @@ namespace Krotoboom.Tests
             yield return Scene("moon", 14, .25f, new Vector3(S + 1445, 660, 320), w => { Put(w, 0, 0, S + 1200, 640); Put(w, 1, 0, S + 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, S + 1000, 1500, S + 1445, 760, 1.7f, .6f); }, 50, 8, 20);
             yield return Scene("frigate", 15, .3f, new Vector3(S + 2010, 665, 330), null, w => { w.Explode(S + 1960, 485, 60, 40, 1f, 4f); w.Explode(S + 2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
             yield return Scene("powder", 4, .45f, new Vector3(S + 1430, 620, 320), w => { Put(w, 0, 0, S + 1290, 700); Put(w, 1, 0, S + 1590, 400); }, w => w.Explode(S + 1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
+            yield return Scene("high", 13, .3f, new Vector3(S + 860, 985, 350), null, w =>
+            {
+                foreach (var b in w.Blocks.FindAll(b => b.Pic == "cable" && b.X > S + 900 && b.X < S + 1070 && b.Y > 1130 && b.Y < 1200)) w.BreakBlock(b);
+                w.Explode(S + 1052, 1125, 50, 0, 1f, .4f);
+            }, 10, 8, 8);
+            yield return Scene("oil", 5, .3f, new Vector3(S + 1300, 430, 270), null, w => { var o = _gm.Map.Oil[0]; float up = o.Y; while (w.SolidAt(o.X, up) || up < o.Y + 40) up++; w.Explode(o.X + 14, up, 50, 45, 1f, 2f); }, 10, 12, 12);
+            if (Want("nuke"))
+            {
+                _gm.DebugMatch(Campaign.Days[1], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f);
+                var w = _gm.SimWorld; w.Supply(WeaponType.Nuke, 1); _gm.DebugWeapon(WeaponType.Nuke, false); yield return Wait(1.6f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugAim(1.3f, .8f); yield return Wait(.6f); _gm.DebugFire(WeaponType.Nuke, 1.3f, .8f);
+                var v = _gm.GreatBomb; int n = 0;
+                foreach (float t in new[] { 1.3f, 1.6f, 1.9f, 2.13f, 2.6f, 3.2f, 4f, 5f, 6f, 7f }) { for (int i = 0; i < 900 && v.T < t; i++) yield return null; Shot($"store_nuke{n++}"); }
+                _gm.HudCanvas.enabled = true;
+            }
+            if (Want("iron"))
+            {   // set down on the bridge, and his first burst
+                _gm.DebugMatch(Campaign.Days[1], false, 7); _gm.DebugDismissCurtain(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f);
+                var w = _gm.SimWorld; w.Supply(WeaponType.Cyborg, 1); yield return Wait(1f); var me = _gm.ActiveMole; float bx = 0, by = 0;
+                for (int k = 0; k < 40 && bx == 0; k++) if (w.IronSpot(me.X + 70 + k * 9, me.Y + 90, out float fx, out float fy) && Mathf.Abs(fy - me.Y) < 60) { bx = fx; by = fy; }
+                var look = new Vector3((bx + me.X) / 2 + 60, by + 70); _gm.DebugTryIron(bx, by + 30); yield return Wait(.3f); _gm.DebugTryIron(bx, by + 30);
+                for (int f = 0; f < 200; f++) { _gm.DebugZoom(150, look); if (f % 40 == 39) Shot($"store_iron{f / 40}"); yield return null; }
+                Mole iron = w.Moles.Find(m => m.Iron);
+                for (int i = 0; i < 6000 && _gm.ActiveMole != iron; i++) { if (_gm.PhaseName == "Curtain") { _gm.DebugDismissCurtain(); yield return Wait(.2f); } if (_gm.PhaseName == "Play" && _gm.ActiveMole != iron) _gm.DebugSkip(); yield return null; }
+                for (int i = 0; i < 600 && _gm.PhaseName != "Play"; i++) { if (_gm.PhaseName == "Curtain") _gm.DebugDismissCurtain(); yield return null; }
+                _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.MachineGun, false); _gm.DebugAim(.3f, .8f); yield return Wait(1f);
+                _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); look = new Vector3(iron.X + 90, iron.Y + 60); _gm.DebugFire(WeaponType.MachineGun, .3f, .8f);
+                for (int f = 0; f < 60; f++) { _gm.DebugZoom(150, look); if (f % 6 == 3) Shot($"store_iron{5 + f / 6}"); yield return null; }
+                _gm.HudCanvas.enabled = true;
+            }
             if (Want("salvo"))
                 foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
                 {

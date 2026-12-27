@@ -13,7 +13,7 @@ namespace Krotoboom.Tests
     /// <summary>
     /// The computer plays every day of the campaign against itself in the real game, from the title to the results.
     /// Any error or exception fails the test; warnings are listed. With KROTO_SHOTS set it also takes a picture now and then.
-    /// KROTO_DAYS picks the days, e.g. "1+5+9".
+    /// KROTO_DAYS picks the days, e.g. "1+5+9"; KROTO_CRATE is the round in which a crate with a cyborg comes down.
     /// </summary>
     public class CampaignTest
     {
@@ -42,7 +42,7 @@ namespace Krotoboom.Tests
             {
                 var day = Campaign.Days[int.Parse(part) - 1];
                 int seed = int.TryParse(Env("KROTO_SEED"), out int sd) ? sd : 11;
-                gm.DebugDemo(day, seed);
+                int.TryParse(Env("KROTO_CRATE"), out int crate); gm.DebugDemo(day, seed, crate);
                 var rec = new ProfilerRecorder[marks.Length]; for (int i = 0; i < marks.Length; i++) rec[i] = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, marks[i], 1);
                 var gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
                 double[] sum = new double[marks.Length], max = new double[marks.Length]; int[] when = new int[marks.Length];
@@ -70,7 +70,7 @@ namespace Krotoboom.Tests
                 for (int i = 0; i < marks.Length; i++) { text += $" {marks[i].Substring(6)} {sum[i] / f:0.00}/{max[i]:0.0}"; rec[i].Dispose(); }
                 gc.Dispose();
                 string said = $"; {clouds} clouds read:"; for (int i = 0; i < gm.TalkView.Count.Length; i++) said += $" {(Mood)i} {gm.TalkView.Count[i]}";
-                text += said;
+                text += said + $"; {gm.SimWorld.Moles.FindAll(m => m.Iron).Count} cyborgs";
                 Debug.Log(text + "; " + used); TestContext.WriteLine(text + "; " + used);
                 float end = Time.unscaledTime + 1.6f; while (Time.unscaledTime < end) yield return null;
                 if (draw) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_end.png"));

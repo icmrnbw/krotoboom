@@ -245,15 +245,17 @@ namespace Krotoboom.Core
 
         // ---------------- moles ----------------
 
+        /// <summary>The sides of the map are walls for moles, that far in: all of a mole stays in the picture.</summary>
+        public const int Brink = 26;
+
         /// <summary>
         /// Mole collision box. Wood (stairs) only counts at the feet row, so moles walk up stairs
         /// but pass under and jump through them; nothing can get boxed in beneath a staircase.
-        /// The sides of the map are walls: a mole that left the picture there was simply gone.
         /// </summary>
         bool BoxHit(float x, float y, bool woodAtFeet = true, bool foam = true)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
-            if (xi < Mole.HalfW || xi > Mask.Width - 1 - Mole.HalfW) return true;
+            if (xi < Brink || xi > Mask.Width - 1 - Brink) return true;
             for (int py = yi; py <= yi + Mole.H - 1; py++)
                 for (int px = xi - Mole.HalfW; px <= xi + Mole.HalfW; px++)
                 {
@@ -350,9 +352,9 @@ namespace Krotoboom.Core
                 {
                     if (!BoxHit(m.X + sx, m.Y)) m.X += sx;
                     else if (!BoxHit(m.X + sx, m.Y + 2)) { m.X += sx; m.Y += 2; }
-                    // The low end of a staircase only holds a hop back until the feet are above it,
-                    // so jumping at the stairs from right beside them still lands on them.
-                    else if (!m.Knocked && !BoxHit(m.X + sx, m.Y, woodAtFeet: false)) sx = 0;
+                    // What stands right in front only holds a hop back until the feet are above it: a box, a kerb,
+                    // the low end of a staircase. So a jump from right beside it still gets over it or on to it.
+                    else if (!m.Knocked && (m.VY > 0 || !BoxHit(m.X + sx, m.Y, woodAtFeet: false))) sx = 0;
                     else { m.VX = m.Knocked ? -m.VX * 0.35f : 0; sx = m.Knocked ? -sx * 0.35f : 0; }
                 }
                 if (sy != 0)

@@ -182,6 +182,24 @@ namespace Krotoboom.Tests
             Assert.That(w.Explosions.Count, Is.EqualTo(1));
         }
 
+        /// <summary>A mole that has walked up against a box and jumps gets on to it or over it. A wall is still a wall.</summary>
+        [Test]
+        public void AHopGetsOverWhatIsRightInFrontOfIt([Values(-1, 1)] int dir)
+        {
+            foreach (var (tall, over) in new[] { (8, true), (10, true), (24, true), (32, true), (46, false), (90, false) })
+            {
+                var t = new TerrainMask(600, 300);
+                for (int y = 0; y < 50; y++) for (int x = 0; x < 600; x++) t.Set(x, y, Mat.Dirt);
+                for (int y = 50; y < 50 + tall; y++) for (int x = 296; x < 304; x++) t.Set(x, y, Mat.Stone);
+                var w = new World(t, 0); var m = w.AddMole(0, "m", 300 - dir * 60, 50);
+                for (int i = 0; i < 90; i++) w.Step(m, dir, false, false);
+                float before = m.X; Assert.That((300 - before) * dir, Is.InRange(8, 16), $"{tall}: walked up against it");
+                w.Step(m, 0, true, false); for (int i = 0; i < 90; i++) w.Step(m, 0, false, false);
+                Assert.That(m.Grounded, Is.True); Assert.That((m.X - 300) * dir > 0, Is.EqualTo(over), $"{tall} px: from {before} to {m.X}");
+                if (!over) Assert.That(m.X, Is.EqualTo(before).Within(1.5f));
+            }
+        }
+
         [Test]
         public void WalkingClimbsStairsAndJumpWorks()
         {

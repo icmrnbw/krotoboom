@@ -90,7 +90,7 @@ namespace Krotoboom.Core
         {
             const float x0 = 640, y0 = Deck, y1 = Deck + 150, y2 = Deck + 300, head = y2 + 54;
             const BlockLayer deep = BlockLayer.Frame, beam = BlockLayer.Beam;
-            int Own(int i) { var s = k.Spec(i); s.Loose = true; s.Sway = 2.8f; return i; }
+            int Own(int i) { var s = k.Spec(i); s.Loose = true; s.Sway = 2.8f; s.Treated = s.Mat is Wood or Mat.Stairs; return i; }
             int Plank(float a, float b, float y) => Own(put(Wood, beam, x0 + a, y - MapKit.Slab, x0 + b, y, .5f, 200));
             int Tube(float a, float ya, float b, float yb, float hp) => Own(put(Steel, deep, x0 + a, ya, x0 + b, yb, .5f, hp));
             int Stairs(float a, float b, float floor)

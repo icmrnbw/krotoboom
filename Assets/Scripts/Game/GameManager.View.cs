@@ -326,7 +326,7 @@ namespace Krotoboom.Game
                 return;
             }
             if (_phase == Phase.Intro) { LookAtAll(); ClampCamera(); _cam.transform.position = new Vector3(_at.x, _at.y, -10); return; }
-            float want = _zoom = Mathf.Min(_zoom, Widest); _seeking = false; var was = _at;
+            float want = _zoom = Mathf.Min(_zoom, Widest); _seeking = false; var was = _at; bool hold = false;
             if (!_followUser)
             {
                 // What to watch, most exciting first: shots in the air, falling debris, moles
@@ -383,13 +383,14 @@ namespace Krotoboom.Game
                     else if (_phase == Phase.Play && !BotTurn && Weapons.Targeted(_weapon) && Time.time - _movedAt > 1.1f)
                     {
                         Targets(ref target, ref want);
-                        _seeking = true;
+                        hold = _ghostOn && _ghostHeld; _seeking = !hold;
                     }
                 }
                 if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
                 _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
             }
             _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, Mathf.Min(want, Widest), 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
+            if (hold) _at = new Vector2(_ghostX, _ghostY) - _ghostOff * Mathf.Min(_cam.orthographicSize, Widest); else _ghostHeld = false;
             ClampCamera();
             if (_seeking) _seeking = (_at - was).sqrMagnitude > 440 * 440 * dt * dt;   // by its speed: it may never get to an enemy at the edge of the place
 

@@ -67,6 +67,8 @@ namespace Krotoboom.Core
         public float Holds;
         /// <summary>Hangs in depth like a post, but shots that have come a long way hit it (cables, cranes). Near ones fly past: nobody cuts the rope over his own head by mistake.</summary>
         public bool Afar;
+        /// <summary>Boards soaked against fire: they burn for a few seconds, get a crust of coal and go out for good. One fire scorches a scaffold, it does not eat it.</summary>
+        public bool Treated;
         public float Density, Hp;          // when not the usual ones of the material (hollow hulls)
         public string Pic;                 // drawn as this picture instead of a cut sheet of the material
         /// <summary>Not part of a building that has to stand still: it may swing, float and roll from the start.</summary>
@@ -115,6 +117,11 @@ namespace Krotoboom.Core
         public BlockLayer Layer;
         public bool Burning;
         public float Charred;            // 0..1
+        public bool Treated;             // soaked against fire, see BlockSpec
+        /// <summary>How black it looks.</summary>
+        public float Soot => Treated ? Math.Min(1f, Charred * .75f / Crust) : Charred;
+        /// <summary>With so much of it turned to coal, treated wood goes out and does not catch fire any more.</summary>
+        public const float Crust = .2f;
         public float Acid, Eaten;        // how wet with acid it is now, and how much it has been eaten away (0..1)
         public float Soak;               // drops of acid that touch it in this tick
         public float Foam;               // seconds of protection left from soda foam
@@ -245,7 +252,7 @@ namespace Krotoboom.Core
             {
                 Id = Blocks.Count, Mat = s.Mat, Hp = s.Hp > 0 ? s.Hp : Materials.Hp(s.Mat), X = s.X, Y = s.Y, Density = s.Density > 0 ? s.Density : Materials.Density(s.Mat),
                 Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs, Loose = s.Loose, Pic = s.Pic,
-                Rooted = s.Rooted, Sway = s.Sway, Holds = s.Holds, Afar = s.Afar,
+                Rooted = s.Rooted, Sway = s.Sway, Holds = s.Holds, Afar = s.Afar, Treated = s.Treated,
             };
             b.MaxHp = b.Hp;
             double a = 0; float r2 = 0;
@@ -464,8 +471,8 @@ namespace Krotoboom.Core
         /// </summary>
         public bool FireWaits;
 
-        /// <summary>Can it catch fire now? Not what is wet with foam, nor what lies in the water.</summary>
-        bool Burnable(Block b) => !b.Broken && b.Foam <= 0 && !Sunk(b) && Materials.Flammability(b.Mat) > 0;
+        /// <summary>Can it catch fire now? Not what is wet with foam, nor what lies in the water, nor treated wood that has its crust.</summary>
+        bool Burnable(Block b) => !b.Broken && b.Foam <= 0 && !Sunk(b) && Materials.Flammability(b.Mat) > 0 && !(b.Treated && b.Charred >= Block.Crust);
 
         bool Sunk(Block b) => b.Y < WaterLevel + 4;
 
@@ -484,6 +491,7 @@ namespace Krotoboom.Core
                     float rate = Materials.BurnRate(b.Mat);
                     b.Charred = Math.Min(1f, b.Charred + rate * Dt / b.MaxHp);
                     DamageBlock(b, rate * Dt);
+                    if (b.Treated && b.Charred >= Block.Crust) { b.Burning = false; continue; }
                 }
                 if (b.Broken || !spread) continue;
                 if (DouseChance > 0 && _rng.NextDouble() < DouseChance) { b.Burning = false; continue; } // rain puts it out
@@ -493,7 +501,7 @@ namespace Krotoboom.Core
                     float dx = o.X - b.X, dy = o.Y - b.Y, rr = o.Radius + b.Radius + 6f;
                     if (dx * dx + dy * dy > rr * rr) continue;
                     if (Distance(o, b.X, b.Y, out _, out _) > b.Radius + 6f) continue;
-                    if (_rng.NextDouble() < Materials.Flammability(o.Mat) * 0.35 * FireFactor) o.Burning = true;
+                    if (_rng.NextDouble() < Materials.Flammability(o.Mat) * (o.Treated ? 0.2 : 0.35) * FireFactor) o.Burning = true;
                 }
                 if (Tick % 60 == 0)
                     foreach (var m in Moles)
