@@ -170,7 +170,7 @@ namespace Krotoboom.Game
         void Pan(Vector2 pixels)
         {
             float k = _cam.orthographicSize * 2f / Screen.height;
-            _at -= pixels * k; _followUser = true;
+            _at -= pixels * k; _followUser = true; _glide = null;
         }
 
         void ZoomAt(Vector2 screen, float zoom)
@@ -178,21 +178,23 @@ namespace Krotoboom.Game
             // What is under the fingers stays there.
             Vector2 off = (screen - new Vector2(Screen.width, Screen.height) * .5f) * (2f / Screen.height);
             _at += off * (_cam.orthographicSize - zoom);
-            _zoom = zoom; _cam.orthographicSize = zoom; _followUser = true;
+            _zoom = zoom; _cam.orthographicSize = zoom; _followUser = true; _glide = null;
         }
 
         bool IsOverUi(Vector2 s)
         {
             if (_hud.WeaponMenuGo.activeSelf && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_hud.WeaponMenuGo.transform, s, Ui.HitCamera)) return true;
-            return _hud.BtnLeft.Hit(s) || _hud.BtnRight.Hit(s) || _hud.BtnJump.Hit(s) || _hud.BtnWeapon.Hit(s) || _hud.BtnFuse.Hit(s) || _hud.BtnSkip.Hit(s) || _hud.BtnPause.Hit(s);
+            return OnButton(s) || _hud.OnBadge(s, out bool edge) && edge;
         }
+        bool OnButton(Vector2 s) => _hud.BtnLeft.Hit(s) || _hud.BtnRight.Hit(s) || _hud.BtnJump.Hit(s) || _hud.BtnWeapon.Hit(s) || _hud.BtnFuse.Hit(s) || _hud.BtnSkip.Hit(s) || _hud.BtnPause.Hit(s);
 
         void OnMapTap(Vector2 screen, bool canAct)
         {
             if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
             if (!canAct || !CanFire || !Weapons.Targeted(_weapon) || _seeking) return;
             var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
-            if (_weapon == WeaponType.Cyborg) TryIron(w.x, w.y); else CallAt(w.x, w.y);
+            if (_weapon == WeaponType.Teleport && CrateUnder(screen, w) && _world.BesideCrate(out float bx, out float by)) CallAt(bx, by);
+            else if (_weapon == WeaponType.Cyborg) TryIron(w.x, w.y); else CallAt(w.x, w.y);
         }
 
         void OnUiTap(Vector2 s)
@@ -224,6 +226,7 @@ namespace Krotoboom.Game
             }
             if (_phase == Phase.Play && _hud.BtnFuse.Tap(s)) { _fuse = _fuse % 5 + 1; Sound.Ui("click"); }
             if (CanFire && _hud.BtnSkip.Tap(s)) { Settle(); Sound.Ui("click"); }
+            else if (canAct && !OnButton(s) && _hud.OnBadge(s, out bool edge) && edge) { _hud.WeaponMenuGo.SetActive(false); Glide(_crateAt + new Vector2(0, 30)); Sound.Ui("click"); }
         }
 
         /// <summary>A cyborg neither digs nor jumps through space.</summary>

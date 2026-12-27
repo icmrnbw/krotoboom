@@ -116,6 +116,9 @@ namespace Krotoboom.Game
             _hud.PointAt(new Vector3(_crateAt.x, _crateAt.y + 20), show ? _aiming || BotTurn ? .4f : 1 : 0, _cam, dt);
         }
 
+        /// <summary>With the teleport in the paws one may point at the crate itself, or at the badge over it.</summary>
+        bool CrateUnder(Vector2 screen, Vector2 at) => _crateOut && !_crateHung && (_hud.OnBadge(screen, out bool edge) && !edge || Mathf.Abs(at.x - _crateAt.x) < 24 && Mathf.Abs(at.y - _crateAt.y) < 26);
+
         // ---------------- somebody has got to it ----------------
 
         readonly bool[] _ironWaits = new bool[2];    // the next turn of the team begins with him in the paws, once

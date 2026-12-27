@@ -378,7 +378,7 @@ namespace Krotoboom.Game
 
         // ---------------- where the crate lies ----------------
 
-        RectTransform _pointer, _pointerTip; CanvasGroup _pointerFade; float _pointerIn;
+        RectTransform _pointer, _pointerTip; CanvasGroup _pointerFade; float _pointerIn; bool _pointerAtEdge;
         void BuildPointer()
         {
             _pointer = Ui.Node(_tags, "Crate", Ui.Mid, Vector2.zero, new Vector2(116, 84));
@@ -399,9 +399,9 @@ namespace Krotoboom.Game
             PlaceAt(_pointer, cam, world);
             Vector2 at = _pointer.anchoredPosition, half = Root.rect.size * .5f; float t = Time.unscaledTime, bob = Mathf.Abs(Mathf.Sin(t * 3.4f)) * 12;
             at.y += 62;                                                            // it stands on its tip
-            var room = new Rect(-half.x + Mathf.Max(0, _safe.x) + 84, -half.y + 330, half.x * 2 - 168 - Mathf.Max(0, _safe.x) - Mathf.Max(0, _safe.y), half.y * 2 - 330 - 196);   // clear of the bars and the buttons
-            float aim = -90;
-            if (room.Contains(at)) at.y += bob;
+            var room = new Rect(-half.x + Mathf.Max(0, _safe.x) + 84, -half.y + 400, half.x * 2 - 168 - Mathf.Max(0, _safe.x) - Mathf.Max(0, _safe.y), half.y * 2 - 400 - 196);   // clear of the bars and the buttons, a finger's breadth over the one that ends the turn
+            float aim = -90; _pointerAtEdge = !room.Contains(at);
+            if (!_pointerAtEdge) at.y += bob;
             else
             {
                 var edge = new Vector2(Mathf.Clamp(at.x, room.xMin, room.xMax), Mathf.Clamp(at.y, room.yMin, room.yMax)); var d = at - new Vector2(0, 62) - edge;
@@ -412,6 +412,14 @@ namespace Krotoboom.Game
             _pointer.localScale = new Vector3(s, s, 1);
             _pointerTip.anchoredPosition = new Vector2(Mathf.Cos(r) * 68, Mathf.Sin(r) * 53); _pointerTip.localRotation = Quaternion.Euler(0, 0, aim);
         }
+
+        /// <summary>Is a finger on the badge? At the edge of the picture it is a button (come and have a look), otherwise it belongs to what it stands over.</summary>
+        public bool OnBadge(Vector2 screen, out bool atEdge)
+        {
+            atEdge = _pointerAtEdge;
+            return _pointerIn > .5f && RectTransformUtility.ScreenPointToLocalPointInRectangle(_pointer, screen, Ui.HitCamera, out var at) && Mathf.Abs(at.x) < 80 && Mathf.Abs(at.y) < 62;
+        }
+        public Vector2 BadgeAt => RectTransformUtility.WorldToScreenPoint(Ui.HitCamera, _pointer.position);
 
         // ---------------- flying numbers ----------------
 

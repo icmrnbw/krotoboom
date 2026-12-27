@@ -84,7 +84,7 @@ namespace Krotoboom.Core
             float tilt = 0;
             for (int i = -2; i <= 2; i++) tilt = Math.Max(tilt, Math.Abs(Floor(x + i * 15f, y + 40f) - y));                // no edge near
             if (tilt > (anywhere ? 26f : Mask.Solid((int)x, (int)y - 3) ? 15f : 8f) || !WayDown(x, y + tilt, Height(roof, y) - tilt, anywhere ? 1f : 5f)) return no;
-            float s = -1.5f * tilt, d0 = 900f, d1 = 900f;
+            float s = -1.5f * tilt, d0 = 4000f, d1 = 4000f;
             foreach (var m in Moles)
             {
                 if (!m.Alive) continue;
@@ -96,8 +96,8 @@ namespace Krotoboom.Core
             foreach (var n in Mines) if (Math.Abs(n.X - x) < 50f && Math.Abs(n.Y - y) < 60f) s -= 200f;
             bool red = a < Far, blue = b < Far; float near = Math.Min(a, b);
             if (red && blue) s += 320f - 5f * Math.Abs(a - b);
-            else if (red || blue) s += favour == (red ? 0 : 1) ? 190f : 120f;
-            else s += 40f - 0.1f * Math.Abs(d0 - d1);
+            else if (red || blue) s += favour < 0 ? 120f : favour == (red ? 0 : 1) ? 190f : 0f;
+            else s += 40f - 0.1f * (favour < 0 ? Math.Abs(Math.Min(d0, 900f) - Math.Min(d1, 900f)) : Math.Max(0f, favour == 0 ? d0 - d1 : d1 - d0));     // only by teleport, but not at the back of the others
             if (near < 2.2f) s -= 170f; else if (near < Far) s -= 3f * Math.Max(0f, near - 9f);
             return s;
         }

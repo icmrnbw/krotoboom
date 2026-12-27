@@ -245,6 +245,42 @@ namespace Krotoboom.Tests
             Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(stands, Is.GreaterThan(28));
         }
 
+        /// <summary>The badge at the edge of the picture brings the camera to the crate, and with the teleport one may point at the crate itself.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheBadgeLeadsToTheCrate([Values(1.33f, 2.22f)] float wide)
+        {
+            yield return Open(); _gm.Cam.aspect = wide; var hud = _gm.HudView; int cell = System.Array.IndexOf(Hud.MenuWeapons, WeaponType.Teleport);
+            var bad = new List<string>(); int far = 0, got = 0; string said = "";
+            Vector2 Crate() => _gm.Cam.WorldToScreenPoint(new Vector3(_gm.SimWorld.Crate.X, _gm.SimWorld.Crate.Y, 0));
+            bool InPicture(Vector2 p) => p.x > Screen.width * .08f && p.x < Screen.width * .92f && p.y > Screen.height * .12f && p.y < Screen.height * .88f;
+            foreach (var day in Campaign.Days)
+            {
+                _gm.DebugFree(day, false, 5); yield return Frames(4); _gm.DebugDismissCurtain(); yield return Frames(20);
+                _gm.DebugCrate();
+                // (announcements run by the real clock, frames fly by here)
+                for (int i = 0; i < 9000 && !(_gm.PhaseName == "Play" && _gm.SimWorld.Crate != null); i++) { if (_gm.PhaseName == "Curtain") _gm.DebugDismissCurtain(); yield return null; }
+                if (_gm.SimWorld.Crate == null) { bad.Add($"day {day.Day}: no crate has come"); continue; }
+                _gm.DebugFreezeTimer(); yield return Frames(120); string log = $" [{day.Day}:";
+                IEnumerator Look()
+                {
+                    if (!hud.OnBadge(hud.BadgeAt, out bool edge)) { log += " no badge"; yield break; }
+                    if (!edge) yield break;
+                    far++; log += " far"; yield return Tap(hud.BadgeAt); yield return Frames(80);
+                    if (!InPicture(Crate())) bad.Add($"day {day.Day}: the crate is not in the picture after a tap on the badge: {Crate()} of {Screen.width}x{Screen.height}");
+                }
+                yield return Look();
+                yield return Tap(Of(hud.BtnWeapon)); yield return Frames(20); yield return Tap(Of(hud.BtnWeapons[cell])); yield return Frames(100);
+                Assert.That(_gm.Weapon, Is.EqualTo(WeaponType.Teleport), $"day {day.Day}: {_gm.PhaseName}, team {_gm.Team}, arsenal {hud.WeaponMenuGo.activeSelf};{said}{log}");
+                yield return Look();
+                var at = Crate(); int team = _gm.Team;
+                yield return Tap(at); yield return Frames(60);
+                if (_gm.SimWorld.Left(team, WeaponType.Cyborg) == 1) got++; else bad.Add($"day {day.Day}: a tap on the crate at {at} brings nothing ({_gm.PhaseName}, shot {_gm.ShotFired})");
+                said += log + "]";
+            }
+            Debug.Log($"[fingers] crates out of the picture {far}, fetched by a tap {got};{said}");
+            Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(far, Is.GreaterThan(3));
+        }
+
         [UnityTest, Timeout(1200000)]
         public IEnumerator FingersAnywhere([Values(1, 2, 3, 4)] int seed)
         {

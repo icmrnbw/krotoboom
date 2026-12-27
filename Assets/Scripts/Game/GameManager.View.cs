@@ -315,6 +315,10 @@ namespace Krotoboom.Game
             _at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f + size * .02f);
         }
 
+        Vector2? _glide;
+        /// <summary>Flies over to something that the player wants to see, and stays there.</summary>
+        void Glide(Vector2 to) { _glide = to; _followUser = true; _watchUntil = 0; }
+
         void UpdateCamera(float dt)
         {
             if (InMenu)
@@ -387,11 +391,13 @@ namespace Krotoboom.Game
                     }
                 }
                 if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
-                _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
+                _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f))); _glide = null;
             }
+            else if (_glide is Vector2 there) { _at = Vector2.Lerp(_at, there, 1f - Mathf.Exp(-dt * 6f)); _seeking = true; }
             _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, Mathf.Min(want, Widest), 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
             if (hold) _at = new Vector2(_ghostX, _ghostY) - _ghostOff * Mathf.Min(_cam.orthographicSize, Widest); else _ghostHeld = false;
             ClampCamera();
+            if (_glide != null && (_at - was).sqrMagnitude < 50 * 50 * dt * dt) _glide = null;
             if (_seeking) _seeking = (_at - was).sqrMagnitude > 440 * 440 * dt * dt;   // by its speed: it may never get to an enemy at the edge of the place
 
             // Shake (visual only): grows with its square, so small knocks stay small.
