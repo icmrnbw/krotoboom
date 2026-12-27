@@ -41,6 +41,8 @@ namespace Krotoboom.Core
         {
             var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space, Abyss = Sky, Side = Side };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
+            float top = 0; foreach (var b in Mask.BlockSpecs) top = Math.Max(top, b.Y);
+            w.High = Math.Min(Mask.Height - 60f, Math.Max(Ground + 800f, top + 230f));
             foreach (var o in Oil) w.FillPocket(o.X, o.Y, o.RX, o.RY);
             return w;
         }
@@ -123,6 +125,8 @@ namespace Krotoboom.Core
         public float Hour = .15f, HourStep = 1f / 14f;
         /// <summary>How dark its night is; 1 = like any other.</summary>
         public float Darkness = 1f;
+        /// <summary>Deep under the ground: nothing can be sent up into the sky.</summary>
+        public bool NoSky;
         /// <summary>Weather that may come; null = anything.</summary>
         public WeatherKind[] Weather;
         /// <summary>How badly the other side aims, radians.</summary>
@@ -137,14 +141,15 @@ namespace Krotoboom.Core
         /// <summary>The heavy things are counted out in the campaign, the rest is there for the taking.</summary>
         static readonly (WeaponType, int)[] Heavy =
         {
-            (WeaponType.MegaBomb, 1), (WeaponType.Orbital, 1), (WeaponType.Airstrike, 2), (WeaponType.Napalm, 2), (WeaponType.AcidRain, 2), (WeaponType.Barrage, 2),
+            (WeaponType.MegaBomb, 1), (WeaponType.Orbital, 1), (WeaponType.Nuke, 1), (WeaponType.Airstrike, 2), (WeaponType.Napalm, 2), (WeaponType.AcidRain, 2), (WeaponType.Barrage, 2),
             (WeaponType.Slab, 3), (WeaponType.Homing, 3), (WeaponType.Vacuum, 3), (WeaponType.Tesla, 3), (WeaponType.Blaster, 3),
         };
-        /// <summary>The two that can end a day with one shot come with the third turn.</summary>
-        const int Late = 3;
+        /// <summary>The two that can end a day with one shot come with the third turn, the one that puts out the sun with the second.</summary>
+        static int From(WeaponType t) => t switch { WeaponType.MegaBomb or WeaponType.Orbital => 3, WeaponType.Nuke => 2, _ => 0 };
         public void Arm(World w)
         {
-            foreach (var (t, n) in Heavy) w.Supply(t, n, t is WeaponType.MegaBomb or WeaponType.Orbital ? Late : 0);
+            foreach (var (t, n) in Heavy) w.Supply(t, n, From(t));
+            if (NoSky) w.Supply(WeaponType.Nuke, 0);
             w.Supply(WeaponType.Teleport, Teleports);
         }
 

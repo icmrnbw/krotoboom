@@ -32,6 +32,10 @@ namespace Krotoboom.Game
         public float Night, Dusk, Rain, Fog, Snow;
         /// <summary>Lightning: for a blink the sky is paper and the city is ink, 0..1.</summary>
         public float Flash;
+        /// <summary>The sun has burnt out, 0..1; how far it stands beside its usual place, in parts of the picture.</summary>
+        public float Dead, Aside;
+        /// <summary>Where the sun or the moon is in the world right now, and its radius, seen or not.</summary>
+        public Vector3 Disc;
         /// <summary>Where the moon stands: x, y and radius in the world; radius 0 by day.</summary>
         public Vector3 Moon;
 
@@ -106,7 +110,7 @@ namespace Krotoboom.Game
             float t = Time.time, h = cam.orthographicSize, w = h * cam.aspect;
             var cp = (Vector2)cam.transform.position;
             _view = new Rect(cp.x - w - 40, cp.y - h - 40, w * 2 + 80, h * 2 + 80);
-            Now = Palette.At(Day, Dusk, Night, Rain, Fog, Snow);
+            Now = Palette.At(Day, Dusk, Night, Rain, Fog, Snow, Dead);
             Glows.Clear();
             if (Flash > 0)
             {
@@ -119,9 +123,12 @@ namespace Krotoboom.Game
             _skyMat.SetColor("_Low", Now.Low); _skyMat.SetColor("_High", Now.High);
             var dc = Now.Disc; dc.a = Now.DiscA; _skyMat.SetColor("_DiscColor", dc);
             float s0 = Mathf.Pow(h / 383f, .35f);
-            var disc = new Vector4(.5f - ax / (W + 2000) * .5f, .5f - ay / 4200f + Now.Moon * .16f, Now.DiscR / Mathf.Max(.8f, s0) * 1.05f, Now.Moon);
+            var disc = new Vector4(.5f - ax / (W + 2000) * .5f + Aside, .5f - ay / 4200f + Now.Moon * .16f, Now.DiscR / Mathf.Max(.8f, s0) * 1.05f, Now.Moon * (1 - Dead));
+            if (_map.Space) { var e = EarthAt(at, ay, w, h); disc = new Vector4(.5f + (e.x - cp.x) / (2 * w), .5f + (e.y - cp.y) / (2 * h), e.z / (2 * h), 0); }
             _skyMat.SetVector("_Disc", disc);
-            Moon = Now.Moon > .1f && Now.DiscA > .2f ? new Vector3(cp.x + (disc.x * 2 - 1) * w, cp.y + (disc.y * 2 - 1) * h, disc.z * 2 * h) : Vector3.zero;
+            _skyMat.SetColor("_Corona", Comic.A(Comic.Red, Dead * (.86f + .09f * Mathf.Sin(t * 2.1f) + .05f * Mathf.Sin(t * 5.3f))));
+            Disc = new Vector3(cp.x + (disc.x * 2 - 1) * w, cp.y + (disc.y * 2 - 1) * h, disc.z * 2 * h);
+            Moon = Now.Moon > .1f && Now.DiscA > .2f && Dead < .5f ? Disc : Vector3.zero;
             _skyMat.SetVector("_Shape", new Vector4(.18f - ay / 5200f, 1.0f - ay / 9000f, 118, cam.aspect));
 
             Stars(cp, w, h, t);
@@ -148,7 +155,7 @@ namespace Krotoboom.Game
             _specks.Clear();
             _drift += dt * new Vector2(-_w.Wind * 5f, 9f) / 512f;
             float grain = 512f * Mathf.Clamp(h / 300f, .62f, 1.5f), u0 = (at.x * .6f) / 512f + _drift.x - _view.width * .5f / grain, v0 = (at.y * .6f) / 512f + _drift.y - _view.height * .5f / grain;
-            if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / grain, v0 + _view.height / grain, Color.Lerp(new Color(1, 1, 1, _noCity ? .7f : 1), new Color(.62f, .68f, .92f, _noCity ? .5f : .75f), Night));
+            if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / grain, v0 + _view.height / grain, Color.Lerp(new Color(1, 1, 1, _noCity ? .7f : 1), Color.Lerp(new Color(.62f, .68f, .92f, _noCity ? .5f : .75f), new Color(1, .62f, .48f, 1), Dead), Night));
             _specks.Flush();
 
             if (_map.Sky) Clouds(dt, t, at, ay); else Water(t);
@@ -177,7 +184,7 @@ namespace Krotoboom.Game
         void Stars(Vector2 cp, float w, float h, float t)
         {
             _stars.Clear();
-            float a = _map.Space ? 1.15f : Night * (1 - Rain) * (1 - Fog);
+            float a = _map.Space ? 1.15f * (1 - .55f * Dead) : Night * (1 - Rain) * (1 - Fog) * (1 - Dead);
             if (a > .05f)
                 for (int i = 0; i < _starAt.Count; i++)
                 {
@@ -245,14 +252,20 @@ namespace Krotoboom.Game
         public struct Glow { public Vector2 At; public float R, I; public Color C; }
         public readonly List<Glow> Glows = new List<Glow>();
 
+        /// <summary>Where the earth hangs over the moon, and its radius.</summary>
+        Vector3 EarthAt(Vector2 at, float ay, float w, float h)
+        {
+            float W = _w.Mask.Width; var c = _view.center;
+            return new Vector3(c.x + w * (.50f - (at.x - W * .5f) / (W + 1500) * .7f + Aside * 2), c.y + h * (.42f - ay / 4200f), h * .30f);
+        }
+
         void Globe(Vector2 at, float ay, float w, float h, float t)
         {
             _globe.Clear();
             if (_map.Space)
             {
-                float r = h * .30f / 50f, W = _w.Mask.Width;
-                var c = _view.center;
-                _globe.Add(_earth, c.x + w * (.50f - (at.x - W * .5f) / (W + 1500) * .7f), c.y + h * (.42f - ay / 4200f), -14 + t * .12f, r, r, White);
+                var e = EarthAt(at, ay, w, h); float r = e.z / 50f;
+                _globe.Add(_earth, e.x, e.y, -14 + t * .12f, r, r, Color.Lerp(Color.white, new Color(.15f, .11f, .13f), Dead));    // switched off it is a dark ball
             }
             _globe.Flush();
         }

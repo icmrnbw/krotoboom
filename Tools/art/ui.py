@@ -103,6 +103,16 @@ def w_clear(cv):
     cv.part(EL(0, 0, 21, 21), '#ffd16e', 8, tex=.7, ow=2.6, bias=.1)
 
 
+def w_dead(cv):
+    """The sun has burnt out: a black disc with a red rim, and a crack in it."""
+    for i in range(12):
+        a = i * math.pi / 6
+        cv.flat(P((27 * math.cos(a - .1), 27 * math.sin(a - .1)), (42 * math.cos(a), 42 * math.sin(a)), (27 * math.cos(a + .1), 27 * math.sin(a + .1))), '#d2342a')
+    cv.flat(EL(0, 0, 25, 25), '#fbe08a')
+    cv.flat(EL(0, 0, 22.4, 22.4), INK)
+    cv.flat(LN(3.0, (-17, 9), (-7, 4), (-3, 10), (4, -1), (1, -8), (12, -12)), '#d2342a')
+
+
 def w_night(cv):
     """The crescent of a clear night, open to the right above, with a star in its arms."""
     a = [(30 * math.cos(math.radians(t)) - 3, 30 * math.sin(math.radians(t)) - 1) for t in range(78, 353, 11)]
@@ -211,7 +221,7 @@ def hand(cv):
 
 
 ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again, home=home, grid=grid, tick=tick, cross=cross, left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
-             clear=w_clear, night=w_night, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
+             clear=w_clear, night=w_night, dead=w_dead, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
 
 
 def logo():

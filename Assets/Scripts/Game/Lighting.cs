@@ -21,8 +21,8 @@ namespace Krotoboom.Game
         readonly List<L> _frame = new List<L>(), _timed = new List<L>();
         NativeArray<L> _lights;
 
-        /// <summary>0 = day, 1 = full night; how much the sunset, a storm and fog take away.</summary>
-        public float Night, Dusk, Gloom;
+        /// <summary>0 = day, 1 = full night; how much the sunset, a storm and fog take away; 1 = there is no sun at all.</summary>
+        public float Night, Dusk, Gloom, Dead;
 
         public Lighting(Transform parent)
         {
@@ -43,7 +43,7 @@ namespace Krotoboom.Game
             _timed.Add(new L { P = p, R = radius, C = c, I = intensity, Life = seconds, Max = seconds });
 
         /// <summary>How thick the ink lies. Even at midnight everybody has to be seen: the moon is always out in this war.</summary>
-        float Dark => Mathf.Clamp01(Night * .66f + Dusk * .18f + Gloom * .3f * (1 - Night * .5f));
+        float Dark => Mathf.Clamp01(Night * (.66f + .06f * Dead) + Dusk * .18f + Gloom * .3f * (1 - Night * .5f));
         public bool On => Dark > .03f;
 
         public void Update(float dt, Camera cam)
@@ -72,6 +72,7 @@ namespace Krotoboom.Game
             _tex.Apply(false, false);
             Color c = Color.Lerp(new Color(.17f, .04f, .06f), new Color(.06f, .08f, .22f), Mathf.Clamp01(Night * 1.6f));
             c = Color.Lerp(c, new Color(.06f, .06f, .08f), Gloom * (1 - Night) * .8f);
+            c = Color.Lerp(c, new Color(.13f, .035f, .04f), Dead);              // no moonlight: the dark is red from the fires
             _mat.SetColor("_Dark", c);
             _mat.SetVector("_Shape", new Vector4(dark, 118, cam.aspect, Mathf.Clamp01(Night * 1.5f)));
         }

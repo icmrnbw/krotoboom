@@ -145,6 +145,11 @@ namespace Krotoboom.Core
                 if (!Burnable(b)) continue;
                 if (DistanceTo(b, x, y) < 80f && _rng.NextDouble() < 0.4 + Materials.Flammability(b.Mat) * 0.6) b.Burning = true;
             }
+            SpillFlames(x, y, count);
+        }
+
+        void SpillFlames(float x, float y, int count)
+        {
             for (int i = 0; i < count; i++)
             {
                 float fx = x + (i - (count - 1) * 0.5f) * 16f + (float)(_rng.NextDouble() - 0.5) * 8f;

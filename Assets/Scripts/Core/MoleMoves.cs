@@ -17,7 +17,7 @@ namespace Krotoboom.Core
         {
             var h = new Hold[64];
             void Set(WeaponType t, string g, Grip k, float kick = 0, float up = 0, float shove = 0) => h[(int)t] = new Hold { Gear = g, Grip = k, Kick = kick, KickR = up, Shove = shove };
-            Set(WeaponType.Rocket, "rocket", Grip.Tube, 9, 7, 7); Set(WeaponType.Homing, "homing", Grip.Tube, 8, 7, 6); Set(WeaponType.Drill, "drill", Grip.Tube, 9, 7, 7); Set(WeaponType.MegaBomb, "megabomb", Grip.Tube, 15, 14, 14);
+            Set(WeaponType.Rocket, "rocket", Grip.Tube, 9, 7, 7); Set(WeaponType.Homing, "homing", Grip.Tube, 8, 7, 6); Set(WeaponType.Drill, "drill", Grip.Tube, 9, 7, 7); Set(WeaponType.MegaBomb, "megabomb", Grip.Tube, 15, 14, 14); Set(WeaponType.Nuke, "nuke", Grip.Tube, 15, 14, 16);
             Set(WeaponType.Mortar, "mortar", Grip.Heavy, 9, 12, 8); Set(WeaponType.Salvo, "salvo", Grip.Heavy, 4, 4, 3); Set(WeaponType.Cannonball, "cannon", Grip.Heavy, 17, 18, 18);
             Set(WeaponType.Harpoon, "harpoon", Grip.Gun, 8, 6, 6); Set(WeaponType.Rifle, "rifle", Grip.Gun, 7, 9, 5); Set(WeaponType.MachineGun, "machinegun", Grip.Gun, 4, 3, 2); Set(WeaponType.Shotgun, "shotgun", Grip.Gun, 10, 20, 9);
             Set(WeaponType.AntiTank, "antitank", Grip.Gun, 18, 14, 18); Set(WeaponType.Flamethrower, "flamer", Grip.Gun, 1.6f, 1.2f, 1); Set(WeaponType.Blaster, "blaster", Grip.Gun, 6, 5, 4); Set(WeaponType.Tesla, "tesla", Grip.Gun, 7, 6, 6);

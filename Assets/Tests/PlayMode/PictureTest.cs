@@ -63,6 +63,7 @@ namespace Krotoboom.Tests
                     case "wet": yield return Wet(parts.Length > 1 ? parts[1] : ""); break;
                     case "posters": yield return Posters(); break;
                     case "high": yield return High(parts.Length > 1 ? parts[1] : ""); break;
+                    case "nuke": yield return Nuke(parts.Length > 1 ? parts[1] : ""); break;
                     case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
@@ -363,6 +364,68 @@ namespace Krotoboom.Tests
             }
         }
 
+        /// <summary>
+        /// The great bomb from the arsenal to the new sun, on the places asked for: nuke:2+14+n9+t2+f2+grid+roof, where n = at night, t = on a tablet,
+        /// f = every single frame of it in small, to count the flashes (Tools/art/flashes.py), grid = the arsenal with it, roof = refused under a ceiling.
+        /// </summary>
+        IEnumerator Nuke(string only)
+        {
+            foreach (var q in (only == "" ? "grid+roof+2" : only).Split('+'))
+            {
+                string n = $"nuke_{q}_"; var was = _rt;
+                if (q == "grid")
+                {
+                    yield return Fresh(Campaign.Days[1], false, 4); _gm.SimWorld.Supply(WeaponType.Nuke, 1); _gm.DebugWeapon(WeaponType.Nuke, true); yield return Wait(.3f); Shot(n + "0"); _gm.DebugWeapon(WeaponType.Nuke, false);
+                    yield return Fresh(Campaign.Days[5], false, 4); _gm.DebugWeapon(WeaponType.Rocket, true); _gm.HudView.Refuse(WeaponType.Nuke); yield return Wait(.3f); Shot(n + "mine"); _gm.DebugWeapon(WeaponType.Rocket, false); continue;
+                }
+                if (q == "roof")
+                {
+                    yield return Fresh(Campaign.Days[3], false, 4); _gm.DebugFreezeTimer(); _gm.SimWorld.Supply(WeaponType.Nuke, 1); _gm.DebugWeapon(WeaponType.Nuke, false);
+                    _gm.DebugAim(1.3f, .8f); yield return Wait(1.6f); Shot(n + "0"); _gm.DebugFire(WeaponType.Nuke, 1.3f, .8f); yield return Wait(.2f); Shot(n + "1"); continue;
+                }
+                bool night = q[0] == 'n', film = q[0] == 'f'; var day = Campaign.Days[int.Parse(q.TrimStart('n', 't', 'f')) - 1];
+                if (q[0] == 't') { _rt = new RenderTexture(1920, 1440, 24); _gm.Cam.targetTexture = _rt; }
+                yield return Fresh(day, false, 4); _gm.DebugFreezeTimer(false); if (night) _gm.DebugDayTime(.74f);
+                var w = _gm.SimWorld; w.Supply(WeaponType.Nuke, 2); _gm.DebugWeapon(WeaponType.Nuke, false);
+                yield return Wait(1.8f); Shot(n + "a0");
+                float a = 9; foreach (float g in new[] { 1.3f, 1.57f, 1.1f, 1.84f, .9f, 2.05f, .72f, 2.4f }) if (w.SkyOpen(_gm.ActiveMole, g, out _, out _)) { a = g; break; }
+                var at = _gm.ActiveMole; float ax = at.X;
+                for (int i = 1; i < 60 && a > 8; i++)
+                {   // to the nearest place under the open sky
+                    float x = ax + (i % 2 == 0 ? 1 : -1) * i * 20, y = w.High; if (x < 100 || x > w.Mask.Width - 100) continue;
+                    while (y > w.WaterLevel + 10 && !w.SolidAt(x, y)) y -= 3;
+                    at.X = x; at.Y = y + 3; if (y > w.WaterLevel + 12 && w.SkyOpen(at, 1.3f, out _, out _)) a = 1.3f;
+                }
+                _gm.DebugAim(a, .8f); yield return Wait(1f); Shot(n + "a1");
+                var v = _gm.GreatBomb;
+                if (film)
+                {
+                    _gm.DebugFire(WeaponType.Nuke, a, .8f); yield return Film(n + "out", 40, () => _gm.PhaseName == "Curtain");
+                    for (int k = 0; k < 12 && w.Dark > 1; k++) { _gm.DebugDismissCurtain(); yield return Wait(.2f); _gm.DebugSkip(); yield return Wait(.2f); for (int i = 0; i < 1500 && _gm.PhaseName != "Curtain"; i++) yield return null; }
+                    _gm.DebugDismissCurtain(); yield return Wait(.2f); _gm.DebugSkip(); yield return Film(n + "back", 30, () => w.Dark == 0 && v.Dead <= 0 && v.SunT > 2.5f, () => { if (w.Dark == 0) _gm.DebugDismissCurtain(); }); continue;
+                }
+                _gm.DebugFire(WeaponType.Nuke, a, .8f); yield return Wait(.12f); Shot(n + "b0"); yield return Wait(.5f); Shot(n + "b1"); yield return Wait(.5f); Shot(n + "b2");
+                for (int i = 0; i < 400 && v.T < 0; i++) yield return null;
+                foreach (float t in new[] { .02f, .14f, .24f, .4f, .7f, 1f, 1.3f, 1.6f, 1.9f, 2.13f, 2.25f, 2.45f, 2.75f, 3.2f, 4f, 5f, 6f, 7f, 7.9f, 8.6f, 9.6f, 11f })
+                {
+                    for (int i = 0; i < 400 && v.T < t && v.T >= 0; i++) yield return null;
+                    Shot($"{n}c{Mathf.RoundToInt(t * 100):0000}");
+                }
+                for (int i = 0; i < 1500 && _gm.PhaseName != "Curtain"; i++) yield return null;
+                yield return Wait(.5f); Shot(n + "d0"); _gm.DebugDismissCurtain(); yield return Wait(1.2f); Shot(n + "d1");
+                _gm.DebugAim(.6f, .8f); yield return Wait(.8f); Shot(n + "d2"); _gm.DebugFire(WeaponType.Rocket, .6f, .8f); yield return Wait(.5f); Shot(n + "d3");
+                _gm.DebugZoom(5000, new Vector3(w.Mask.Width * .5f, _gm.Map.Ground + 300)); yield return Wait(.1f); Shot(n + "d4");
+                for (int k = 0; k < 12 && w.Dark > 0; k++)
+                {
+                    for (int i = 0; i < 1500 && _gm.PhaseName != "Curtain"; i++) yield return null;
+                    if (w.Dark == 0) { Shot(n + "e000"); _gm.DebugDismissCurtain(); yield return null; yield return null; break; }
+                    _gm.DebugDismissCurtain(); yield return Wait(.2f); _gm.DebugSkip(); yield return Wait(.2f);
+                }
+                foreach (float t in new[] { .1f, .3f, .6f, .9f, 1.4f }) { for (int i = 0; i < 200 && v.SunT < t; i++) yield return null; Shot($"{n}e{Mathf.RoundToInt(t * 100):000}"); }
+                _rt = was; _gm.Cam.targetTexture = _rt;
+            }
+        }
+
         /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>
         IEnumerator Strike()
         {
@@ -606,6 +669,21 @@ namespace Krotoboom.Tests
                 foreach (var k in kept) Progress.Set(k.Key, k.Value);
             }
             _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
+        }
+
+        /// <summary>Every frame as 200 x 90 pixels, three bytes each, one after the other in one file.</summary>
+        IEnumerator Film(string name, float seconds, System.Func<bool> until, System.Action each = null)
+        {
+            var was = _rt; var big = new RenderTexture(800, 360, 24); var half = new RenderTexture(400, 180, 0); var small = new RenderTexture(200, 90, 0); var tex = new Texture2D(200, 90, TextureFormat.RGB24, false);
+            _gm.Cam.targetTexture = big; yield return null;
+            using (var f = File.Create(Path.Combine(_dir, name + ".rgb")))
+                for (int i = 0; i < seconds * 60 && !until(); i++)
+                {
+                    each?.Invoke(); Canvas.ForceUpdateCanvases(); _gm.Cam.Render(); Graphics.Blit(big, half); Graphics.Blit(half, small);
+                    RenderTexture.active = small; tex.ReadPixels(new Rect(0, 0, 200, 90), 0, 0); tex.Apply(); RenderTexture.active = null;
+                    var b = tex.GetRawTextureData(); f.Write(b, 0, b.Length); yield return null;
+                }
+            _gm.Cam.targetTexture = _rt = was;
         }
 
         void Shot(string name)

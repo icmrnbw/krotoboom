@@ -127,6 +127,7 @@ namespace Krotoboom.Game
                 if (today != null) m.Hp = today.Hp(s.Team, k);
             }
             today?.Arm(_world);
+            _hud.NoSky = lv != null && lv.NoSky; if (_hud.NoSky) _world.Supply(WeaponType.Nuke, 0);
             foreach (var m in _world.Moles) _fullHp[m.Team] += m.Hp;
 
             _root = new GameObject("Match").transform;
@@ -196,7 +197,8 @@ namespace Krotoboom.Game
             _weather.Set(_world.Weather);
             _turnStart = Time.time; _acted = false;
             _timer = TurnTime;
-            _turns[_team]++; _brought.Clear(); _world.TakeTurn(_team, _brought);
+            _turns[_team]++; _brought.Clear(); bool wasDark = _world.Dark > 0; _world.TakeTurn(_team, _brought);
+            if (_world.Dark > 0) { _world.Weather = WeatherKind.Clear; _weather.Set(WeatherKind.Clear); }    // the great bomb has swept the sky
             _shotFired = _aiming = _followUser = false; _aimPower = 0;
             _hurtFoes = _hurtFriends = 0;
             _weapon = _weaponOf[_team];
@@ -209,15 +211,19 @@ namespace Krotoboom.Game
             sky += _world.Weather != before && !first ? $". Погода меняется: {World.WeatherName(_world.Weather).ToLower()}" : $". {World.WeatherName(_world.Weather)}";
             if (!BotTurn && !steady) sky += $". Дальше {World.WeatherName(_world.Forecast).ToLower()}";
             if (_map.Space) sky = "Луна. Ни ветра, ни совести";
-            if (_brought.Count > 0) sky = "Подвезли тяжёлое: " + string.Join(", ", _brought.ConvertAll(w => Weapons.Name(w).ToLower()));
+            if (_world.Dark > 0) sky = _map.Space ? $"Темно. Землю включат {InTurns(_world.Dark)}" : $"{(_moonDied ? "Луна перегорела. Новую" : "Солнце перегорело. Новое")} ввернут {InTurns(_world.Dark)}";
+            else if (wasDark) sky = _map.Space ? "Землю включили. Снова видно, кто где" : "Свет дали! Лампочку поменяли";
+            if (_brought.Count > 0) sky = (wasDark && _world.Dark == 0 ? "Свет дали! " : "") + "Подвезли тяжёлое: " + string.Join(", ", _brought.ConvertAll(w => Weapons.Name(w).ToLower()));
             bool wait = !_setup.VsBot || first;
             _hud.ShowTurn(_team, _team == 0 ? "ХОД КРАСНЫХ" : "ХОД СИНИХ", _views[_active].Who, _active.Name, sky, wait && !BotTurn);
             _curtainAuto = wait && !BotTurn ? 1e9f : BotTurn ? 1.15f : 1.5f;
             Sound.Ui("turn");
             DayTargets(_dayClock, out float dark, out _);
-            Sound.I?.PlayMusic(Level == null && dark > .6f ? "night" : _dayTune);
-            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null;
+            Sound.I?.PlayMusic(Level == null && dark > .6f || _world.Dark > 0 ? "night" : _dayTune);
+            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null; _botHide = 0;
         }
+
+        static string InTurns(int n) => n <= 1 ? "к следующему ходу" : n < 5 ? $"через {n} хода" : $"через {n} ходов";
 
         void LiftCurtain()
         {
@@ -401,9 +407,15 @@ namespace Krotoboom.Game
                 return;
             }
             if (Weapons.Targeted(_weapon) || _weapon == WeaponType.Skip) return;
+            if (Weapons.Upward(_weapon) && !_world.SkyOpen(_active, _aimAngle, out float cx, out float cy))
+            {
+                Say(_map.Back != null ? "Под землёй неба не видно" : "Мешает крыша. Выйдите под открытое небо", 2.8f); Sound.Ui("deny"); _vfx.Ring(cx, cy, 90, 26, .45f, Comic.Red, Vfx.Top);
+                return;
+            }
             rig.Fire(_weapon, Mirror(deg), _aimPower);
             _world.Fire(_active, _weapon, _aimAngle, _aimPower, _weapon == WeaponType.Dynamite ? 4 : _fuse);
             Fired();
+            if (Weapons.Upward(_weapon)) _timer = 4.2f;                 // a little longer to get under a roof
         }
 
         /// <summary>Everything that is chosen by tapping the map.</summary>
@@ -457,7 +469,7 @@ namespace Krotoboom.Game
             if (Time.time < _debugWalkUntil) _walkDir = _debugWalk;
             if (_phase == Phase.Intro) { _introT += dt; if (_introT > IntroTime) EndIntro(); }
             if (_phase == Phase.Curtain) { _curtainAuto -= dt; if (_curtainAuto <= 0) LiftCurtain(); }
-            if (_phase == Phase.Play && BotTurn && !_shotFired) BotUpdate(dt);
+            if (BotTurn && (_phase == Phase.Play && !_shotFired || _phase == Phase.Retreat && _botHide != 0)) BotUpdate(dt);
 
             if (_phase == Phase.Play || _phase == Phase.Retreat)
             {

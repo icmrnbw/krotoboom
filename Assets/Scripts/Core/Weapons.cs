@@ -17,6 +17,8 @@ namespace Krotoboom.Core
         FoamGun = 43, FoamBlob = 44,
         // Sent by the place itself: a volcano or the sky.
         LavaBomb = 45, Meteor = 46,
+        // The great bomb that goes up into the sky, and the burning pieces that rain from it.
+        Nuke = 47, Cinder = 48,
     }
 
     /// <summary>How the player uses a weapon.</summary>
@@ -42,6 +44,7 @@ namespace Krotoboom.Core
         public int Shots = 1;               // a burst: how many, how often, how scattered
         public float Interval, SpreadAngle, SpreadPower;
         public float Reach = 320f;          // length of the aiming line for straight weapons
+        public bool Up;                     // goes up into the sky and nowhere else
     }
 
     /// <summary>Weapon tuning in one place.</summary>
@@ -53,7 +56,7 @@ namespace Krotoboom.Core
         /// <summary>All weapons in menu order.</summary>
         public static readonly WeaponType[] Arsenal =
         {
-            WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Homing, WeaponType.Drill, WeaponType.Harpoon, WeaponType.Cannonball, WeaponType.MegaBomb,
+            WeaponType.Rocket, WeaponType.Mortar, WeaponType.Salvo, WeaponType.Homing, WeaponType.Drill, WeaponType.Harpoon, WeaponType.Cannonball, WeaponType.MegaBomb, WeaponType.Nuke,
             WeaponType.Rifle, WeaponType.MachineGun, WeaponType.Shotgun, WeaponType.AntiTank, WeaponType.Flamethrower, WeaponType.Blaster, WeaponType.Tesla, WeaponType.Club,
             WeaponType.Grenade, WeaponType.Cluster, WeaponType.Molotov, WeaponType.Acid, WeaponType.Sticky, WeaponType.Gas, WeaponType.Vacuum, WeaponType.FoamGun,
             WeaponType.Dynamite, WeaponType.Mine, WeaponType.Rat, WeaponType.Airstrike, WeaponType.Napalm, WeaponType.AcidRain, WeaponType.Barrage, WeaponType.Slab, WeaponType.Orbital,
@@ -61,7 +64,7 @@ namespace Krotoboom.Core
 
         static WeaponDef[] Build()
         {
-            var d = new WeaponDef[47];
+            var d = new WeaponDef[49];
             void Set(WeaponType t, WeaponDef v) => d[(int)t] = v;
             const WeaponUse S = WeaponUse.Straight, P = WeaponUse.Place, T = WeaponUse.Target;
 
@@ -74,6 +77,8 @@ namespace Krotoboom.Core
             Set(WeaponType.Harpoon, new WeaponDef { Name = "Гарпун", Hint = "Дёргает врага или стену к вам", Radius = 0, Damage = 25, Speed0 = 450, Speed1 = 800, Gravity = 0.35f, Impact = true });
             Set(WeaponType.Cannonball, new WeaponDef { Name = "Чугунное ядро", Hint = "Проламывает дерево и кирпич, катится дальше", Radius = 10, Damage = 45, Speed0 = 140, Speed1 = 1000, Size = 7f });
             Set(WeaponType.MegaBomb, new WeaponDef { Name = "Мегабомба", Hint = "Сносит башню. Отойдите подальше", Radius = 300, Damage = 70, BlockPower = 14f, StoneFactor = 1f, Speed0 = 120, Speed1 = 930, Size = 7f });
+
+            Set(WeaponType.Nuke, new WeaponDef { Name = "Ядрёна бомба", Hint = "Летит только в небо. Погасит солнце, и на всех прольётся огненный дождь", Use = S, Up = true, Radius = 0, Damage = 0, Speed0 = 170, Speed1 = 0, Gravity = 0, Size = 6f });
 
             // --- guns ---
             Set(WeaponType.Rifle, new WeaponDef { Name = "Винтовка", Hint = "Точный выстрел, пробивает дерево и стекло", Use = S, Radius = 0, Damage = 30 });
@@ -123,6 +128,7 @@ namespace Krotoboom.Core
             Set(WeaponType.FoamBlob, new WeaponDef { Name = "Пузырь пены", Radius = 0, Damage = 0, Speed0 = 90, Speed1 = 640, Impact = true, Size = 4f });
             Set(WeaponType.LavaBomb, new WeaponDef { Name = "Вулканическая бомба", Radius = 46, Damage = 26, BlockPower = 2f, Impact = true, Size = 5f });
             Set(WeaponType.Meteor, new WeaponDef { Name = "Метеорит", Radius = 58, Damage = 34, BlockPower = 2.4f, StoneFactor = .8f, Gravity = 0.15f, Impact = true, Size = 5f });
+            Set(WeaponType.Cinder, new WeaponDef { Name = "Огненный дождь", Radius = 28, Damage = 18, BlockPower = 1.2f, StoneFactor = .5f, Gravity = 0.35f, Impact = true, Size = 3f });
             Set(WeaponType.Shell, new WeaponDef { Name = "Снаряд", Radius = 42, Damage = 26, BlockPower = 2.2f, Impact = true });
             Set(WeaponType.Flame, new WeaponDef { Name = "Пламя", Radius = 0, Damage = 2, Gravity = 0.3f, Speed0 = 430, Speed1 = 0, Impact = true });
             return d;
@@ -143,6 +149,8 @@ namespace Krotoboom.Core
         public static bool Straight(WeaponType t) => Def(t).Use == WeaponUse.Straight;
         /// <summary>Chosen by tapping the map instead of aiming from the mole.</summary>
         public static bool Targeted(WeaponType t) => Def(t).Use == WeaponUse.Target;
+        /// <summary>Fired into the sky and nowhere else.</summary>
+        public static bool Upward(WeaponType t) => Def(t).Up;
         /// <summary>Put down at the mole's feet by tapping it.</summary>
         public static bool Placed(WeaponType t) => Def(t).Use == WeaponUse.Place;
     }

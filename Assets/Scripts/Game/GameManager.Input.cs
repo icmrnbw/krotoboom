@@ -244,6 +244,7 @@ namespace Krotoboom.Game
             if (len < Screen.height * .03f) { _aimPower = 0; return; } // a mere tap, or a change of mind
             _pulled = true;
             _aimAngle = Mathf.Atan2(pull.y, pull.x);
+            if (Weapons.Upward(_weapon)) _aimAngle = World.Skyward(_aimAngle);
             // Near the edge of the screen a shorter pull is enough: all of the power stays within reach.
             float room = Mathf.Min(Mathf.Abs(pull.x) < 1 ? 1e6f : (pull.x > 0 ? from.x : Screen.width - from.x) / Mathf.Abs(pull.x), Mathf.Abs(pull.y) < 1 ? 1e6f : (pull.y > 0 ? from.y : Screen.height - from.y) / Mathf.Abs(pull.y)) * len;
             _aimPower = Mathf.Clamp01(len / Mathf.Clamp(room * .95f, Screen.height * .16f, Screen.height * .32f));

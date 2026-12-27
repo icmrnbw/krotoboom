@@ -150,10 +150,10 @@ namespace Krotoboom.Tests
         // ---------------- the thirty ----------------
 
         [Test]
-        public void ThereAreThirtyThreeWeaponsWithNamesAndHints()
+        public void ThereAreThirtyFourWeaponsWithNamesAndHints()
         {
-            Assert.That(Weapons.Arsenal.Length, Is.EqualTo(33));
-            Assert.That(new HashSet<WeaponType>(Weapons.Arsenal).Count, Is.EqualTo(33), "no repeats");
+            Assert.That(Weapons.Arsenal.Length, Is.EqualTo(34));
+            Assert.That(new HashSet<WeaponType>(Weapons.Arsenal).Count, Is.EqualTo(34), "no repeats");
             var names = new HashSet<string>();
             foreach (var t in Weapons.Arsenal)
             {

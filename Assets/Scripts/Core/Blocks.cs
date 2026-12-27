@@ -464,8 +464,10 @@ namespace Krotoboom.Core
         /// </summary>
         public bool FireWaits;
 
-        /// <summary>Can it catch fire now? Not what is wet with foam.</summary>
-        static bool Burnable(Block b) => !b.Broken && b.Foam <= 0 && Materials.Flammability(b.Mat) > 0;
+        /// <summary>Can it catch fire now? Not what is wet with foam, nor what lies in the water.</summary>
+        bool Burnable(Block b) => !b.Broken && b.Foam <= 0 && !Sunk(b) && Materials.Flammability(b.Mat) > 0;
+
+        bool Sunk(Block b) => b.Y < WaterLevel + 4;
 
         /// <summary>Do flames and acid hurt this mole at the moment?</summary>
         bool Feels(Mole m) => m.Alive && (!FireWaits || m.WalkingThisTick);
@@ -476,7 +478,7 @@ namespace Krotoboom.Core
             foreach (var b in Blocks)
             {
                 if (b.Broken || !b.Burning) continue;
-                if (b.Y < WaterLevel + 4) { b.Burning = false; continue; }
+                if (Sunk(b)) { b.Burning = false; continue; }
                 if (!FireWaits)
                 {
                     float rate = Materials.BurnRate(b.Mat);

@@ -25,6 +25,7 @@ namespace Krotoboom.Game
         public int Team => _team;
         public Vfx Fx => _vfx;
         public Scenery Things => _scenery;
+        public NukeView GreatBomb => _nuke;
         public MoleView ViewOf(Mole m) => _views[m];
 
         public void DebugMatch(LevelDef level, bool vsBot, int seed = 1) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed }, false);
@@ -63,7 +64,7 @@ namespace Krotoboom.Game
         public void DebugResult(MatchResult r) { _phase = Phase.GameOver; _overShown = true; _winner = r.Winner; _hud.Curtain.SetActive(false); _menu.ShowResult(r); }
         /// <summary>Lets the place have its turn now.</summary>
         public void DebugEvent() { _acted = false; _turns[0] = _turns[1] = 2; _shotFired = true; Settle(); PlaceActs(); }
-        public void DebugFreezeTimer() => _frozen = true;
+        public void DebugFreezeTimer(bool on = true) => _frozen = on;
         bool _frozen;
         public void DebugTurn(int team) { _team = team; _active = _world.Moles.Find(m => m.Team == team && m.Alive); }
     }

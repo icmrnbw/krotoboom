@@ -51,7 +51,7 @@ namespace Krotoboom.Core
             WeaponType.Drill or WeaponType.Acid or WeaponType.AntiTank => 5,
             WeaponType.Vacuum or WeaponType.Homing or WeaponType.Napalm => 6,
             WeaponType.AcidRain or WeaponType.Barrage => 7,
-            WeaponType.Tesla or WeaponType.Blaster => 8,
+            WeaponType.Tesla or WeaponType.Blaster or WeaponType.Nuke => 8,
             WeaponType.MegaBomb => 9,
             WeaponType.Orbital => 10,
             _ => 1,
@@ -88,11 +88,11 @@ namespace Krotoboom.Core
         {
             _w = w; _me = me; _rng = rng; _error = error;
             _best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Facing > 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
-            bool wild = rng.NextDouble() < 0.22;             // does not reach for the biggest things every time
+            bool wild = rng.NextDouble() < 0.22, great = rng.NextDouble() < 0.4;   // does not reach for the biggest things every time
             for (int i = 0; i < _taste.Length; i++)
             {
                 var t = (WeaponType)i; float like = 0.72f + 0.56f * (float)rng.NextDouble();
-                if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild) like = 0;
+                if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild || t == WeaponType.Nuke && !great) like = 0;
                 _taste[i] = day >= Since(t) && w.Has(me.Team, t) ? like : 0;
             }
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
@@ -126,7 +126,7 @@ namespace Krotoboom.Core
             Lobs(from, to);
             foreach (var foe in _w.Moles) if (foe.Alive && foe.Team != _me.Team) { Aim(foe); Sky(foe); }
             foreach (var p in _piles) if (p.Worth > 20f) Shoot(p);
-            Rats();
+            Rats(); Great();
 
             // Nothing useful from here: take a walk towards the enemy and think again.
             if (allowWalk && _best.Score < 9f && left + right > 0)
@@ -144,6 +144,7 @@ namespace Krotoboom.Core
 
             // Humans miss a little; so does the bot. But it looks where the shot would go and does not hit its own roof.
             if (Weapons.Straight(_best.Weapon)) aimError *= 1.3f;
+            if (_w.Dark > 0) aimError *= 1.4f;                                 // it does not see any better in the dark than we do
             float angle = _best.Angle, power = _best.Power, planned = Backfire(_best.Weapon, angle, power);
             for (int i = 0; i < 9; i++, aimError *= .8f)
             {
@@ -159,6 +160,7 @@ namespace Krotoboom.Core
         /// <summary>What a shot would cost its own side if it flew like this, its spread included.</summary>
         float Backfire(WeaponType t, float angle, float power)
         {
+            if (Weapons.Upward(t)) return _w.SkyOpen(_me, angle, out _, out _) ? 0f : 200f;
             if (Weapons.Straight(t)) return PowderAhead(angle, 2600f, 0.01f) ? 100f : 0f;
             if (Weapons.Targeted(t) || t == WeaponType.Rat) return 0f;
             int radius = Weapons.Radius(t), damage = Weapons.Damage(t); float worst = 0, spread = Weapons.Def(t).SpreadAngle;
@@ -316,6 +318,28 @@ namespace Krotoboom.Core
                 if (PowderAhead(angle, dist, 1.3f * _error)) continue;
                 if (cost < 14f) Offer(WeaponType.Rifle, p.Worth, angle, 1f, k.X, k.Y);
                 if (cost < 60f) Offer(WeaponType.Blaster, p.Worth * 0.9f, angle, 1f, k.X, k.Y);
+            }
+        }
+
+        /// <summary>The great bomb over the place where most of them stand without a roof, if its own people have one.</summary>
+        void Great()
+        {
+            if (_taste[(int)WeaponType.Nuke] <= 0) return;
+            var open = new float[_w.Moles.Count];
+            foreach (var m in _w.Moles) if (m.Alive) open[m.Id] = 1f - Math.Min(1f, _w.SkyCost(m.X, m.Y + 50f, 30f) / 30f);
+            for (int i = -6; i <= 6; i++)
+            {
+                float angle = (float)Math.PI / 2 + i * World.SkyCone / 6;
+                if (!_w.SkyOpen(_me, angle, out float x, out float y)) continue;
+                float score = 0;
+                foreach (var m in _w.Moles)
+                {
+                    if (!m.Alive) continue;
+                    float d = (m.X - x) / 190f, hurt = open[m.Id] * (9f + 40f * (float)Math.Exp(-.5f * d * d)) + (1f - open[m.Id]) * 3f;
+                    if (m == _me) hurt *= .5f;                                 // it runs for the nearest roof
+                    if (m.Team == _me.Team) score -= 1.4f * hurt + (hurt >= m.Hp ? 40f : 0f); else score += Math.Min(hurt, m.Hp) + (hurt >= m.Hp ? 30f : 0f);
+                }
+                Offer(WeaponType.Nuke, score, angle, 1f, x, y);
             }
         }
 

@@ -530,6 +530,62 @@ def _(i):
     th = lp(blast(922, .7, 60, 1500, .12, 10, .2, 2.4, .8), 900)
     return cut(norm(mix((lp(w, 4200), 0, .8), (th, 1.95, .5), (lp(grains(r, .5, 22, 300, 1500, .01), 1400), 2.05, .16)), .5), .002)
 
+# ------------------------------------------------------------------ the great bomb
+
+@sound('siren')
+def _(i):
+    """Somebody cranks up the old siren: two rotors, a minor third apart, louder and higher until the light comes."""
+    r = R(941); s = 1.75; t = T(s); f = np.interp(t, [0, .25, 1.25, s], [92, 210, 560, 610]) * (1 + .004 * np.sin(TAU * 5.3 * t))
+    y = np.zeros(len(t))
+    for k, g in ((1, 1), (1.2, .85)):
+        ph = np.cumsum(f * k) / SR % 1; y += g * np.clip((np.abs(ph * 2 - 1) - .5) * 5, -1, 1)
+    y = tv(y + .12 * r.n(s), np.interp(t, [0, 1.2, s], [500, 2600, 2900]), .8) + .4 * tv(y, f * 2.4, 2.4, 'band')
+    return cut(norm(hills(sat(y * np.interp(t, [0, .3, 1.2, 1.5, s], [0, .35, 1, .8, 0]) * .8, 1.6), ((.17, .3, 1800), (.41, .2, 1000)), .3), .62))
+
+def ha(r, f0, g):
+    """One bark of a giant's laugh."""
+    s = .235; v = voice(r, s, [(0, f0 * .92), (.25, f0 * 1.14), (1, f0 * .78)], [(0, 'a'), (.55, 'a'), (1, 'o')], .30, .5, .74, .014, .10, .05)
+    h = bp(r.n(.10), 700, 3200) * bell(.10, .5, .3) * .5
+    return mix((h, 0, 1), (v, .045, 1)) * g
+
+@sound('nuke')
+def _(i):
+    """A click, a breath of silence, and then all at once; the wave goes over, and out of the roar somebody huge laughs (its barks fall in with the jaw in NukeView)."""
+    r = R(951); at = .11
+    ring = np.sin(TAU * 3150 * T(3)) * np.interp(T(3), [0, .01, .12, 3], [0, .10, .05, 0])
+    a = blast(952, 4.6, 31, 4200, .62, 190, 1.1, 4.4, 1.7); b = blast(953, 2.4, 47, 6500, .3, 60, 1, 3.6, 1.3); c = blast(954, 1.6, 58, 5200, .2, 30, .6, 3.2)
+    s = 5.0; t = T(s); roll = lp(r.n(s), 150) * 12 * np.interp(t, [0, .05, .5, 1.6, 3.2, s], [0, 1, .75, .6, .3, 0]) * (1 + .45 * np.clip(lp(r.n(s), 7) / .02, -1, 1.6))
+    w = 1.5; wind = tv(r.n(w), np.interp(T(w), [0, .5, w], [260, 2300, 240]), 1.0, 'band') * bell(w, .36, .2) * 1.8 + hp(r.n(w), 3800) * bell(w, .36, .12) * .10
+    boom = sat(norm(mix((a, at, 1), (b, at + .015, .8), (c, at + .42, .5), (sat(roll, 1.5), at, .5), (wind, .42, .5)), 1), 2.1); u = np.arange(len(boom)) / SR
+    talk = np.interp(u, [0, .86, 1.02, 3.2, 3.9], [0, 0, 1, 1, 0]); low = lp(boom, 260); boom = low + (boom - low) * (1 - .82 * talk) # the roar steps aside in the pitch of the voice
+    laugh = np.zeros(1); beat = np.pi / 11.3
+    for k in range(9): laugh = put(laugh, ha(R(960 + k), [104, 110, 104, 98, 92, 87, 81, 76, 70][k], [.8, 1, 1, .97, .92, .86, .78, .68, .56][k]), .385 + beat * (2.5 + k) - .13)
+    laugh = room(sat(norm(hp(laugh, 150), 1), 2.0), 1.5, .26, 2600, 955)
+    return cut(sat(mix((hp(r.n(.012), 2500) * dec(.012, .002, .0001), 0, .5), (ring, 0, 1), (boom * .95, 0, 1), (norm(laugh, 1), 0, .86)), 1.35), .002, .5)
+
+@sound('sun_out')
+def _(i):
+    """An old bulb the size of a world: it buzzes, blinks, buzzes, bursts, and the current runs out."""
+    r = R(971); s = .56; t = T(s); gate = np.interp(t, [0, .008, .062, .070, .235, .245, .312, .322, .55, .56], [0, 1, 1, .05, .05, 1, 1, .12, .5, 1])
+    hum = sat(sum(np.sin(TAU * 100 * k * t + k) / k ** .7 for k in (1, 2, 3, 5, 7, 9)), 3) * .5; arc = bp((r.g.random(len(t)) < 900 / SR) * r.g.standard_normal(len(t)) * 6, 1200, 9000)
+    buzz = (hum + arc * .8) * gate
+    pop = mix((hp(r.n(.05), 1400) * dec(.05, .008, .0001), 0, 1.7), (sat(sine(300, 52, .45, .35) * dec(.45, .11), 3), 0, 1.3), (modes(.5, [(1870, .05, 1), (2930, .07, .8), (4410, .05, .6), (6120, .03, .4)]), 0, .5), (grains(r, .7, 34, 2200, 7800, .01, at=lambda u: .03 + .6 * u ** 1.6), 0, .5))
+    q = 1.9; u = T(q); f = np.interp(u, [0, q], [np.log(620), np.log(24)]); f = np.exp(f); ph = TAU * np.cumsum(f) / SR
+    down = (np.sin(ph) + .5 * np.sin(2.01 * ph) + .3 * np.sin(3.02 * ph)) * np.interp(u, [0, .03, 1.3, q], [0, .8, .6, 0]) * (1 + .3 * np.sin(TAU * 13 * u) * np.exp(-u / .7))
+    return cut(norm(sat(mix((buzz, 0, .55), (pop, .56, 1), (sat(down, 1.6), .60, .42), (lp(r.n(2.2), 160) * np.interp(T(2.2), [0, .1, 2.2], [0, 1, 0]), .56, 3.2)), 1.5), .88), .002, .15)
+
+@sound('sun_back')
+def _(i):
+    """A switch as big as a door; it blinks twice, and there is light."""
+    r = R(981)
+    clunk = mix((hp(r.n(.03), 900) * dec(.03, .005, .0001), 0, 1.4), (modes(.35, [(182, .06, 1), (431, .05, .8), (1240, .025, .6), (2310, .015, .4)]), 0, 1), (sat(sine(210, 60, .2, .4) * dec(.2, .05), 2.4), 0, 1))
+    y = mix((clunk, 0, 1))
+    for at, d, g in ((.0, .09, .6), (.34, .08, .8), (.72, .9, 1)):
+        t = T(d); z = sat(sum(np.sin(TAU * 100 * k * t + k) / k ** .8 for k in (1, 2, 3, 4, 6)), 2.4) * np.interp(t, [0, .01, d * .4, d], [0, 1, .6, 0]); y = put(y, z, at + .02, .4 * g)
+        y = put(y, modes(.16, [(3300, .012, 1), (5200, .008, .6)]), at + .02, .4 * g)
+    glow = sum(np.sin(TAU * f * T(1.5) * (1 + .002 * np.sin(TAU * 4 * T(1.5)))) * np.exp(-T(1.5) / d) * g for f, d, g in ((523.3, .5, 1), (784, .45, .8), (1046.5, .4, .7), (1568, .3, .35)))
+    return cut(norm(mix((y, 0, 1), (glow * np.minimum(1, T(1.5) / .02), .74, .55)), .72), .003, .1)
+
 LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):
     f, i = BANK[name]; x = np.asarray(f(i), float); assert np.isfinite(x).all(), name

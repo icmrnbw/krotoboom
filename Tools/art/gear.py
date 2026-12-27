@@ -103,6 +103,27 @@ def megabomb(cv):
     cv.flat(EL(18, 4, 1.8, 1.3), C['yellow'], 1)
 
 
+def trefoil(cv, x, y, r, col=INK, turn=0):
+    """The sign of radiation: three blades round a dot."""
+    for i in range(3):
+        t = math.radians(turn + 90 + i * 120)
+        q = np.linspace(-.5236, .5236, 7)
+        cv.flat(P(*[(x + .30 * r * math.cos(t + a), y + .30 * r * math.sin(t + a)) for a in q], *[(x + r * math.cos(t + a), y + r * math.sin(t + a)) for a in q[::-1]]), col, 1)
+    cv.flat(EL(x, y, r * .19, r * .19), col, 1)
+
+
+def nuke(cv):
+    """The great bomb: a fat yellow barrel with a tail like a stove pipe, nose at +27."""
+    cv.part(P((-25, -4), (-40, -13), (-40, -9), (-31, 0), (-40, 9), (-40, 13), (-25, 4)), C['dark'], 2.4, tex=.9)
+    cv.part(P((-41, -14), (-33, -14), (-33, 14), (-41, 14)), C['metal'], 2.6, rust=C['rust'])
+    cv.part(SM((-27, -5), (-22, -13), (-8, -18), (10, -17), (22, -10), (28, 0), (22, 10), (10, 17), (-8, 18), (-22, 13), (-27, 5)), '#e0a92c', 9, tex=1.1, rust=C['rust'], bias=.05)
+    cv.part(P((-20, -15), (-15, -17), (-15, 17), (-20, 15)), C['dark'], 1.4, ow=.8, clip=True)
+    cv.part(SM((20, -11), (27, -4), (29, 0), (27, 4), (20, 11), (18, 0)), C['red'], 3, tex=.8, ow=1.2)
+    trefoil(cv, 1.5, 0, 12.5)
+    for x, y in ((-11, 14), (-11, -14), (14, 12), (14, -12)):
+        cv.flat(EL(x, y, 1.2, 1.2), INK, .9)
+
+
 def drill(cv):
     """Rocket-driven drill, tip at +22."""
     for s in (1, -1):
@@ -642,6 +663,15 @@ def howitzer(cv):
     cv.part(EL(0, -9, 3.4, 3.4), C['metal'], 1.2, ow=.8)
 
 
+def nukeicon(cv):
+    """On its way up."""
+    with cv.push(move(12, 23) @ rot(64) @ scale(1.0)):
+        with cv.push(move(-41, 0) @ rot(90) @ scale(.62)):
+            cv.part(SM((-13, 2), (-17, 16), (-8, 30), (-6, 24), (0, 50), (6, 26), (10, 33), (17, 15), (13, 2)), C['red'], 1, ow=2.2, emit=True)
+            cv.flat(SM((-8, 2), (-10, 14), (-3, 22), (0, 36), (4, 21), (10, 13), (8, 2)), C['yellow'])
+        nuke(cv)
+
+
 def slabicon(cv):
     cv.flat(LN(2.4, (-22, 0), (0, 30), (22, 0)), INK)
     cv.part(EL(0, 32, 4, 4), C['metal'], 1.2, ow=1.4)
@@ -651,7 +681,7 @@ def slabicon(cv):
     cv.flat(LN(1.4, (-14, 2), (-10, -5), (-15, -9), (-9, -17)), INK, .95)
 
 
-ICONS = dict(rocket=rocket, mortar=mortar, salvo=salvo, seeker=seeker, drill=drill, megabomb=megabomb,
+ICONS = dict(rocket=rocket, mortar=mortar, salvo=salvo, seeker=seeker, drill=drill, megabomb=megabomb, nuke=lambda cv: nukeicon(cv),
              rifle=rifle, machinegun=machinegun, shotgun=shotgun, antitank=antitank, flamer=flamer, blaster=blaster, tesla=tesla,
              harpoon=harpoongun, cannon=cannon, grenade=grenade, cluster=cluster, molotov=molotov, sticky=sticky, gascan=gascan, vacuum=vacuum,
              dynamite=dynamite, mine=mine, rat=rat, club=club, acid=acid, acidrain=lambda cv: plane(cv, acidbarrel), soda=soda, foamgun=foamgun, teleport=teleporter, plane=plane, napalm=lambda cv: plane(cv, napalm), howitzer=howitzer,
@@ -667,6 +697,7 @@ HELD = dict(
     homing=(launcher, (-8, 0), (16, 0), (44, 6), ('seeker', 38, 6)),
     drill=(launcher, (-8, 0), (16, 0), (44, 6), ('drill', 40, 6)),
     megabomb=(launcher, (-8, 0), (16, 0), (44, 6), ('megabomb', 58, 6)),
+    nuke=(launcher, (-8, 0), (16, 0), (44, 6), ('nuke', 62, 6)),
     mortar=(lambda cv: _mortar_empty(cv), (-22, -4), (8, -12), (32, 1.6), ('mshell', 26, 1.6)),
     salvo=(lambda cv: salvo(cv, False), (-10, -9), (16, -7), (30, 7.5), None),
     harpoon=(lambda cv: harpoongun(cv, False), (-20, -4), (22, -4), (32, 4.6), ('harpoon', 38, 4.6)),

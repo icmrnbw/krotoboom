@@ -43,7 +43,7 @@ namespace Krotoboom.Game
             foreach (var e in w.Explosions)
             {
                 Seen(e.X, e.Y);
-                _vfx.Explosion(e.X, e.Y, e.Radius, DirtAt(e.X, e.Y - e.Radius * .8f - 4));
+                _vfx.Explosion(e.X, e.Y, e.Radius, DirtAt(e.X, e.Y - e.Radius * .8f - 4), e.Radius > 30 || !w.Raining || Random.value < .22f);
                 _scenery.Blast(e.X, e.Y, e.Radius);
                 Sound.At(e.Radius < 45 ? "explosion_small" : e.Radius < 120 ? "explosion" : "explosion_big", new Vector2(e.X, e.Y), 1f, .1f, .06f); Sound.Duck(e.Radius < 45 ? .75f : e.Radius < 120 ? .5f : .3f, e.Radius < 120 ? .35f : .9f);
                 _light.Flash(new Vector2(e.X, e.Y), e.Radius * 3.4f + 90f, new Color(1f, .74f, .38f), .7f, 1.5f);
@@ -123,6 +123,8 @@ namespace Krotoboom.Game
                 Sound.At("flame", new Vector2(g.X, g.Y), 1f, .1f, .05f);
             }
             w.MarshBangs.Clear();
+            foreach (var n in w.NukeBeats) Great(n);
+            w.NukeBeats.Clear();
 
             foreach (var d in w.Digs) { _vfx.Dirt(d.X, d.Y, DirtAt(d.X, d.Y - 14)); Sound.At("dig", new Vector2(d.X, d.Y), .6f, .15f, .22f); }
             w.Digs.Clear();
@@ -214,10 +216,31 @@ namespace Krotoboom.Game
             }
         }
 
+        bool _moonDied, _lightDue;     // what has burned out; a new one is ready and waits until everybody can see it
+
+        /// <summary>The great bomb, step by step.</summary>
+        void Great(NukeEvent n)
+        {
+            switch (n.Beat)
+            {
+                case NukeBeat.Blast:
+                    _nuke.Blast(n.X, n.Y); _weather.Set(WeatherKind.Clear); _followUser = false;
+                    _hud.Flash(.92f); SlowMo(.55f); Sound.Ui("nuke"); Sound.Duck(.06f, 4.2f); Sound.Vibrate(400, 1f);
+                    break;
+                case NukeBeat.Wave: Sound.Vibrate(260, .7f); break;
+                case NukeBeat.SunOut:
+                    _nuke.SunGoes(); Sound.Ui("sun_out"); Sound.Duck(.1f, 2.4f); _moonDied = _night > .5f; _lightDue = false;
+                    _vfx.Later(.5f, () => _hud.Announce(_map.Space ? "ЗЕМЛЮ ОТКЛЮЧИЛИ" : _moonDied ? "ЛУНА ПЕРЕГОРЕЛА" : "СОЛНЦЕ ПЕРЕГОРЕЛО", LavaC, -190));       // below the skull
+                    break;
+                case NukeBeat.SunBack: _lightDue = true; break;
+            }
+        }
+
         /// <summary>Lava bombs and meteors set off.</summary>
         void Spat(ShotEvent s)
         {
             var at = new Vector2(s.X, s.Y);
+            if (s.Type == WeaponType.Cinder) { Sound.At("meteor", at, .42f, .2f, .3f); return; }
             if (s.Type == WeaponType.Meteor) { Sound.At("meteor", at, .7f, .12f, .25f); return; }
             Sound.At("mortar", at, 1f, .1f, .08f);
             _vfx.Muzzle(s.X, s.Y, s.Angle * Mathf.Rad2Deg, 2.2f); _vfx.Sparks(s.X, s.Y, 14, 520, 18, s.Angle, .9f, LavaC); _vfx.Smoke(s.X, s.Y + 20, 60, 0, 90, 1.6f);
@@ -324,10 +347,12 @@ namespace Krotoboom.Game
             bool first = Time.time - _burstWas > .4f; _burstWas = Time.time;
             switch (s.Type)
             {
-                case WeaponType.Rocket or WeaponType.Homing or WeaponType.Drill or WeaponType.MegaBomb or WeaponType.Salvo:
+                case WeaponType.Rocket or WeaponType.Homing or WeaponType.Drill or WeaponType.MegaBomb or WeaponType.Nuke or WeaponType.Salvo:
                 {
-                    float k = s.Type == WeaponType.MegaBomb ? 1.6f : s.Type == WeaponType.Salvo ? .7f : 1f;
-                    Bang(s.Type == WeaponType.Salvo ? "katyusha" : s.Type == WeaponType.MegaBomb ? "launch_big" : "launch", k, .16f * k, s.Type == WeaponType.Salvo ? .6f : .9f);
+                    bool great = s.Type == WeaponType.Nuke;
+                    float k = s.Type == WeaponType.MegaBomb || great ? 1.6f : s.Type == WeaponType.Salvo ? .7f : 1f;
+                    Bang(s.Type == WeaponType.Salvo ? "katyusha" : s.Type == WeaponType.MegaBomb || great ? "launch_big" : "launch", k, .16f * k, s.Type == WeaponType.Salvo ? .6f : .9f);
+                    if (great) { _nuke.Rises(s.X + d.x / Mathf.Max(.3f, d.y) * (_world.High - s.Y)); Sound.Ui("siren", .8f); Sound.Duck(.35f, 2f); }
                     for (int i = 0; i < 4 * k; i++) _vfx.Smoke(z.x - d.x * (52 + i * 7), z.y - d.y * (52 + i * 7), 17 * k + i * 2, -d.x * (110 - i * 14), -d.y * 100 + 16, .8f);
                     break;
                 }

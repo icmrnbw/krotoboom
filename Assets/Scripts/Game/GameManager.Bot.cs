@@ -12,9 +12,20 @@ namespace Krotoboom.Game
         int _botStage, _botStill, _botWalks, _botSlips;
         float _botT, _botLastX, _curtainAuto;
         bool _botWashed;
+        float _botHide;     // where it runs to
         BotPlan _botPlan;
         System.Threading.Tasks.Task<BotPlan> _botTask;
         readonly Queue<WeaponType> _botRecent = new Queue<WeaponType>();
+
+        /// <summary>The nearest place with something over it that a mole can walk to in three seconds; 0 = it stays.</summary>
+        float NearestRoof(Mole m)
+        {
+            if (_world.SkyCost(m.X, m.Y + 50, 30) >= 30) return 0;
+            for (int d = 20; d < 190; d += 15)
+                for (int s = -1; s <= 1; s += 2)
+                    if (_world.SkyCost(m.X + s * d, m.Y + 50, 30) >= 30 && _world.SafeAhead(m, s)) return m.X + s * (d + 14);
+            return 0;
+        }
 
         void BotUpdate(float dt)
         {
@@ -75,7 +86,12 @@ namespace Krotoboom.Game
                     if (Weapons.Targeted(_weapon)) CallAt(_botPlan.TargetX, _botPlan.HitY); else { Face(_aimAngle); Fire(); }
                     if (_weapon == WeaponType.Skip) Say($"{Hud.TeamNames[_team]} пропускают ход");
                     if (!_shotFired) Settle();
-                    _botStage = 4;
+                    _botStage = 4; _botHide = Weapons.Upward(_weapon) ? NearestRoof(_active) : 0; _botLastX = _active.X;
+                    break;
+                case 4: // whoever has sent something up into the sky does not wait for it in the open
+                    if (_botHide == 0 || _phase != Phase.Retreat) return;
+                    int dir = _botHide > _active.X ? 1 : -1;
+                    if (Mathf.Abs(_botHide - _active.X) < 6 || !_world.SafeAhead(_active, dir)) _botHide = 0; else _walkDir = dir;
                     break;
             }
         }

@@ -19,7 +19,7 @@ namespace Krotoboom.Game
         public static string Icon(WeaponType w) => "wp_" + w switch
         {
             WeaponType.Rocket => "rocket", WeaponType.Mortar => "mortar", WeaponType.Salvo => "salvo", WeaponType.Homing => "seeker", WeaponType.Drill => "drill", WeaponType.Harpoon => "harpoon",
-            WeaponType.Cannonball => "cannon", WeaponType.MegaBomb => "megabomb", WeaponType.Rifle => "rifle", WeaponType.MachineGun => "machinegun", WeaponType.Shotgun => "shotgun", WeaponType.AntiTank => "antitank",
+            WeaponType.Cannonball => "cannon", WeaponType.MegaBomb => "megabomb", WeaponType.Nuke => "nuke", WeaponType.Rifle => "rifle", WeaponType.MachineGun => "machinegun", WeaponType.Shotgun => "shotgun", WeaponType.AntiTank => "antitank",
             WeaponType.Flamethrower => "flamer", WeaponType.Blaster => "blaster", WeaponType.Tesla => "tesla", WeaponType.Club => "club", WeaponType.Grenade => "grenade", WeaponType.Cluster => "cluster",
             WeaponType.Molotov => "molotov", WeaponType.Acid => "acid", WeaponType.Sticky => "sticky", WeaponType.Gas => "gascan", WeaponType.Vacuum => "vacuum", WeaponType.FoamGun => "foamgun",
             WeaponType.Dynamite => "dynamite", WeaponType.Mine => "mine", WeaponType.Rat => "rat", WeaponType.Airstrike => "plane", WeaponType.Napalm => "napalm", WeaponType.AcidRain => "acidrain",
@@ -177,7 +177,7 @@ namespace Krotoboom.Game
 
         int _windWas = -99; string _weatherWas;
         /// <param name="night">A clear sky then has a moon, not a sun.</param>
-        public void SetWind(float wind, WeatherKind k, bool night)
+        public void SetWind(float wind, WeatherKind k, bool night, bool dead = false)
         {
             int w = Mathf.RoundToInt(wind);
             if (w != _windWas)
@@ -187,7 +187,7 @@ namespace Krotoboom.Game
                 float s = .72f + .04f * Mathf.Abs(w);
                 _windArrow.rectTransform.localScale = new Vector3(w < 0 ? -s : s, s, 1);
             }
-            string icon = night && k == WeatherKind.Clear ? "ic_night" : WeatherIcon(k);
+            string icon = dead ? "ic_dead" : night && k == WeatherKind.Clear ? "ic_night" : WeatherIcon(k);
             if (icon != _weatherWas) { _weatherWas = icon; _weather.sprite = Comic.Get(icon).Sprite; }
         }
         int _turnWas = -1, _ofWas = -1;
@@ -265,14 +265,14 @@ namespace Krotoboom.Game
         /// <summary>The arsenal takes the whole width it can get, so that the names stay readable on a phone.</summary>
         void LayoutArsenal(Vector2 screen)
         {
-            const int cols = 9; const float gap = 7, ch = 146;
-            float cw = Mathf.Clamp((screen.x - 170) / cols - gap, 120, 222);
+            const int cols = 10; const float gap = 7, ch = 146;
+            float cw = Mathf.Clamp((screen.x - 170) / cols - gap, 120, 212);
             _arsenal.sizeDelta = new Vector2(cols * (cw + gap) + 48, 4 * (ch + gap) + 102);
             float k = Mathf.Min(1.42f, cw / 126f);
             for (int i = 0; i < BtnWeapons.Length; i++)
             {
-                int c = i % cols, r = i / cols; var b = BtnWeapons[i];
-                b.Rt.anchoredPosition = new Vector2((c - (cols - 1) * .5f) * (cw + gap), -78 - ch * .5f - r * (ch + gap)); b.Rt.sizeDelta = new Vector2(cw, ch);
+                int c = i % cols, r = i / cols, inRow = Mathf.Min(cols, BtnWeapons.Length - r * cols); var b = BtnWeapons[i];     // the last row is shorter and stands in the middle
+                b.Rt.anchoredPosition = new Vector2((c - (inRow - 1) * .5f) * (cw + gap), -78 - ch * .5f - r * (ch + gap)); b.Rt.sizeDelta = new Vector2(cw, ch);
                 b.Icon.rectTransform.sizeDelta = new Vector2(118, 64) * k;
                 _cellName[i].rectTransform.sizeDelta = new Vector2(cw - 16, 46);
             }
@@ -288,11 +288,13 @@ namespace Krotoboom.Game
             _cellName[i].color = ok ? Comic.Cream : new Color(.45f, .41f, .38f);
         }
 
+        /// <summary>This place lies under the ground.</summary>
+        public bool NoSky;
         /// <summary>Why this one cannot be had now.</summary>
         public void Refuse(WeaponType w)
         {
             var (_, turn) = _left?.Invoke(w) ?? (-1, 0);
-            _menuHint.text = Weapons.Name(w) + (turn > 0 ? $": подвезут к ходу {turn}" : ": больше нет");
+            _menuHint.text = Weapons.Name(w) + (turn > 0 ? $": подвезут к ходу {turn}" : Weapons.Upward(w) && NoSky ? ": под землёй неба не видно" : ": больше нет");
         }
 
         /// <summary>Opens the arsenal: counted weapons show how many shots are left, or the turn that brings them; those that cannot be had are dark.</summary>
@@ -436,7 +438,7 @@ namespace Krotoboom.Game
 
         // ---------------- what the place is up to ----------------
 
-        RectTransform _news; Text _newsText; Image _newsA, _newsB; float _newsT = 9;
+        RectTransform _news; Text _newsText; Image _newsA, _newsB; float _newsT = 9, _newsY;
         void BuildNews()
         {
             _news = Ui.Pic(Root, null, Ui.Mid, new Vector2(0, 210), new Vector2(3400, 150), Comic.Ink).rectTransform;
@@ -447,9 +449,9 @@ namespace Krotoboom.Game
         }
 
         /// <summary>A band across the page that says what the place itself does now.</summary>
-        public void Announce(string text, Color c)
+        public void Announce(string text, Color c, float y = 210)
         {
-            _newsText.text = text; _newsText.color = _newsA.color = _newsB.color = c; _newsT = 0;
+            _newsY = y; _newsText.text = text; _newsText.color = _newsA.color = _newsB.color = c; _newsT = 0;
             _news.gameObject.SetActive(true); TickNews(0);
         }
 
@@ -460,7 +462,7 @@ namespace Krotoboom.Game
             if (!_news.gameObject.activeSelf) return;
             _newsT += dt;
             float a = Mathf.Clamp01(_newsT / .2f), b = Mathf.Clamp01((_newsT - 1.7f) / .22f);
-            _news.anchoredPosition = new Vector2(2700 * (1 - a) * (1 - a) * (1 - a) - 2700 * b * b, 210);
+            _news.anchoredPosition = new Vector2(2700 * (1 - a) * (1 - a) * (1 - a) - 2700 * b * b, _newsY);
             _newsText.rectTransform.anchoredPosition = new Vector2(500 * Mathf.Pow(1 - Mathf.Clamp01((_newsT - .06f) / .3f), 3) - 14 * _newsT, 2);
             if (b >= 1) _news.gameObject.SetActive(false);
         }

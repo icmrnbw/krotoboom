@@ -59,10 +59,19 @@ namespace Krotoboom.Game
         /// <summary>Moonlight: blue, but light enough to see who stands where.</summary>
         static readonly Palette Night = Make("6680cc", "26336e", "eef1e2", "42528c", "2b3768", "161a30", "d2d8f2", "bccaf0", .15f);
 
-        /// <summary>Every place looks different in the evening, at night, in rain, snow and fog.</summary>
-        public static Palette At(in Palette day, float dusk, float night, float rain, float fog, float snow)
+        /// <summary>After the great bomb: the sun has burnt out, and what light there is comes from the fires.</summary>
+        static readonly Palette Dead = Make("8e2f1c", "12070a", "0d0709", "4c1712", "280e0e", "0f0809", "cfa496", "a46656");
+        static readonly Color DeadSpace = H("2a0c0e");
+
+        /// <summary>Every place looks different in the evening, at night, in rain, snow and fog. dead: the sun is out, 0..1.</summary>
+        public static Palette At(in Palette day, float dusk, float night, float rain, float fog, float snow, float dead = 0)
         {
-            if (day.Space) return day;
+            if (day.Space)
+            {
+                var s = day;
+                s.Low = Color.Lerp(day.Low, DeadSpace, dead); s.Mud = Color.Lerp(day.Mud, new Color(1.05f, .82f, .80f), dead);
+                return s;
+            }
             var p = Lerp(day, Dusk, dusk * .72f);
             var n = Night; n.Low = Color.Lerp(n.Low, day.High, .14f); n.City0 = Color.Lerp(n.City0, day.City1, .16f);
             p = Lerp(p, n, night);
@@ -78,6 +87,7 @@ namespace Krotoboom.Game
             Color cold = new Color(.66f, .69f, .73f) * dark, coldHigh = new Color(.36f, .40f, .46f) * dark;
             p.Low = Color.Lerp(p.Low, cold, snow * .55f); p.High = Color.Lerp(p.High, coldHigh, snow * .55f); p.City0 = Color.Lerp(p.City0, cold * .72f, snow * .45f);
             p.Mud = Color.Lerp(p.Mud, new Color(.93f, .96f, 1f), snow * .6f);
+            if (dead > 0) { var d = Dead; d.Low = Color.Lerp(d.Low, day.High, .16f); d.City0 = Color.Lerp(d.City0, day.City1, .2f); d.DiscR = p.DiscR; d.Moon = p.Moon; p = Lerp(p, d, dead); }
             p.Low.a = p.High.a = p.City0.a = p.City1.a = p.Front.a = p.Mud.a = p.Water.a = 1;
             return p;
         }

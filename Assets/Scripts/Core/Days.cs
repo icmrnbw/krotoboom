@@ -47,7 +47,7 @@ namespace Krotoboom.Core
             {
                 Day = 6, Title = "Шахта", Story = "Авиация сюда не долетит. Зато долетит всё, что висит под потолком.",
                 Won = "Свет в конце туннеля оказался взрывом.",
-                Build = Maps.Mine, Look = "Iron", BlueHp = 75, Turns = 6, BotError = .055f, Hour = .3f, HourStep = .02f, Darkness = .5f,
+                Build = Maps.Mine, Look = "Iron", BlueHp = 75, Turns = 6, BotError = .055f, Hour = .3f, HourStep = .02f, Darkness = .5f, NoSky = true,
                 Weather = new[] { WeatherKind.Clear },
             },
             new LevelDef

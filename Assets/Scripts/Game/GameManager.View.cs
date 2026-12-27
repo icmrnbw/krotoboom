@@ -18,6 +18,7 @@ namespace Krotoboom.Game
         Scenery _scenery;
         Lighting _light;
         WeatherView _weather;
+        NukeView _nuke;
         readonly Dictionary<Mole, MoleView> _views = new Dictionary<Mole, MoleView>();
         readonly Dictionary<Mole, float> _walked = new Dictionary<Mole, float>(), _hpShown = new Dictionary<Mole, float>();
         readonly List<(float x, float y)> _pred = new List<(float, float)>();
@@ -42,6 +43,7 @@ namespace Krotoboom.Game
             _light = new Lighting(_root);
             _weather = new WeatherView(_root, _map.Ground);
             _weather.Set(_world.Weather, true);
+            _nuke = new NukeView(_world, _map, _root, _vfx, _scenery, _light); _lightDue = false; _above = 0;
             DayTargets(_dayClock, out _night, out _dusk);
             var count = new int[2];
             foreach (var m in _world.Moles)
@@ -55,8 +57,8 @@ namespace Krotoboom.Game
             foreach (var v in _views.Values) v.Destroy();
             _views.Clear(); _walked.Clear(); _hpShown.Clear();
             _menu.Stage?.Clear(); _menu.Stage = null;
-            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy();
-            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null;
+            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy(); _nuke?.Destroy();
+            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null; _nuke = null;
         }
 
         Vector2? MuzzleOf(int mole)
@@ -81,8 +83,12 @@ namespace Krotoboom.Game
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
             _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _weather.Water = _world.WaterLevel;
-            _scenery.Night = _light.Night = _weather.Night = _night; _scenery.Dusk = _light.Dusk = _dusk;
-            _scenery.Flash = Mathf.Clamp01(_weather.Flash * 1.6f - .3f); _light.Night *= (1 - _scenery.Flash * .8f) * (Level?.Darkness ?? 1f);
+            if (_lightDue && _phase != Phase.Curtain) { _lightDue = false; _nuke.SunComesBack(); Sound.Ui("sun_back"); }
+            _nuke.Update(dt);
+            float dead = _nuke.Dead;
+            _scenery.Dead = _light.Dead = dead;
+            _scenery.Night = _weather.Night = Mathf.Max(_night, dead * .92f); _scenery.Dusk = _light.Dusk = _dusk * (1 - dead);
+            _scenery.Flash = Mathf.Clamp01(Mathf.Max(_weather.Flash * 1.6f - .3f, _nuke.White)); _light.Night = Mathf.Max(_night * (Level?.Darkness ?? 1f), dead * .92f) * (1 - _scenery.Flash * .8f);
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
             using (ShotTime.Auto()) _shots.Update(dt);
             UpdateDaylight(dt);
@@ -160,6 +166,8 @@ namespace Krotoboom.Game
                     if (d < 150 * 150 || coming && d < 420 * 420 && Mathf.Abs(dx * p.VY - dy * p.VX) < 150 * Mathf.Sqrt(p.VX * p.VX + p.VY * p.VY)) fear = 1;
             }
             foreach (var n in _world.Mines) if (n.Beep >= 0 && Mathf.Abs(n.X - m.X) < 130 && Mathf.Abs(n.Y - m.Y) < 90) fear = 1;
+            if (_nuke.Ducks(m.X, m.Y)) fear = 1;
+            if (lookW == 0 && _nuke.Stares) { look = (Vector2)_scenery.Disc - new Vector2(m.X, cy); lookW = 1; }
             if (_aiming && m != _active)
             {
                 if (lookW == 0) { look = new Vector2(_active.X - m.X, _active.Y - m.Y); lookW = .8f; }
@@ -186,7 +194,13 @@ namespace Krotoboom.Game
         {
             _pred.Clear();
             bool on = _aiming && _active != null && _aimPower > .02f, straight = Weapons.Straight(_weapon);
-            if (on)
+            _shots.AimStop = null;
+            if (on && Weapons.Upward(_weapon))
+            {   // all the way up, or as far as the first ceiling
+                bool open = _world.SkyOpen(_active, _aimAngle, out float ex, out float ey, _pred); var e = new Vector2(ex, ey);
+                if (!open) _shots.AimStop = e;
+            }
+            else if (on)
             {
                 float seconds = (.35f + .25f * _aimPower) * (_world.Weather == WeatherKind.Fog ? .55f : 1f); // fog hides the path
                 _world.Predict(_active, _weapon, _aimAngle, _aimPower, seconds, _pred);
@@ -320,10 +334,19 @@ namespace Krotoboom.Game
                     shot = p; break;
                 }
                 foreach (var v in _world.Vortices) Seen(v.X, v.Y);
+                var great = _world.Projectiles.Find(p => p.Type == WeaponType.Nuke);
                 bool afterShot = _shotFired || _phase is Phase.Settle or Phase.GameOver;
                 _autoWide = shot != null || biggest != null || flying != null;
                 _wide = 360;
-                if (_leaving.Count > 0)
+                if (great != null || _nuke.T >= 0 && _nuke.T < 11 && (_nuke.T < 3.2f || _world.Raining))
+                {
+                    // The great bomb: the whole place and the sky over it in one picture, or first the sky and then the place.
+                    float h = Widest, top = _world.High + 365 - h * .8f, low = 1e9f;                    // the upper tenth is covered by the bars
+                    foreach (var m in _world.Moles) if (m.Alive) low = Mathf.Min(low, m.Y + h * .7f);
+                    target = new Vector2(_map.Mask.Width * .5f, top <= low ? (top + low) * .5f : Mathf.Lerp(top, low, Mathf.SmoothStep(0, 1, (_nuke.T - 2.6f) / 1.7f)));
+                    shot = null; want = Widest; _above = Mathf.Max(_above, target.y + h - _map.Mask.Height); _autoWide = false;
+                }
+                else if (_leaving.Count > 0)
                 {
                     target = LeavingAt; want = 160 * Tall; _autoWide = false;
                 }
@@ -342,7 +365,11 @@ namespace Krotoboom.Game
                 else if (_active != null)
                 {
                     target = new Vector2(_active.X, _active.Y + 60);
-                    if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255 * Tall), Mathf.Clamp01(_aimPower * 1.6f)); }
+                    if (!BotTurn && _phase == Phase.Play && Weapons.Upward(_weapon) && Time.time - _movedAt > .7f)
+                    {   // it needs to see the sky
+                        want = Mathf.Max(_zoom, 430 * Tall); target.y += want * .42f;
+                    }
+                    else if (_aiming || Bursting) { target += new Vector2(Mathf.Cos(_aimAngle) * 140, Mathf.Sin(_aimAngle) * 80) * Mathf.Clamp01(_aimPower * 2); want = Mathf.Lerp(_zoom, Mathf.Max(_zoom, 255 * Tall), Mathf.Clamp01(_aimPower * 1.6f)); }
                     else if (_phase == Phase.Play && !BotTurn && Weapons.Targeted(_weapon) && Time.time - _movedAt > 1.1f)
                     {
                         Targets(ref target, ref want);
@@ -366,6 +393,7 @@ namespace Krotoboom.Game
             _cam.transform.position = new Vector3(_at.x + off.x, _at.y + off.y, -10);
         }
 
+        float _above;    // how far over the top of the place the camera may look: the great bomb bursts there
         bool _seeking;   // the camera is on its way to the enemies: a tap would hit something else than was meant
 
         /// <summary>For a weapon that strikes where the map is tapped: all the enemies in one picture, or the nearest if they are far apart. For a jump with the teleport: more of the surroundings.</summary>
@@ -392,6 +420,7 @@ namespace Krotoboom.Game
         {
             float h = _cam.orthographicSize = Mathf.Min(_cam.orthographicSize, Widest), w = h * _cam.aspect, W = _world.Mask.Width, H = _world.Mask.Height;
             _at.x = Mathf.Clamp(_at.x, w, Mathf.Max(w, W - w));
+            _above = Mathf.MoveTowards(_above, 0, Time.deltaTime * 260); H += _above;
             float low = Mathf.Max(h - 60, _world.WaterY - h * .3f);   // nothing lives under water: the surface stays in the picture
             _at.y = h * 2 >= H + 60 ? H / 2 : Mathf.Clamp(_at.y, low, Mathf.Max(low, H - h));
         }
@@ -409,7 +438,7 @@ namespace Krotoboom.Game
             bool mine = !BotTurn && _phase is Phase.Play or Phase.Retreat && !BotTurn;
             _hud.ShowControls(mine, Time.unscaledDeltaTime);
             _hud.SetTimer(Mathf.CeilToInt(Mathf.Max(0, _timer)), _phase == Phase.Retreat || _timer <= 6, _phase is Phase.Settle or Phase.GameOver);
-            _hud.SetWind(_world.Wind, _world.Weather, _night > .5f || _map.Space);
+            _hud.SetWind(_world.Wind, _world.Weather, _night > .5f || _map.Space, _nuke.Dead > .5f);
             _hud.SetTurn(Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]), Today?.Turns ?? 0);
             int red = 0, blue = 0;
             foreach (var m in _world.Moles) if (m.Alive) { if (m.Team == 0) red += Mathf.Max(0, m.Hp); else blue += Mathf.Max(0, m.Hp); }
@@ -463,11 +492,11 @@ namespace Krotoboom.Game
         {
             if (Time.time < _saidUntil) return _said;
             if (_menu.Open || _phase is Phase.Intro or Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
-            if (_phase == Phase.Retreat) return BotTurn || _weapon == WeaponType.Teleport ? null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
+            if (_phase == Phase.Retreat) return BotTurn || _weapon == WeaponType.Teleport ? null : Weapons.Upward(_weapon) ? _nuke.T < 0 || _nuke.T > 14 ? "Прячьтесь под крышу!" : null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;
-            if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
+            if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || Weapons.Upward(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
             if (_timer > TurnTime - 6f && !Coach.Skilled) return "Тяните от крота назад, чтобы прицелиться";
             return null;
         }

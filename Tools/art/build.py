@@ -15,6 +15,7 @@ import bg
 import cast
 import fx
 import gear
+import nuke
 import props
 import tiles
 import ui
@@ -75,7 +76,7 @@ def jobs():
     j += [('world', 'foam_ink', 'foam', (None,)), ('world', 'bubble', 'foam', ('bubble',)), ('world', 'shade', 'shade', ())]
     j += [('world', 'shot_acid', 'gear', ('acid',)), ('world', 'shot_acidbarrel', 'gear', ('acidbarrel',))]
     for n, fn in (('rocket', 'rocket'), ('shell', 'shell'), ('grenade', 'grenade'), ('cluster', 'cluster'), ('bomblet', 'bomblet'), ('molotov', 'molotov'),
-                  ('dynamite', 'dynamite'), ('megabomb', 'megabomb'), ('drill', 'drill'), ('mshell', 'mshell'), ('minirocket', 'minirocket'), ('seeker', 'seeker'),
+                  ('dynamite', 'dynamite'), ('megabomb', 'megabomb'), ('nuke', 'nuke'), ('drill', 'drill'), ('mshell', 'mshell'), ('minirocket', 'minirocket'), ('seeker', 'seeker'),
                   ('harpoon', 'harpoon'), ('ball', 'ball'), ('sticky', 'sticky'), ('gascan', 'gascan'), ('vacuum', 'vacuum'), ('mine', 'mine'), ('napalm', 'napalm')):
         j.append(('world', 'shot_' + n, 'gear', (fn,)))
     for f in range(3):
@@ -91,7 +92,7 @@ def jobs():
           ('ui', 'plate_bone', 'plate', ('#e9d8ae', 1.0, '#0d0b0c')), ('ui', 'plate_blue', 'plate', ('#235c9c', .97, ui.CREAM)), ('ui', 'tag', 'tag', ()), ('ui', 'bar', 'bar', ())]
     j += [('ui', 'frame', 'frame', (ui.CREAM,)), ('ui', 'frame_red', 'frame', ('#e2392c',)), ('ui', 'frame_dim', 'frame', ('#6d5f4d',))]
     j += [('ui', 'ic_' + n, 'icon', (n,)) for n in ui.ICONS] + [('ui', 'wp_' + n, 'weapon', (n,)) for n in gear.ICONS]
-    j += [('title', 'logo', 'logo', ())]
+    j += [('title', 'logo', 'logo', ())] + [('nuke', n, 'nuke', (n,)) for n in nuke.ALL]
     return j
 
 
@@ -199,6 +200,9 @@ def render(job):
     elif what == 'face':
         im, p = cast.face(a[0], 2.6)
         r = (im, p, 260)
+    elif what == 'nuke':
+        # world pixels; the origin is the blast
+        r = drawn(nuke.ALL[a[0]], (-330, -340, 330, 340), .5, 1.2)
     elif what == 'logo':
         w = ui.logo()
         r = (w, (w.shape[1] / 2, w.shape[0] / 2), 360)
@@ -245,7 +249,7 @@ def pack(items, W):
     return A, out
 
 
-WIDTH = dict(cast=4096, world=4096, fx=2048, words=2048, ui=2048, title=2048)
+WIDTH = dict(cast=4096, world=4096, fx=2048, words=2048, ui=2048, title=2048, nuke=2048)
 
 
 def skeletons():

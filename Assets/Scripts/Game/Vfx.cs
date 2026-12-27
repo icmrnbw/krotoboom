@@ -76,6 +76,9 @@ namespace Krotoboom.Game
             p.VX = vx; p.VY = vy; p.Drag = 1.6f; p.Air = 1; p.A = R(0, 360); p.W = R(-40, 40);
         }
 
+        /// <summary>A light so strong that no smoke is left in the air.</summary>
+        public void Sweep() { for (int i = 0; i < _n; i++) if (_p[i].M == Mode.Puff) _p[i].T = _p[i].Life; }
+
         /// <summary>A light puff: dust, steam, breath.</summary>
         public void Puff(float x, float y, float size, Color c, float vx = 0, float vy = 20, float life = .7f, int layer = Back, float air = 1f)
         {
@@ -102,6 +105,13 @@ namespace Krotoboom.Game
                 ref var p = ref New(_ember, x + d.x * spread * k, y + d.y * spread * k, R(.5f, 1.9f), size * R(.5f, 1.3f), 0, Mode.Pop, Mid, i % 3 == 0 ? Ember0 : i % 3 == 1 ? Ember1 : Ember2);
                 p.VX = d.x * speed * R(.3f, 1f); p.VY = d.y * speed * R(.3f, 1f) + speed * .45f; p.G = 60; p.Drag = 1.3f; p.Air = 1.4f; p.A = R(0, 360); p.W = R(-420, 420);
             }
+        }
+
+        /// <summary>A glowing flake that sinks slowly.</summary>
+        public void Ash(float x, float y, float size)
+        {
+            ref var p = ref New(_ember, x, y, R(2.2f, 4.2f), size, 0, Mode.Pop, Mid, UnityEngine.Random.value < .5f ? Ember1 : Ember2);
+            p.VX = R(-18, 18); p.VY = R(-75, -40); p.Air = .8f; p.Drag = .1f; p.A = R(0, 360); p.W = R(-200, 200);
         }
 
         /// <summary>Lumps thrown up in an arc; they bounce once or twice.</summary>
@@ -248,6 +258,15 @@ namespace Krotoboom.Game
         struct Due { public float T; public Action Do; }
         readonly List<Due> _due = new List<Due>();
         public void Later(float t, Action a) { if (t <= 0) a(); else _due.Add(new Due { T = t, Do = a }); }
+
+        /// <summary>Only the light of a blast, with its rays: no smoke, no dirt.</summary>
+        public void Sunburst(float x, float y, float r, bool small = false)
+        {
+            Star(x, y, r, small);
+            if (small) return;
+            Sparks(x, y, 40, 1500, 44); Embers(x, y, 40, r * .7f, 420, 17);
+            _impactT = .12f; _impactX = x; _impactY = y; _impactFlip = !_impactFlip;
+        }
 
         void Star(float x, float y, float r, bool small = false) => _blasts.Add(new Blast { X = x, Y = y, R = r, A = R(0, 360), B = R(0, 360), Flip = R(0, 1) < .5f ? -1 : 1, Small = small });
 

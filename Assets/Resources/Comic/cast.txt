@@ -141,6 +141,7 @@ gear rocket -8 0 16 0 44 6 load_rocket 34 6
 gear homing -8 0 16 0 44 6 load_seeker 38 6
 gear drill -8 0 16 0 44 6 load_drill 40 6
 gear megabomb -8 0 16 0 44 6 load_megabomb 58 6
+gear nuke -8 0 16 0 44 6 load_nuke 62 6
 gear mortar -22 -4 8 -12 32 1.6 load_mshell 26 1.6
 gear salvo -10 -9 16 -7 30 7.5
 gear harpoon -20 -4 22 -4 32 4.6 load_harpoon 38 4.6

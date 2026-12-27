@@ -44,12 +44,12 @@ namespace Krotoboom.Game
         static Spr Picture(WeaponType t) => Comic.Get(t switch
         {
             WeaponType.Rocket => "shot_rocket", WeaponType.AirMissile or WeaponType.Shell => "shot_shell", WeaponType.Mortar => "shot_mshell", WeaponType.Salvo => "shot_minirocket", WeaponType.Homing => "shot_seeker",
-            WeaponType.Drill => "shot_drill", WeaponType.MegaBomb => "shot_megabomb", WeaponType.Harpoon => "shot_harpoon", WeaponType.Cannonball => "shot_ball", WeaponType.Cluster => "shot_cluster",
+            WeaponType.Drill => "shot_drill", WeaponType.MegaBomb => "shot_megabomb", WeaponType.Nuke => "shot_nuke", WeaponType.Cinder => "lava", WeaponType.Harpoon => "shot_harpoon", WeaponType.Cannonball => "shot_ball", WeaponType.Cluster => "shot_cluster",
             WeaponType.Bomblet => "shot_bomblet", WeaponType.Molotov => "shot_molotov", WeaponType.Acid => "shot_acid", WeaponType.AcidBarrel => "shot_acidbarrel", WeaponType.Sticky => "shot_sticky", WeaponType.Gas => "shot_gascan",
             WeaponType.Vacuum => "shot_vacuum", WeaponType.Dynamite => "shot_dynamite", WeaponType.NapalmTank => "shot_napalm", WeaponType.Rat => "shot_rat0", WeaponType.LavaBomb => "lava", WeaponType.Meteor => "meteor", _ => "shot_grenade",
         });
 
-        static bool Powered(WeaponType t) => t is WeaponType.Rocket or WeaponType.Salvo or WeaponType.Homing or WeaponType.Drill or WeaponType.MegaBomb;
+        static bool Powered(WeaponType t) => t is WeaponType.Rocket or WeaponType.Salvo or WeaponType.Homing or WeaponType.Drill or WeaponType.MegaBomb or WeaponType.Nuke;
         static bool Pointed(WeaponType t) => Powered(t) || t is WeaponType.AirMissile or WeaponType.Shell or WeaponType.Mortar or WeaponType.Harpoon or WeaponType.NapalmTank;
 
         public void Update(float dt)
@@ -118,6 +118,17 @@ namespace Krotoboom.Game
                     if (p.Running && (int)(s.T * 9) != (int)((s.T - dt) * 9)) _vfx.Puff(x - p.Dir * 12, y + 2, 7, Soot, -p.Dir * 20, 8, .35f);
                     return;
                 }
+                case WeaponType.Cinder:
+                {
+                    // One burning scrap of the rain: seen from far away, so it is drawn larger than it is.
+                    float k = .19f * Mathf.Clamp(View.height / 760f, 1f, 1.75f), r = 50 * k, back = Mathf.Atan2(-p.VY, -p.VX) * Mathf.Rad2Deg, dx = p.VX / Mathf.Max(1, speed), dy = p.VY / Mathf.Max(1, speed);
+                    s.Spin -= Mathf.Sign(p.VX) * 420 * dt;
+                    _fire.Add(_flame[((int)(t * 17 + s.Spin)) & 3], x - dx * r * .3f, y - dy * r * .3f, back - 90, r * 2.5f, r * 6.4f * (1 + .15f * Mathf.Sin(t * 33 + s.Spin)), White);
+                    _fire.Add(_flame[((int)(t * 15 + s.Spin) + 2) & 3], x - dx * r * .3f, y - dy * r * .3f, back - 90, -r * 1.7f, r * 4f, White);
+                    _things.Add(s.S, x, y, s.Spin, k, k, White);
+                    if (s.Trail > .085f) { s.Trail = 0; _vfx.Smoke(x - dx * r * 6, y - dy * r * 6, 17 * k / .19f, 0, 16, .5f); if (UnityEngine.Random.value < .5f) _vfx.Embers(x - dx * r * 3, y - dy * r * 3, 1, r, 60, 8 * k / .19f); }
+                    return;
+                }
                 case WeaponType.LavaBomb: case WeaponType.Meteor:
                 {
                     // A glowing stone with its flames streaming off behind.
@@ -144,11 +155,12 @@ namespace Krotoboom.Game
             if (Pointed(p.Type))
             {
                 float shake = p.Burrow >= 0 ? Mathf.Sin(t * 90) * 7 : 0, roll = p.Type == WeaponType.Drill && p.Burrow >= 0 ? .8f + .2f * Mathf.Sin(t * 70) : 1;
-                _things.Add(s.S, x, y, a + shake, p.Type == WeaponType.MegaBomb ? 1.15f : 1, roll * (p.Type == WeaponType.MegaBomb ? 1.15f : 1) * (Mathf.Cos(p.Angle) < 0 ? -1 : 1), White);
+                float bulk = p.Type == WeaponType.MegaBomb ? 1.15f : p.Type == WeaponType.Nuke ? Mathf.Lerp(1.05f, 2.3f, p.Age * 1.1f) : 1;     // the great one grows while the camera goes back
+                _things.Add(s.S, x, y, a + shake, bulk, roll * bulk * (Mathf.Cos(p.Angle) < 0 ? -1 : 1), White);
                 var back = new Vector2(-Mathf.Cos(p.Angle), -Mathf.Sin(p.Angle));
                 if (Powered(p.Type) && p.Burrow < 0)
                 {
-                    float big = p.Type == WeaponType.MegaBomb ? 1.7f : p.Type == WeaponType.Salvo ? .7f : 1f, len = s.S.W * .42f;
+                    float big = p.Type == WeaponType.Nuke ? 2.1f * bulk : p.Type == WeaponType.MegaBomb ? 1.7f : p.Type == WeaponType.Salvo ? .7f : 1f, len = s.S.W * .42f * bulk;
                     float k = (14 + 5 * Mathf.Sin(t * 60 + s.Spin)) * big;
                     _fire.Add(_flame[(int)(t * 20) & 3], x + back.x * len, y + back.y * len, a + 90, k * .8f, k * 1.35f, White);
                     if (s.Trail > .028f / big) { s.Trail = 0; _vfx.Smoke(x + back.x * (len + 9), y + back.y * (len + 9), (9 + UnityEngine.Random.value * 5) * big, back.x * 40, back.y * 40 + 12, .55f + .3f * big); }
@@ -313,7 +325,8 @@ namespace Krotoboom.Game
 
         // ---------------- aiming marks ----------------
 
-        float _pull;
+        /// <summary>The way up ends here, at a ceiling.</summary>
+        public Vector2? AimStop;
         /// <summary>Dots along the path, the wedge of power behind the mole, the triangle over whoever plays.</summary>
         public void DrawAim(bool aiming, Vector2 from, float angle, float power, bool straight, List<(float x, float y)> path, Vector2? marker, Color team, float zoom)
         {
@@ -343,6 +356,12 @@ namespace Krotoboom.Game
                         _aim.Line(_white, from + d * a, from + d * b, w0, c, w1);
                     }
                 }
+            }
+            if (aiming && AimStop is Vector2 stop)
+            {   // here a ceiling is in the way
+                float r = (15 + 2.5f * Mathf.Sin(t * 9)) * z;
+                for (int pass = 0; pass < 2; pass++)
+                    for (int s = -1; s <= 1; s += 2) _aim.Line(_white, stop + new Vector2(-r, -r * s), stop + new Vector2(r, r * s), (pass == 0 ? 10 : 5.4f) * z, pass == 0 ? Ink : (Color32)Comic.Red);
             }
             if (marker is Vector2 m) { float b = Mathf.Abs(Mathf.Sin(t * 4)) * 5 * z; _aim.Add(_marker, m.x, m.y + b, 0, 17 * z, 17 * z, White); }
             _aim.Flush();

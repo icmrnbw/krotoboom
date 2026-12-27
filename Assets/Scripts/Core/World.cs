@@ -141,13 +141,14 @@ namespace Krotoboom.Core
         public void TakeTurn(int team, List<WeaponType> brought = null)
         {
             int n = ++_taken[team];
+            MendTheSun();
             if (brought != null) for (int i = 0; i < 64; i++) if (_from[i] == n && n > 1 && _left[team, i] != 0) brought.Add((WeaponType)i);
         }
         void Spend(int team, WeaponType t) { if (_left[team, (int)t] > 0) _left[team, (int)t]--; }
 
         public World(TerrainMask mask, int waterLevel)
         {
-            Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel;
+            Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel; High = mask.Height - 60f;
             for (int i = 0; i < 64; i++) _left[0, i] = _left[1, i] = -1;
             Supply(WeaponType.Soda, 2);
             InitBlocks();
@@ -194,6 +195,7 @@ namespace Krotoboom.Core
             StepMines();
             StepKegs();
             StepVolley();
+            StepNuke();
             StepWeather();
             Islands.RemoveAll(f => f.Done);
             _dug = GroundDirty;
@@ -214,6 +216,7 @@ namespace Krotoboom.Core
             if (lit != null) return lit;
             if (WaterMoving) return "water";
             if (_volley.Count > 0) return "volley";
+            if (_fallout != null) return "the great bomb";
             if (Bursts.Count > 0) return "bursts";
             if (Vortices.Count > 0) return "vortex";
             if (Tugs.Count > 0) return "tug";
@@ -444,6 +447,11 @@ namespace Krotoboom.Core
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
             if (type == WeaponType.Skip || !Has(shooter.Team, type)) return null;
+            if (Weapons.Upward(type))
+            {
+                angle = Skyward(angle);
+                if (!SkyOpen(shooter, angle, out _, out _)) return null;     // stays in the paws until there is a sky above
+            }
             Spend(shooter.Team, type);
             if (type == WeaponType.Soda) Wash(shooter);          // the first puff goes over itself
             switch (type)
@@ -594,11 +602,13 @@ namespace Krotoboom.Core
                 if (p.Type == WeaponType.Acid) SplashAcid(p.X, p.Y, FlaskDrops, 160f, p.VX, p.VY);
                 else if (p.Type == WeaponType.AcidBarrel) SplashAcid(p.X, p.Y, BarrelDrops, 190f, p.VX, p.VY);
                 else if (p.Type == WeaponType.Vacuum) Vortices.Add(new Vortex { X = p.X, Y = p.Y, Left = 0.8f });
+                else if (p.Type == WeaponType.Nuke) BurstInTheSky(p.X, p.Y);
                 else ExplodeAs(p.Type, p.X, p.Y);
                 if (p.Type == WeaponType.Cluster) SpawnBomblets(p);
                 if (p.Type == WeaponType.Molotov) SpillFire(p.X, p.Y);
                 if (p.Type == WeaponType.NapalmTank) SpillFire(p.X, p.Y, 4);
                 if (p.Type == WeaponType.LavaBomb) SpillFire(p.X, p.Y, 5);
+                if (p.Type == WeaponType.Cinder) Kindle(p.X, p.Y);
                 if (p.Type == WeaponType.Gas) GasClouds.Add(new GasCloud { X = p.X, Y = p.Y + 16, R = 40, Life = 5.5f });
             }
             if (r != 0) p.Dead = true;
@@ -610,6 +620,7 @@ namespace Krotoboom.Core
             var def = Weapons.Def(p.Type);
             p.Age += Dt;
             if (p.Type == WeaponType.Rat) return StepRat(p, events);
+            if (p.Type == WeaponType.Nuke) return Climb(p, events);
             if (p.Stuck) return StepStuck(p);
             if (p.Type == WeaponType.Flame && p.Age > 0.6f) return 2;
             if (p.Type == WeaponType.Homing) { Steer(p); if (p.Age > 7f) return 1; }
