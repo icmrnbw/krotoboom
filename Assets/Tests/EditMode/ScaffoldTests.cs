@@ -31,7 +31,7 @@ namespace Krotoboom.Tests
         {
             var decks = Decks0(w, right);
             return $"tilt {Tilt(decks):0.0} drop {Drop(decks):0} decks {decks.Count(b => !b.Broken)}, cables {string.Join(" ", _cables[right ? 1 : 0].Select(c => c.Count(b => !b.Broken) + ":" + string.Join("/", c.Select(b => b.Pull.ToString("0")))))}, moles {string.Join(" ", w.Moles.Select(m => $"{m.X:0},{m.Y:0} {m.Hp}"))}, {w.Unrest() ?? "calm"}" +
-                string.Concat(w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(5).Select(b => $" [#{b.Id} {b.Pic ?? "mat " + b.Mat} at {b.X:0},{b.Y:0} v {b.VX:0},{b.VY:0} w {b.W:0.00}]"));
+                string.Concat(w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(2).Select(b => $" [#{b.Id} {b.Pic ?? "mat " + b.Mat} at {b.X:0},{b.Y:0} v {b.VX:0},{b.VY:0} w {b.W:0.00}]"));
         }
         // What belonged to which side at the start: later everything may lie anywhere.
         static readonly List<List<Block>>[] _cables = new List<List<Block>>[2]; static readonly List<Block>[] _decks = new List<Block>[2];
@@ -46,7 +46,7 @@ namespace Krotoboom.Tests
         [Test]
         public void WithOneCableLessItStillHangs([Values(0, 1, 2, 3)] int which)
         {
-            var w = Begin(out _); w.BreakBlock(_cables[0][which][1]); for (int i = 0; i < 6; i++) { Go(w, 1.5f); TestContext.Out.WriteLine(Told(w, false)); }
+            var w = Begin(out _); w.BreakBlock(_cables[0][which][1]); Go(w, 9);
             TestContext.Out.WriteLine(Told(w, false));
             Assert.That(Drop(_decks[0]), Is.LessThan(12)); Assert.That(Tilt(_decks[0]), Is.LessThan(5));
             Assert.That(_cables[0].Count(c => c.All(b => !b.Broken)), Is.EqualTo(3)); Assert.That(w.Moles.All(m => m.Hp == 100)); Assert.That(w.IsSettled(3), w.Unrest(3));
@@ -56,7 +56,7 @@ namespace Krotoboom.Tests
         public void WithTwoLessOnOneSideItComesDown([Values(0, 2)] int first)
         {
             var w = Begin(out var map); w.BreakBlock(_cables[1][first][0]); w.BreakBlock(_cables[1][first + 1][2]);
-            float when = 0; for (; when < 25 && (when < 3 || !w.IsSettled(when)); when += .5f) { Go(w, .5f); if (when % 2 == 0) TestContext.Out.WriteLine($"{when + .5f:0.0} s: {Told(w, true)}"); }
+            float when = 0; for (; when < 25 && (when < 3 || !w.IsSettled(when)); when += .5f) { Go(w, .5f); if (when % 4 == 0) TestContext.Out.WriteLine($"{when + .5f:0.0} s: {Told(w, true)}"); }
             Assert.That(Drop(_decks[1]), Is.GreaterThan(110), "the scaffold is down"); Assert.That(w.IsSettled(when), $"{when} s: {w.Unrest(when)}");
             Assert.That(w.Moles.Where(m => m.Team == 1).Sum(m => m.Hp), Is.LessThan(230), "and it has cost them something");
             Assert.That(Drop(_decks[0]), Is.LessThan(1), "the other one hangs as before"); Assert.That(w.Moles.Where(m => m.Team == 0).All(m => m.Hp == 100));
@@ -112,6 +112,7 @@ namespace Krotoboom.Tests
                     TestContext.Out.Write($"[{cut}] {plan.Weapon} at {plan.HitX:0},{plan.HitY:0} worth {plan.Score:0}; ");
                 }
             TestContext.Out.WriteLine($"cables: {first} of 6 before, {second} of 6 when one is gone");
+            Assert.That(second, Is.GreaterThan(1), "with one gone the next is worth a shot"); Assert.That(second, Is.GreaterThanOrEqualTo(first));
         }
 
         [Test]
@@ -121,7 +122,7 @@ namespace Krotoboom.Tests
             if (dug) for (int i = -2; i <= 2; i++) { var c = w.Mask.Carve((int)foot.X + i * 34, (int)foot.Y - 40, 34, 1f, 2); w.Dirty.Add(c); w.GroundDirty.Add(c); }
             else w.BreakBlock(foot);
             var mast = w.Blocks.Where(b => b.Pic == "mast" && b.X < w.Mask.Width * .5f).ToList(); float top = mast.Max(b => b.Y);
-            float when = 0; for (; when < 25 && (when < 3 || !w.IsSettled(when)); when += .5f) { Go(w, .5f); if (when % 2 == 0) TestContext.Out.WriteLine($"{when + .5f:0.0} s: {Told(w, false)}"); }
+            float when = 0; for (; when < 25 && (when < 3 || !w.IsSettled(when)); when += .5f) { Go(w, .5f); if (when % 4 == 0) TestContext.Out.WriteLine($"{when + .5f:0.0} s: {Told(w, false)}"); }
             Assert.That(w.IsSettled(when), $"{when} s: {w.Unrest(when)}");
             Assert.That(mast.Where(b => !b.Broken).Select(b => b.Y).DefaultIfEmpty(0).Max(), Is.LessThan(top - 150), "the mast has fallen over");
             Assert.That(Drop(_decks[0]), Is.GreaterThan(100)); Assert.That(Drop(_decks[1]), Is.LessThan(1));

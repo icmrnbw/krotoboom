@@ -357,7 +357,8 @@ namespace Krotoboom.Tests
             if (Want("crane"))
             {
                 yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(); var w = _gm.SimWorld;
-                for (int n = 0; n < 5; n++) { Hit(w, "mast", 580, 900); yield return Wait(.25f); }
+                int whole = w.Blocks.FindAll(b => b.Pic == "mast" && !b.Broken).Count;
+                for (int n = 0; n < 14 && w.Blocks.FindAll(b => b.Pic == "mast" && !b.Broken).Count == whole; n++) { Hit(w, "mast", 580, 900); yield return Wait(.25f); }
                 yield return Watch("crane", 1000, 800, 720, .1f, .8f, 1.6f, 2.6f, 3.6f, 5f, 7f);
             }
         }
@@ -513,7 +514,7 @@ namespace Krotoboom.Tests
             {
                 (1100, 560, 270, 1010, 392, 46), (1200, 450, 340, 1160, 575, 50), (830, 505, 250, 0, 0, 0), (1150, 670, 370, 1300, 430, 50), (1020, 430, 280, 0, 0, 0),
                 (1200, 640, 380, 1200, 790, 50), (620, 560, 330, 745, 505, 50), (555, 1290, 560, 735, 1450, 85), (520, 440, 240, 670, 420, 46), (930, 500, 290, 718, 560, 60),
-                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (1010, 960, 330, 1040, 1046, 50), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
+                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (860, 985, 350, 0, 0, 0), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
             };
             foreach (var l in Campaign.Days)
             {
@@ -527,10 +528,11 @@ namespace Krotoboom.Tests
                 _gm.DebugZoom(v.h, new Vector3(S + v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
                 if (l.Day == 3) { w.DropKeg(S + 700, 700); w.DropKeg(S + 925, 640); }
                 else if (l.Day == 12) { w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); _gm.DebugStrike(S + 1500); }
+                else if (l.Day == 13) { foreach (var b in w.Blocks.FindAll(b => b.Pic == "cable" && b.X > S + 900 && b.X < S + 1070 && b.Y > 1130 && b.Y < 1200)) w.BreakBlock(b); w.Explode(S + 1052, 1125, 50, 0, 1f, .4f); }
                 else if (l.Event != DayEvent.None) w.Happen(l.Event, _gm.Map, 4);
                 else if (v.r > 0) w.Explode(S + v.bx, v.by, v.r, 50, 1f, 3f);
                 if (l.Day == 5) { yield return Wait(2.6f); w.Explode(S + 1075, 330, 40, 20, 1f, 2f); }
-                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 14 => 90, 16 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 14 => 14, 16 => 14, _ => 5 };
+                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 13 => 10, 14 => 90, 16 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 13 => 8, 14 => 14, 16 => 14, _ => 5 };
                 for (int f = 0, i = 1; i <= 15; f++) { if (f == first + step * (i - 1)) Shot(n + i++); yield return null; }
                 _gm.HudCanvas.enabled = true;
             }

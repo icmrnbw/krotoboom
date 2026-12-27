@@ -214,12 +214,14 @@ namespace Krotoboom.Game
 
         // ---------------- the days: a page of a comic ----------------
 
-        sealed class Cell { public Btn B; public RawImage Photo; public Image Frame, Lock, Badge; public Text Number, Name; public readonly Image[] Star = new Image[3]; public LevelDef Level; public float Tilt; }
+        sealed class Cell { public Btn B; public RawImage Photo; public Image Frame, Lock, Badge, Bar; public Text Number, Name; public readonly Image[] Star = new Image[3]; public LevelDef Level; public float Tilt; }
         readonly List<Cell> _cells = new List<Cell>();
         Text _daysTotal, _daysTitle, _daysMode; Image _daysStar; Btn _dice, _nerve;
         /// <summary>The page serves to choose the place of a free match, against the computer or not.</summary>
         bool _free; public bool FreeBot { get; private set; }
-        const float CellW = 334, CellH = 284;
+        /// <summary>How many panels stand in each strip of the page.</summary>
+        static readonly int[] Strips = { 6, 5, 5 };
+        const float CellH = 284;
 
         void BuildDays()
         {
@@ -232,15 +234,14 @@ namespace Krotoboom.Game
             _dice = Ui.Button(_days, new Vector2(1, 1), new Vector2(-196, -80), new Vector2(320, 104), "Наугад", 38); _dice.Label.rectTransform.anchoredPosition = new Vector2(42, 0);
             Ui.Pic(_dice.Rt, "ic_dice", new Vector2(0, .5f), new Vector2(66, 1), new Vector2(74, 74));
             _daysTotal = Ui.Label(_days, "", 44, new Vector2(1, 1), new Vector2(-116, -80), new Vector2(160, 60), Comic.Cream, TextAnchor.MiddleCenter, true);
-            const int cols = 5; const float w = CellW, h = CellH, gx = 20, gy = 16;
             for (int i = 0; i < Campaign.Days.Length; i++)
             {
-                int c = i % cols, r = i / cols;
-                var cell = new Cell { Level = Campaign.Days[i], Tilt = ((i * 7 + r) % 5 - 2) * .28f };
-                cell.B = Ui.Button(_days, Ui.Mid, new Vector2((c - (cols - 1) * .5f) * (w + gx), 236 - r * (h + gy)), new Vector2(w, h), plate: null);
+                const float w = 334, h = CellH;     // the page gives them their places and widths
+                var cell = new Cell { Level = Campaign.Days[i], Tilt = ((i * 7 + i / 5) % 5 - 2) * .28f };
+                cell.B = Ui.Button(_days, Ui.Mid, Vector2.zero, new Vector2(w, h), plate: null);
                 cell.B.Plate.color = Comic.Ink; cell.B.Rt.localRotation = Quaternion.Euler(0, 0, cell.Tilt);
                 cell.Photo = Ui.Photo(cell.B.Rt, null, Ui.Mid, Vector2.zero, new Vector2(w - 14, h - 14));
-                Ui.Pic(cell.B.Rt, null, new Vector2(.5f, 0), new Vector2(0, 33), new Vector2(w - 16, 46), new Color(.05f, .04f, .045f, .84f));
+                cell.Bar = Ui.Pic(cell.B.Rt, null, new Vector2(.5f, 0), new Vector2(0, 33), new Vector2(w - 16, 46), new Color(.05f, .04f, .045f, .84f));
                 cell.Frame = Ui.Pic(cell.B.Rt, "frame", Ui.Mid, Vector2.zero, new Vector2(w, h));
                 cell.Name = Ui.Fit(Ui.Label(cell.B.Rt, cell.Level.Title, 27, new Vector2(.5f, 0), new Vector2(0, 32), new Vector2(w - 44, 40), Comic.Cream), 16);
                 cell.Badge = Ui.Pic(cell.B.Rt, "plate_bone", new Vector2(0, 1), new Vector2(43, -37), new Vector2(82, 66));
@@ -248,6 +249,25 @@ namespace Krotoboom.Game
                 cell.Lock = Ui.Pic(cell.B.Rt, "ic_lock", Ui.Mid, new Vector2(0, 12), new Vector2(122, 122));
                 for (int s = 0; s < 3; s++) cell.Star[s] = Ui.Pic(cell.B.Rt, "ic_star0", new Vector2(.5f, 0), new Vector2((s - 1) * 66, 78 + (s == 1 ? -4 : 2)), new Vector2(66, 66));
                 _cells.Add(cell);
+            }
+        }
+
+        /// <summary>Lays the panels out like the page of a comic: strips of the same height and length, some with more panels than others.</summary>
+        void Lay()
+        {
+            const float gx = 20, gy = 16, h = CellH;
+            float page = Mathf.Min(_days.rect.width - 150, 2104);
+            for (int i = 0, r = 0, first = 0; i < _cells.Count; i++)
+            {
+                if (i - first == Strips[r]) { first = i; r++; }
+                var c = _cells[i]; int n = Strips[r]; float w = (page - (n - 1) * gx) / n;
+                c.B.Rt.anchoredPosition = new Vector2((i - first - (n - 1) * .5f) * (w + gx), 236 - r * (h + gy));
+                c.B.Rt.sizeDelta = c.Frame.rectTransform.sizeDelta = new Vector2(w, h); c.Photo.rectTransform.sizeDelta = new Vector2(w - 14, h - 14);
+                c.Bar.rectTransform.sizeDelta = new Vector2(w - 16, 46); c.Name.rectTransform.sizeDelta = new Vector2(w - 44, 40);
+                if (c.Photo.texture == null) continue;
+                // the picture fills its panel and loses what sticks out
+                float q = (w - 14) / (h - 14) * c.Photo.texture.height / c.Photo.texture.width;
+                c.Photo.uvRect = q < 1 ? new Rect((1 - q) * .5f, 0, q, 1) : new Rect(0, (1 - 1 / q) * .5f, 1, 1 / q);
             }
         }
 
@@ -276,6 +296,7 @@ namespace Krotoboom.Game
                 if (open && !_free && !Progress.Won(day) && _now == null) _now = c.Level;
                 Dress(c, open && day != fresh);
             }
+            Lay();
         }
 
         void NameNerve() => _nerve.Label.text = Settings.BotNerve switch { 0 => "Бот: добрый", 2 => "Бот: злой", _ => "Бот: обычный" };
