@@ -159,8 +159,9 @@ namespace Krotoboom.Game
                 if (kb.enterKey.wasPressedThisFrame) _jumpQueued = true;
                 if (kb.backspaceKey.wasPressedThisFrame) _flipQueued = true;
             }
+            if (_active != null && _active.Iron) _walkDir = 0;
             // Whoever walks wants to see where.
-            if (_walkDir != 0) { if (_walkWas == 0) _followUser = false; _movedAt = Time.time; }
+            if (_walkDir != 0) { if (_walkWas == 0) _followUser = false; _movedAt = Time.time; _watchUntil = 0; }
             _walkWas = _walkDir;
         }
 
@@ -191,7 +192,7 @@ namespace Krotoboom.Game
             if (_hud.WeaponMenuGo.activeSelf) { _hud.WeaponMenuGo.SetActive(false); return; }
             if (!canAct || !CanFire || !Weapons.Targeted(_weapon) || _seeking) return;
             var w = _cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
-            CallAt(w.x, w.y);
+            if (_weapon == WeaponType.Cyborg) TryIron(w.x, w.y); else CallAt(w.x, w.y);
         }
 
         void OnUiTap(Vector2 s)
@@ -203,7 +204,7 @@ namespace Krotoboom.Game
                 for (int i = 0; i < _hud.BtnWeapons.Length; i++)
                     if (_hud.BtnWeapons[i].Tap(s) && CanFire)
                     {
-                        if (!AllowedWeapon(Hud.MenuWeapons[i])) { _hud.Refuse(Hud.MenuWeapons[i]); Sound.Ui("deny"); return; }
+                        if (!AllowedWeapon(Hud.MenuWeapons[i])) { _hud.Refuse(Hud.MenuWeapons[i], _active.Iron); Sound.Ui("deny"); return; }
                         Take(Hud.MenuWeapons[i]); _hud.WeaponMenuGo.SetActive(false); Sound.Ui("select");
                         _followUser = false; _movedAt = -9; return; // back to the mole, or over to the enemies if they are to be tapped
                     }
@@ -225,9 +226,11 @@ namespace Krotoboom.Game
             if (CanFire && _hud.BtnSkip.Tap(s)) { Settle(); Sound.Ui("click"); }
         }
 
-        bool AllowedWeapon(WeaponType w) => _world.Has(_team, w);
+        /// <summary>A cyborg neither digs nor jumps through space.</summary>
+        bool Rooted(WeaponType w) => _active != null && _active.Iron && w is WeaponType.Dig or WeaponType.Teleport;
+        bool AllowedWeapon(WeaponType w) => _world.Has(_team, w) && !Rooted(w);
         /// <summary>Shots left, -1 = as many as one likes, and the turn that brings the weapon if it is not there yet.</summary>
-        (int left, int turn) LeftOf(WeaponType w) => (_world.Left(_team, w), _world.Wait(_team, w) is var wait && wait > 0 ? _turns[_team] + wait : 0);
+        (int left, int turn) LeftOf(WeaponType w) => Rooted(w) ? (0, 0) : (_world.Left(_team, w), _world.Wait(_team, w) is var wait && wait > 0 ? _turns[_team] + wait : 0);
 
         bool NearActive(Vector2 screen)
         {

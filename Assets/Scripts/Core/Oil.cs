@@ -136,7 +136,7 @@ namespace Krotoboom.Core
                     if (FireWaits && !m.WalkingThisTick) continue;
                     m.Oil = Math.Max(0, m.Oil - m.Oil * Dt / m.Blaze);
                     m.Blaze -= Dt;
-                    if (tick && Feels(m)) Hurt(m, TorchHurts);
+                    if (tick && Feels(m)) Hurt(m, TorchHurts, Harm.Fire);
                     if (tick && DouseChance > 0 && _rng.NextDouble() < DouseChance) m.Blaze = 0;
                     if (m.Blaze <= 0) { m.Blaze = m.Oil = 0; m.Scorched = 6f; }
                     if (tick && m.On != null && Burnable(m.On) && _rng.NextDouble() < 0.15) m.On.Burning = true;
@@ -144,7 +144,7 @@ namespace Krotoboom.Core
                 else if (tick && Hot(m)) SetAlight(m);
             }
             if (!tick || burning == 0) return;
-            foreach (var m in Moles) if (m.Blaze <= 0 && Feels(m) && OnFire(m)) Hurt(m, 2);
+            foreach (var m in Moles) if (m.Blaze <= 0 && Feels(m) && OnFire(m)) Hurt(m, 2, Harm.Fire);
         }
 
         /// <summary>Does it stand in burning oil?</summary>

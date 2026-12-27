@@ -6,7 +6,7 @@ namespace Krotoboom.Game
     /// <summary>Turns the small happenings of a mole's body (a puff, a step, a glint) into effects and sounds.</summary>
     public static class Cues
     {
-        static readonly Color SmokePale = Comic.Hex("cdbfa6"), SmokeDark = Comic.Hex("8d8171"), Brass = Comic.Hex("e0a83c"), Dust = Comic.Hex("b59a78");
+        static readonly Color SmokePale = Comic.Hex("cdbfa6"), SmokeDark = Comic.Hex("8d8171"), Brass = Comic.Hex("e0a83c"), Dust = Comic.Hex("b59a78"), Soot = Comic.Hex("5a5149"), Volt = Comic.Hex("8fd0ff");
 
         public static void Play(MoleView v, Vfx fx, int face, bool loud)
         {
@@ -42,6 +42,19 @@ namespace Krotoboom.Game
                     case RigCue.Cough: fx.Puff(p.x, p.y, 9 * u, Comic.Hex("a7ad3a"), face * 40, 8, .5f, Vfx.Mid); Say("cough", p, .4f, loud, .5f); break;
                     case RigCue.Hop: Say("hop", p, .3f, loud); break;
                     case RigCue.Draw: Say("draw", p, .35f, loud, .3f); break;
+                    // The cyborg is a noisy neighbour.
+                    case RigCue.Smoke: fx.Puff(p.x, p.y, 11 * k * u, n % 2 == 0 ? Soot : SmokeDark, Random.Range(-7f, 7f), Random.Range(30f, 46f), 1.25f, Vfx.Back, .5f); break;
+                    case RigCue.Clang:
+                        fx.Sparks(p.x, p.y, (int)(3 + 5 * k), 190, 9); fx.Stamp(Comic.Get("lines"), p.x, p.y, Random.Range(0, 90), 20 * k * u, .1f, Comic.Cream, Vfx.Mid, 1.5f);
+                        Say("clank", p, Mathf.Clamp(.2f + .35f * k, .2f, .75f), loud, .02f); break;
+                    case RigCue.Whirr: Say("drill", p, .4f * Mathf.Min(k, 1.2f), loud, .5f); break;
+                    case RigCue.Short:
+                        fx.Sparks(p.x, p.y, (int)(9 * k), 230, 10, 0, 3.2f, Volt); fx.Arc(new[] { p + new Vector2(-9, 5) * u, p, p + new Vector2(11, 9) * u }, 2.4f * u, Color.white, Volt, .22f);
+                        Say("short", p, .5f * k, loud, .1f); break;
+                    case RigCue.Beep: Say("blip", p, .3f * k, loud); break;
+                    case RigCue.Steam:
+                        for (int i = 0; i < 3; i++) fx.Puff(p.x, p.y, (10 + 4 * i) * k * u, SmokePale, face * -(26 + 20 * i), 18 + 10 * i, .55f, Vfx.Mid, .6f);
+                        Say("steam", p, .35f * k, loud, .12f); break;
                 }
             }
             list.Clear();

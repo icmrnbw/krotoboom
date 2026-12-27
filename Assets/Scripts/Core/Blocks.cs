@@ -444,8 +444,8 @@ namespace Krotoboom.Core
                         int dmg = (int)Math.Min(40f, v / 12f * Math.Min(1f, 0.3f + b.Mass / 4000f));
                         Hurt(m, dmg);
                         m.Knocked = true; m.Grounded = false; m.FallStartY = m.Y;
-                        m.VX = vx * 0.9f + (rx >= 0 ? 70f : -70f);
-                        m.VY = Math.Max(vy, 0) + 160f;
+                        m.VX = (vx * 0.9f + (rx >= 0 ? 70f : -70f)) * Shove(m);
+                        m.VY = (Math.Max(vy, 0) + 160f) * Shove(m);
                     }
                     break;
                 }
@@ -501,7 +501,7 @@ namespace Krotoboom.Core
                         if (m.Singed == Tick || !Feels(m)) continue; // a room full of flames is no worse than one burning wall
                         float dx = m.X - b.X, dy = m.CenterY - b.Y, rr = b.Radius + 14f;
                         if (dx * dx + dy * dy > rr * rr) continue;
-                        if (Distance(b, m.X, m.CenterY, out _, out _) < 14f) { m.Singed = Tick; Hurt(m, 3); }
+                        if (Distance(b, m.X, m.CenterY, out _, out _) < 14f) { m.Singed = Tick; Hurt(m, 3, Harm.Fire); }
                     }
             }
         }

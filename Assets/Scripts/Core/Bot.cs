@@ -14,6 +14,8 @@ namespace Krotoboom.Core
         public float HitX, HitY;
         /// <summary>When no shot is worth taking: walk this way first (-1/1), then plan again.</summary>
         public int WalkDir;
+        /// <summary>First of all to the crate, before somebody else gets there.</summary>
+        public List<World.Leg> Way;
     }
 
     /// <summary>
@@ -92,7 +94,7 @@ namespace Krotoboom.Core
             for (int i = 0; i < _taste.Length; i++)
             {
                 var t = (WeaponType)i; float like = 0.72f + 0.56f * (float)rng.NextDouble();
-                if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild || t == WeaponType.Nuke && !great) like = 0;
+                if (t is WeaponType.MegaBomb or WeaponType.Orbital && !wild || t == WeaponType.Nuke && !great || t == WeaponType.Teleport && me.Iron) like = 0;
                 _taste[i] = day >= Since(t) && w.Has(me.Team, t) ? like : 0;
             }
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
@@ -221,7 +223,7 @@ namespace Krotoboom.Core
             if (!Lands(flight[0].Weapon, angle, power, out float x, out float y)) return;
             for (int n = 0; n < flight.Length; n++)
             {
-                float s = Score(x, y, flight[n].Radius, flight[n].Damage);
+                float s = Score(x, y, flight[n].Radius, flight[n].Damage, OnIron(flight[n].Weapon));
                 if (s > best[n].Score) best[n] = new Shot { Score = s, Angle = angle, Power = power, X = x, Y = y };
             }
         }
@@ -258,7 +260,7 @@ namespace Krotoboom.Core
             Gun(WeaponType.AntiTank, 75f, 42f, 2600f, 0, 46f);
             Gun(WeaponType.Blaster, 100f, 42f, 2600f);
             Gun(WeaponType.Shotgun, 5f, 52f, 200f, wetAway);
-            Gun(WeaponType.Flamethrower, 2f, 44f, 190f);
+            Gun(WeaponType.Flamethrower, 2f, foe.Iron ? 22f : 44f, 190f);
             Gun(WeaponType.Club, 0.5f, 60f, 34f, wetAway);
             if (powder) return;
             if (dist < 480f) Offer(WeaponType.Tesla, 36f + (foe.Hp <= 36 ? 40f : 0f), angle, 1f, tx, ty);
@@ -292,6 +294,7 @@ namespace Krotoboom.Core
                 }
             if (away < 220f) return;
             float mates = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team && Math.Abs(m.X - tx) < 170f) mates += 20f;
+            if (foe.Iron) Offer(WeaponType.AcidRain, (sky < 25f ? 62f : 40f) - mates, 0, 1f, tx, ty);
             if (sky < 25f)
             {
                 Offer(WeaponType.Airstrike, 46f - sky - mates, 0, 1f, tx, ty);
@@ -336,7 +339,7 @@ namespace Krotoboom.Core
                 {
                     if (!m.Alive) continue;
                     float d = (m.X - x) / 190f, hurt = open[m.Id] * (9f + 40f * (float)Math.Exp(-.5f * d * d)) + (1f - open[m.Id]) * 3f;
-                    if (m == _me) hurt *= .5f;                                 // it runs for the nearest roof
+                    if (m == _me && !m.Iron) hurt *= .5f;                      // it runs for the nearest roof
                     if (m.Team == _me.Team) score -= 1.4f * hurt + (hurt >= m.Hp ? 40f : 0f); else score += Math.Min(hurt, m.Hp) + (hurt >= m.Hp ? 30f : 0f);
                 }
                 Offer(WeaponType.Nuke, score, angle, 1f, x, y);
@@ -355,8 +358,11 @@ namespace Krotoboom.Core
 
         // ---------------- what a blast is worth ----------------
 
+        /// <summary>How a weapon does against the cyborg, compared with a mole of flesh.</summary>
+        static float OnIron(WeaponType t) => t switch { WeaponType.Acid => World.AcidOnIron, WeaponType.Gas => 0f, WeaponType.Molotov => 0.5f, _ => 1f };
+
         /// <summary>Damage to enemies minus harm to its own side, plus a pull towards the enemy.</summary>
-        float Score(float x, float y, int radius, int damage)
+        float Score(float x, float y, int radius, int damage, float iron = 1f)
         {
             float score = 0, nearest = float.MaxValue, reach = radius + 10f;
             foreach (var m in _w.Moles)
@@ -365,7 +371,7 @@ namespace Krotoboom.Core
                 float d = World.BlastDistance(m, x, y);
                 nearest = Math.Min(nearest, d);
                 if (d >= reach) continue;
-                float dmg = damage * (1f - d / reach);
+                float dmg = damage * (1f - d / reach) * (m.Iron ? iron : 1f);
                 score += dmg + (dmg >= m.Hp || dmg > 8f && _drowns[m.Id, m.X > x ? 1 : 0] ? 40f : 0f);
             }
             foreach (var p in _piles)
@@ -475,17 +481,23 @@ namespace Krotoboom.Core
 
         // ---------------- getting away ----------------
 
+        /// <summary>Where to set the cyborg down: as good a place for shooting as the bot can find anywhere on the map.</summary>
+        public static bool Post(World w, Mole me, Random rng, out float x, out float y) => new Bot(w, me, rng, 99, null, 0.03f).Perch(out x, out y, iron: true);
+
         /// <summary>A place under the open sky from where it can reach somebody: not on something that gives way, not beside powder.</summary>
-        bool Perch(out float x, out float y)
+        /// <param name="iron">For the cyborg: anywhere on the map, also in the depths of a mine or on a deck, but high enough, because he will not get away from the water.</param>
+        bool Perch(out float x, out float y, bool iron = false)
         {
             x = y = 0; float best = float.MinValue; var spots = new List<(float s, float x, float y)>();
             for (int i = 0; i < 160; i++)
             {
-                float tx = _me.X + ((float)_rng.NextDouble() * 2 - 1) * 520f, q = _w.Mask.Height - 10;
+                float tx = iron ? (float)_rng.NextDouble() * _w.Mask.Width : _me.X + ((float)_rng.NextDouble() * 2 - 1) * 520f, q = _w.Mask.Height - 10;
                 if (tx < 60 || tx > _w.Mask.Width - 60) continue;
+                if (iron && (_w.Cave || _w.SolidAt(tx, q))) q = Hollow(tx, q);
                 while (q > _w.WaterY && !_w.SolidAt(tx, q)) q -= 6f;
-                if (q < _w.WaterY + _w.Rise * 2f + 40f || _w.Shaky(tx, q) || Math.Abs(tx - _me.X) < 40f && Math.Abs(q - _me.Y) < 60f) continue;
-                float s = (float)_rng.NextDouble() * 10f - Math.Abs(tx - _me.X) * 0.02f;
+                bool floats = iron && _w.Carries(tx, q);
+                if (q < _w.WaterY + (floats ? 4f : _w.Rise * (iron ? 8f : 2f) + 40f) || !floats && _w.Shaky(tx, q) || Math.Abs(tx - _me.X) < 40f && Math.Abs(q - _me.Y) < 60f) continue;
+                float s = (float)_rng.NextDouble() * 10f - Math.Abs(tx - _me.X) * (iron ? 0.006f : 0.02f);
                 foreach (var m in _w.Moles)
                 {
                     if (!m.Alive || m == _me) continue;
@@ -494,10 +506,10 @@ namespace Krotoboom.Core
                 }
                 foreach (var k in _w.Kegs) if (!k.Broken && Math.Abs(k.X - tx) + Math.Abs(k.Y - q) < 170f) s -= 60f;
                 foreach (var n in _w.Mines) if (Math.Abs(n.X - tx) + Math.Abs(n.Y - q) < 90f) s -= 60f;
-                if (s > -20f && _w.TeleportSpot(tx, q + 8f + Mole.H * 0.5f, out _, out _)) spots.Add((s, tx, q + 8f));
+                if (s > (iron ? -75f : -20f) && (iron ? _w.IronSpot(tx, q + 8f + Mole.H * 0.5f, out _, out _) : _w.TeleportSpot(tx, q + 8f + Mole.H * 0.5f, out _, out _))) spots.Add((s, tx, q + 8f));
             }
             spots.Sort((a, b) => b.s.CompareTo(a.s));
-            for (int i = 0; i < Math.Min(10, spots.Count); i++)
+            for (int i = 0; i < Math.Min(iron ? 16 : 10, spots.Count); i++)
             {
                 // What could it do from there with something simple?
                 var there = new Mole { Id = _me.Id, Team = _me.Team, X = spots[i].x, Y = spots[i].y }; float hit = 0;
@@ -506,9 +518,24 @@ namespace Krotoboom.Core
                         foreach (int side in new[] { 1, -1 })
                             if (_w.SimulateShot(there, WeaponType.Rocket, side > 0 ? a * 0.17f : (float)Math.PI - a * 0.17f, p * 0.1f, 3, out float hx, out float hy))
                                 foreach (var m in _w.Moles) if (m.Alive && m.Team != _me.Team) hit = Math.Max(hit, 30f * (1f - World.BlastDistance(m, hx, hy) / 400f));
-                if (hit > 8f && spots[i].s + hit > best) { best = spots[i].s + hit; x = spots[i].x; y = spots[i].y + Mole.H * 0.5f; }
+                if ((iron || hit > 8f) && spots[i].s + hit > best) { best = spots[i].s + hit; x = spots[i].x; y = spots[i].y + Mole.H * 0.5f; }
             }
             return best > float.MinValue;
+        }
+
+        /// <summary>The floor of one of the hollows that lie under each other in the rock.</summary>
+        float Hollow(float x, float q)
+        {
+            float floor = 0; int n = 0;
+            while (q > _w.WaterY && !_w.SolidAt(x, q)) q -= 6f;                       // (the hill on top is none of them)
+            while (true)
+            {
+                while (q > _w.WaterY && _w.SolidAt(x, q)) q -= 6f;
+                float roof = q;
+                while (q > _w.WaterY && !_w.SolidAt(x, q)) q -= 6f;
+                if (q <= _w.WaterY) return floor;
+                if (roof - q > 66f && _rng.Next(++n) == 0) floor = q;
+            }
         }
 
         /// <summary>A dry place high above the water, not too near the enemy.</summary>

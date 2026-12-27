@@ -6,7 +6,7 @@ namespace Krotoboom.Core
     public sealed partial class MoleRig
     {
         enum Legs { Stand, Walk, Air, Tumble, Climb, Dig, Sit }
-        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame, Bye }
+        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame, Bye, Boot, Talk }
 
         /// <summary>The ways to hold a weapon.</summary>
         public enum Grip { None, Gun, Tube, Heavy, Toss, Club, Both, Rat, Radio, Binoc, Pendant, Dish, Flare, Tele, Shovel }
@@ -27,6 +27,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Dynamite, "dynamite", Grip.Both); Set(WeaponType.Mine, "mine", Grip.Both); Set(WeaponType.Rat, "rat0", Grip.Rat);
             Set(WeaponType.Airstrike, "radio", Grip.Radio); Set(WeaponType.AcidRain, "radio", Grip.Radio); Set(WeaponType.Barrage, "binoc", Grip.Binoc); Set(WeaponType.Slab, "pendant", Grip.Pendant);
             Set(WeaponType.Orbital, "dish", Grip.Dish); Set(WeaponType.Napalm, "flaregun", Grip.Flare, 8, 16, 5); Set(WeaponType.Teleport, "teleporter", Grip.Tele); Set(WeaponType.Dig, "shovel", Grip.Shovel);
+            Set(WeaponType.Cyborg, "spanner", Grip.Club);
             return h;
         }
         public static Grip GripOf(WeaponType t) => Holds[(int)t].Grip;
@@ -81,7 +82,7 @@ namespace Krotoboom.Core
         static readonly float[][] Gait =
         {
             new[] { 11f, 6.5f, -13f, 1.5f, 3f, 5f }, new[] { 12f, 4.5f, 5f, 1.6f, 5f, 3f }, new[] { 13f, 5f, -7f, 2.2f, 7f, 3f },
-            new[] { 9.5f, 5.5f, -4f, 1.3f, 4f, 3f }, new[] { 12.5f, 7f, -1f, 2.6f, 3f, 4f }, new[] { 10.5f, 4.5f, 4f, 1.6f, 8f, 2f },
+            new[] { 9.5f, 5.5f, -4f, 1.3f, 4f, 3f }, new[] { 12.5f, 7f, -1f, 2.6f, 3f, 4f }, new[] { 10.5f, 4.5f, 4f, 1.6f, 8f, 2f }, new[] { 10f, 0f, 0f, 0f, 0f, 0f },
         };
 
         static void Foot(float ph, float a, float lift, out float x, out float y, out float r)
@@ -114,7 +115,7 @@ namespace Krotoboom.Core
             bool air = !_in.Grounded;
             _airT = air ? _airT + dt : 0;
             if (air) _maxFall = Math.Min(_maxFall, _vy);
-            var want = _in.Digging ? Legs.Dig : _in.Knocked && air ? Legs.Tumble : _in.Climbing ? Legs.Climb : air && (_airT > .07f || Math.Abs(_vy) > 220) ? Legs.Air
+            var want = IsIron ? IronLegs(air) : _in.Digging ? Legs.Dig : _in.Knocked && air ? Legs.Tumble : _in.Climbing ? Legs.Climb : air && (_airT > .07f || Math.Abs(_vy) > 220) ? Legs.Air
                 : _in.Walking ? Legs.Walk : Legs.Stand;
             if (want != _legs)
             {
@@ -191,7 +192,7 @@ namespace Krotoboom.Core
             }
         }
         // How each of them stands: the wild one hunches, the gangster leans back.
-        static readonly float[] Posture = { -7f, 3.5f, -4f, -3f, 1.5f, 3f };
+        static readonly float[] Posture = { -7f, 3.5f, -4f, -3f, 1.5f, 3f, 1f };
 
         // ---------------- arms, head and feelings ----------------
 
@@ -204,9 +205,9 @@ namespace Krotoboom.Core
             b[Ch.HX] = B.ShN.X + 5; b[Ch.HY] = B.ShN.Y - (B.ArmA + B.ArmB) * .82f; b[Ch.HB] = -1; b[Ch.HR] = 6;
             b[Ch.GX] = B.ShF.X + 9; b[Ch.GY] = B.ShF.Y - (B.ArmA + B.ArmB) * .8f; b[Ch.GB] = -1; b[Ch.GR] = 6;
             b[Ch.QF] = 1; b[Ch.WX] = 14; b[Ch.WY] = -22; b[Ch.WR] = -40;
-            _handN = _handF = "fist"; _p = _q = null; _pAt = _qAt = 0; _farBack = true; _eye = null; _glintOnProp = false; _tailWag = Math.Max(0, _tailWag - .02f);
+            _handN = _handF = "fist"; _p = _q = null; _pAt = _qAt = 0; _farBack = true; _eye = _eye2 = null; _glintOnProp = false; _tailWag = Math.Max(0, _tailWag - .02f);
         }
-        static readonly float[] Lids = { 1f, .5f, .5f, 1f, 1f, .5f };
+        static readonly float[] Lids = { 1f, .5f, .5f, 1f, 1f, .5f, .6f };
 
         void StepBody(float dt)
         {
@@ -218,6 +219,7 @@ namespace Krotoboom.Core
 
             Body want;
             if (_in.Digging) want = Body.Dig;
+            else if (IsIron && BootT < AwakeAt) want = Body.Boot;
             else if ((_in.Knocked && air) || _fallT > .22f) want = Body.Flail;
             else if (_in.Bye) want = Body.Bye;
             else if (_getUpT < .95f) want = Body.GetUp;
@@ -226,12 +228,13 @@ namespace Krotoboom.Core
             else if (_hurtT < .6f) want = Body.Hurt;
             else if (_in.Climbing) want = Body.Climb;
             else if (_in.Aiming && _in.Armed) want = Body.Aim;
-            else if (_in.InGas && !_in.Walking) want = Body.Choke;
+            else if (_in.InGas && !_in.Walking && !IsIron) want = Body.Choke;
             else if (_in.Fear > .5f && !_in.Walking && !air) want = Body.Scared;
             else if (_cheerT < 1.7f && !air && !_in.Walking) want = Body.Cheer;
             else if (_shameT < 1.8f && !air && !_in.Walking) want = Body.Shame;
             else if (_in.Dance && !air) want = Body.Dance;
             else if (_in.Armed && _grip != Grip.None) want = Body.Hold;
+            else if (_talkFor > 0 && !air && !_in.Walking) want = Body.Talk;
             else want = Body.Idle;
             if (want != _body)
             {
@@ -251,13 +254,15 @@ namespace Krotoboom.Core
                 case Body.GetUp: GetUp(_b); break;
                 case Body.Cheer: CheerPose(_b, dt); break;
                 case Body.Shame: ShamePose(_b); break;
-                case Body.Scared: Scared(_b); break;
+                case Body.Scared: if (IsIron) IronScared(_b); else Scared(_b); break;
+                case Body.Boot: BootPose(_b); break;
                 case Body.Choke: Choke(_b); break;
                 case Body.Burn: BurnPose(_b); break;
                 case Body.Climb: ClimbPose(_b); break;
                 case Body.Dig: DigPose(_b); break;
                 case Body.Dance: DancePose(_b); break;
                 case Body.Bye: ByePose(_b); break;
+                case Body.Talk: TalkPose(_b); break;
             }
         }
 
@@ -622,7 +627,7 @@ namespace Krotoboom.Core
 
             // Eyes: blink now and then, follow whatever flies by.
             _blink -= dt;
-            if (_blink < .13f && _c[Ch.Lid] < 1.1f) _c[Ch.Lid] = 0;
+            if (_blink < .13f && _c[Ch.Lid] < 1.1f && !IsIron) _c[Ch.Lid] = 0;
             if (_blink < 0) _blink = 1.4f + (float)_rnd.NextDouble() * 3.6f;
             float k = 1 - (float)Math.Exp(-dt * 11);
             _lookX = Lerp(_lookX, _in.LookX, k); _lookY = Lerp(_lookY, _in.LookY, k); _lookW = Lerp(_lookW, _in.LookW, k);
@@ -630,6 +635,9 @@ namespace Krotoboom.Core
             _c[Ch.Look2X] = Lerp(_c[Ch.Look2X], _lookX, _lookW * (_who == Nyuh ? .5f : 1)); _c[Ch.Look2Y] = Lerp(_c[Ch.Look2Y], _lookY, _lookW * (_who == Nyuh ? .5f : 1));
             _c[Ch.HeadR] += _lookY * _lookW * 13f;
             if (_lookW > .5f && _body == Body.Idle) _c[Ch.Lid] = Math.Max(_c[Ch.Lid], _who == Kopusha || _who == Hvost || _who == Bur ? .8f : 1.1f);
+
+            Mouth(dt);
+            if (IsIron) Engine(dt);
 
             // The whole figure: spins in the air, lies along the tunnel, squashes on landing.
             float target = 0;

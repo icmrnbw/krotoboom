@@ -19,6 +19,8 @@ namespace Krotoboom.Core
         LavaBomb = 45, Meteor = 46,
         // The great bomb that goes up into the sky, and the burning pieces that rain from it.
         Nuke = 47, Cinder = 48,
+        // One more fighter, made of iron: he comes in a crate, and only now and then.
+        Cyborg = 49,
     }
 
     /// <summary>How the player uses a weapon.</summary>
@@ -64,7 +66,7 @@ namespace Krotoboom.Core
 
         static WeaponDef[] Build()
         {
-            var d = new WeaponDef[49];
+            var d = new WeaponDef[50];
             void Set(WeaponType t, WeaponDef v) => d[(int)t] = v;
             const WeaponUse S = WeaponUse.Straight, P = WeaponUse.Place, T = WeaponUse.Target;
 
@@ -117,6 +119,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Dig, new WeaponDef { Name = "Лопата", Hint = "Тяните от крота, куда копать. Ход не кончается", Use = S, Radius = 0, Damage = 0, Reach = 120f });
             Set(WeaponType.Teleport, new WeaponDef { Name = "Телепорт", Hint = "Нажмите на карту: крот окажется там, ход закончится", Use = T, Radius = 0, Damage = 0 });
             Set(WeaponType.Soda, new WeaponDef { Name = "Содомёт", Hint = "Пена гасит кислоту и огонь. Ход не кончается, но зарядов всего два", Use = S, Radius = 0, Damage = 0, Shots = 26, Interval = 0.045f, SpreadAngle = 0.13f, Reach = 190f });
+            Set(WeaponType.Cyborg, new WeaponDef { Name = "Киборг", Hint = "Нажмите, где ему стоять. Ход не кончится, но уйти он не сможет", Use = T, Radius = 0, Damage = 0 });
             Set(WeaponType.Skip, new WeaponDef { Name = "Пропустить", Use = P });
 
             // --- parts of the above ---

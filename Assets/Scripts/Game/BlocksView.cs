@@ -208,6 +208,7 @@ namespace Krotoboom.Game
                 case "sail": it.Pic = Comic.Get("sail" + n % 2); it.KX = w / 150f; it.KY = h / 70f; return true;
                 case "box": it.Pic = Comic.Get("box" + n % 2); it.KX = w / 36f; it.KY = h / 36f; return true;
                 case "bale": it.Pic = Comic.Get("bale"); it.KX = w / 52f; it.KY = h / 36f; return true;
+                case "crate": it.Pic = Comic.Get("ironbox"); it.KX = w / 46f; it.KY = h / 36f; return true;
                 case "mast": it.Pic = Comic.Get("mast"); it.KX = w / 56f; it.KY = h / 157f; return true;
                 case "arm": it.Pic = Comic.Get("arm"); it.KX = w / 166f; it.KY = h / 36f; return true;
                 case "slew": it.Pic = Comic.Get("slew"); it.KX = w / 72f; it.KY = h / 42f; return true;

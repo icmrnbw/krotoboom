@@ -479,6 +479,42 @@ def chute(cv):
     cv.part(EL(0, 105, 5, 2.6), C['bone'], 1, ow=1.4)
 
 
+def ironbox(cv):
+    """The crate the cyborg comes in, 46 x 36: bolted shut, and something in it is looking out."""
+    import iron
+    W, H = 23, 18
+    r = random.Random(12)
+    cv.part(P((-W, -H), (W, -H), (W, H), (-W, H)), '#9a958c', 5, tex=1.1, ow=1.8, rust=C['rust'], bias=.12)
+    for x, y, L in ((-14.6, 3, 6), (15, 1, 5)):
+        cv.flat(LN(1.6, (x, y), (x + .3, y - L)), '#7a3d1c', .55, clip=True)
+    # keep away: a striped band
+    cv.part(P((-W + 1.2, -16.6), (W - 1.2, -16.6), (W - 1.2, -9), (-W + 1.2, -9)), '#e6b23a', 1.6, tex=.8, ow=1.2, bias=.1)
+    for i in range(-1, 7):
+        x = -W + 2 + i * 7.4
+        cv.flat(P((x, -16.2), (x + 3.7, -16.2), (x + 8.2, -9.4), (x + 4.5, -9.4)), INK, .95, clip=True)
+    # a slot sawn in the wall, and what is behind it
+    slot = SM((-12.6, -3.6), (-13.6, 4), (-11.4, 10.6), (0, 12), (11.4, 10.6), (13.6, 4), (12.6, -3.6), (0, -5))
+    cv.part(slot, '#1a1012', 1, ow=2.6, tex=0, ink=True)
+    cv.flat(EL(0, 3.6, 10.6, 7), '#3a0f0c')
+    I = iron.Iron(0)
+    with cv.push(move(0, 3.6) @ scale(.72)):
+        I.lamp(cv, 'wide')
+        with cv.push(move(2.2, .4)):
+            I.spot(cv)
+    # his claw holds the edge of the slot
+    for i, x in enumerate((-11.6, -8, -4.4)):
+        cv.part(P((x - 1.7, -5.4), (x + 1.7, -5.8), (x + 1.2, -.2 + i % 2), (x, 2.4 + i % 2), (x - 1.3, -.2 + i % 2)), '#d8d3c6', 1.2, ow=1.1, tex=.3, bias=.12)
+    # straps, corners, rivets
+    for x in (-18.6, 18.6):
+        cv.part(P((x - 2.4, -H - .6), (x + 2.4, -H - .6), (x + 2.4, H + .6), (x - 2.4, H + .6)), '#6a6563', 1.4, ow=1.1, tex=.7, rust=C['rust'])
+        for y in (-13.4, -3, 6, 14.4):
+            cv.flat(EL(x, y, 1.5, 1.5), INK); cv.flat(EL(x, y, .95, .95), '#d8d3c6')
+    cv.part(P((-W - .8, 14), (W + .8, 14), (W + .8, H + .8), (-W - .8, H + .8)), '#837d78', 1.6, ow=1.3, tex=.8, rust=C['rust'], bias=.06)
+    for i in range(5):
+        x = -16 + i * 8 + r.uniform(-.4, .4)
+        cv.flat(EL(x, 16.4, 1.3, 1.3), INK); cv.flat(EL(x, 16.4, .8, .8), '#d8d3c6')
+
+
 def box(cv, k):
     """A crate, 36 x 36."""
     cv.part(P((-18, -18), (18, -18), (18, 18), (-18, 18)), C['wood'], 5, tex=1.1, ow=1.4)
@@ -732,7 +768,7 @@ def crack(cv, k):
 
 
 PLACES = dict(crack0=(lambda c: crack(c, 0), 56), crack1=(lambda c: crack(c, 1), 60), wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
-              box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112),
+              box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112), ironbox=(ironbox, 28),
               mast=(mast, 84), arm=(arm, 88), slew=(slew, 42), crane_cab=(crane_cab, 38), net0=(lambda c: net(c, 0), 68), net1=(lambda c: net(c, 1), 68), cable0=(lambda c: cable(c, 0), 38), cable1=(lambda c: cable(c, 1), 38), cable2=(lambda c: cable(c, 2), 38),
               wisp0=(lambda c: wisp(c, 0), 124), wisp1=(lambda c: wisp(c, 1), 124))
 

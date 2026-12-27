@@ -173,7 +173,7 @@ namespace Krotoboom.Core
                     int near = 0; // standing in a big fire is no worse than between two flames
                     foreach (var f in GroundFires)
                         if (near < 2 && Math.Abs(m.X - f.X) < 14f && m.Y > f.Y - 8f && m.Y < f.Y + 16f) near++;
-                    Hurt(m, 2 * near);
+                    Hurt(m, 2 * near, Harm.Fire);
                 }
             for (int i = GroundFires.Count - 1; i >= 0; i--)
             {
@@ -216,7 +216,7 @@ namespace Krotoboom.Core
         /// <summary>The mole digs a short tunnel along the aim: through dirt, rubble and light blocks.</summary>
         public void StartDig(Mole m, float angle)
         {
-            if (!m.Alive) return;
+            if (!m.Alive || m.Iron) return;
             m.DigDX = (float)Math.Cos(angle); m.DigDY = (float)Math.Sin(angle);
             m.DigTime = DigSeconds;
             if (Math.Abs(m.DigDX) > 0.1f) m.Facing = m.DigDX > 0 ? 1 : -1;

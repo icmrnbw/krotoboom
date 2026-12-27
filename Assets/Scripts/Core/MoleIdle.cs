@@ -33,6 +33,7 @@ namespace Krotoboom.Core
                 case Lopuh: Match(b, t); break;
                 case Yamka: Cigar(b, t); break;
                 case Hvost: Cleaver(b, t); break;
+                case Iron: Tinker(b, t); break;
             }
         }
         void Again(float length) { if (_idleT > length) { _idleT = -.4f - (float)_rnd.NextDouble() * 2.2f; _idleRound++; } }

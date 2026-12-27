@@ -96,6 +96,10 @@ namespace Krotoboom.Game
             _groundMat = new PhysicsMaterial2D("ground") { friction = 0.8f, bounciness = 0f };
         }
 
+        PhysicsMaterial2D _grip;
+        /// <summary>The crate with the cyborg has claws at its corners: it does not slide down a hill, nor off a floe.</summary>
+        PhysicsMaterial2D Grip => _grip ??= new PhysicsMaterial2D("grip") { friction = 3f, bounciness = 0f };
+
         PhysicsMaterial2D MatFor(byte m)
         {
             return _mats[m] ??= new PhysicsMaterial2D(Materials.Name(m)) { friction = Materials.Friction(m), bounciness = 0.02f };
@@ -115,7 +119,7 @@ namespace Krotoboom.Game
             for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(b.Verts[i].x * Scale, b.Verts[i].y * Scale);
             col.SetPath(0, pts);
             col.density = b.Density;
-            col.sharedMaterial = MatFor(b.Mat);
+            col.sharedMaterial = b.Pic == "crate" ? Grip : MatFor(b.Mat);
             rb.useAutoMass = true;
             if (b.IsFoam) { rb.linearDamping = FoamDamping; rb.angularDamping = FoamSpin; rb.sleepMode = RigidbodySleepMode2D.StartAwake; }
             var contact = go.AddComponent<Contact>();

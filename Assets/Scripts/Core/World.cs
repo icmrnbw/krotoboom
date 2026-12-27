@@ -27,6 +27,7 @@ namespace Krotoboom.Core
         public bool Climbing, Skidding, Gliding;
         public float Slide;                   // speed left from walking on ice
         public Block On;                      // the block it stands on, null on the ground
+        public bool Iron;                     // the cyborg: fights like the others but never leaves its place
 
         public const int HalfW = 6, H = 22;         // the box that walks and bumps into things
         public const int HitHalfW = 13, HitH = 50;  // the body that shots can hit
@@ -77,7 +78,7 @@ namespace Krotoboom.Core
     }
 
     public struct ExplosionEvent { public float X, Y, Radius; public int Damage; }
-    public struct DamageEvent { public int MoleId; public int Amount; }
+    public struct DamageEvent { public int MoleId; public int Amount; public Harm By; }
     public struct SplashEvent { public float X; public float Size; }
 
     /// <summary>
@@ -101,6 +102,8 @@ namespace Krotoboom.Core
         public int WaterLevel { get; private set; }
         /// <summary>No water here but clouds, far above the ground: what falls into them is gone, and nothing floats on them.</summary>
         public bool Abyss;
+        /// <summary>Everybody lives in the hollows under a hill.</summary>
+        public bool Cave;
         public readonly List<Mole> Moles = new List<Mole>();
         public readonly List<Projectile> Projectiles = new List<Projectile>();
         public readonly List<FallingIsland> Islands = new List<FallingIsland>();
@@ -126,16 +129,21 @@ namespace Krotoboom.Core
         /// <summary>Gives both teams so many shots of a weapon, to be had from their n-th turn on.</summary>
         public void Supply(WeaponType t, int shots, int from = 0) { _left[0, (int)t] = _left[1, (int)t] = shots; _from[(int)t] = from; }
         readonly int[] _moved = { -1, -1 };
-        /// <summary>Whose turn it is in a team: the moles go one after another, the fallen are passed over, nobody goes twice in a row while a friend is waiting.</summary>
+        readonly Mole[] _new = new Mole[2], _extra = new Mole[2];     // a cyborg that has just been built, and the one that has had a turn out of the order
+        /// <summary>Whose turn it is in a team: the moles go one after another, the fallen are passed over, nobody goes twice in a row while a friend is waiting. A cyborg that has just been built goes first.</summary>
         public Mole NextMole(int team)
         {
-            int n = Moles.Count;
+            var fresh = _new[team]; _new[team] = null;
+            if (fresh != null && fresh.Alive) return _extra[team] = fresh;
+            int n = Moles.Count; Mole again = null;
             for (int i = 1; i <= n; i++)
             {
                 int k = (_moved[team] + i) % n; var m = Moles[k];
-                if (m.Team == team && m.Alive) { _moved[team] = k; return m; }
+                if (m.Team != team || !m.Alive) continue;
+                if (m == _extra[team]) { again = m; continue; }
+                _extra[team] = null; _moved[team] = k; return m;
             }
-            return null;
+            return again;
         }
         /// <summary>A team begins its turn. What has just been brought to it goes into the list.</summary>
         public void TakeTurn(int team, List<WeaponType> brought = null)
@@ -151,6 +159,7 @@ namespace Krotoboom.Core
             Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel; High = mask.Height - 60f;
             for (int i = 0; i < 64; i++) _left[0, i] = _left[1, i] = -1;
             Supply(WeaponType.Soda, 2);
+            Supply(WeaponType.Cyborg, 0);
             InitBlocks();
         }
 
@@ -194,6 +203,7 @@ namespace Krotoboom.Core
             StepOil();
             StepMines();
             StepKegs();
+            StepCrate();
             StepVolley();
             StepNuke();
             StepWeather();
@@ -214,6 +224,7 @@ namespace Krotoboom.Core
             if (Fraying()) return "a cable";
             var lit = LitKeg();
             if (lit != null) return lit;
+            if (Crate != null && !Crate.Broken && Crate.Chute) return "the crate";
             if (WaterMoving) return "water";
             if (_volley.Count > 0) return "volley";
             if (_fallout != null) return "the great bomb";
@@ -272,6 +283,7 @@ namespace Krotoboom.Core
         {
             if (m.Drowned) return;
             m.WalkingThisTick = m.Gliding = false;
+            if (m.Iron) { dir = 0; jump = backflip = false; }
             m.Climbing = m.ClingTick >= Tick - 1 && dir != 0;
             if (m.DigTime > 0) { StepDig(m); return; }
 
@@ -296,7 +308,7 @@ namespace Krotoboom.Core
                         if (!WalkStep(m, s))
                         {
                             if (ClimbFoam(m, s)) { m.WalkingThisTick = true; continue; }
-                            m.WalkAcc = 0; PushBlocksAhead(m, s); break;
+                            m.WalkAcc = 0; PushBlocksAhead(m, s); if (m.Gliding) { m.Slide = 0; m.Gliding = false; } break;
                         }
                         m.WalkingThisTick = true;
                         if (!m.Grounded) break;
@@ -308,38 +320,7 @@ namespace Krotoboom.Core
 
             if (!m.Grounded)
             {
-                m.VY -= G * Dt;
-                if (m.VY < -900f) m.VY = -900f;
-                float dx = m.VX * Dt, dy = m.VY * Dt;
-                int n = (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)));
-                if (n < 1) n = 1;
-                float sx = dx / n, sy = dy / n;
-                for (int i = 0; i < n; i++)
-                {
-                    if (sx != 0)
-                    {
-                        if (!BoxHit(m.X + sx, m.Y)) m.X += sx;
-                        else if (!BoxHit(m.X + sx, m.Y + 2)) { m.X += sx; m.Y += 2; }
-                        // The low end of a staircase only holds a hop back until the feet are above it,
-                        // so jumping at the stairs from right beside them still lands on them.
-                        else if (!m.Knocked && !BoxHit(m.X + sx, m.Y, woodAtFeet: false)) sx = 0;
-                        else { m.VX = m.Knocked ? -m.VX * 0.35f : 0; sx = m.Knocked ? -sx * 0.35f : 0; }
-                    }
-                    if (sy != 0)
-                    {
-                        if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy, woodAtFeet: sy < 0)) m.Y += sy;
-                        else if (sy < 0)
-                        {
-                            float speed = (float)Math.Sqrt(m.VX * m.VX + m.VY * m.VY);
-                            if (m.Knocked && speed > 170f)
-                            {
-                                m.VY = -m.VY * 0.3f; m.VX *= 0.55f; sy = -sy * 0.3f; sx *= 0.55f;
-                            }
-                            else { Land(m); break; }
-                        }
-                        else { m.VY = 0; sy = 0; }
-                    }
-                }
+                if (Fly(m)) Land(m);
                 if (m.Y > m.FallStartY) m.FallStartY = m.Y;
             }
 
@@ -352,6 +333,44 @@ namespace Krotoboom.Core
 
             float v = Math.Abs(m.VX) + Math.Abs(m.VY);
             m.StillTime = (m.Grounded && v < 1f) ? m.StillTime + Dt : 0;
+        }
+
+        /// <summary>One tick through the air. True when it has come down on something.</summary>
+        bool Fly(Mole m)
+        {
+            m.VY -= G * Dt;
+            if (m.VY < -900f) m.VY = -900f;
+            float dx = m.VX * Dt, dy = m.VY * Dt;
+            int n = (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)));
+            if (n < 1) n = 1;
+            float sx = dx / n, sy = dy / n;
+            for (int i = 0; i < n; i++)
+            {
+                if (sx != 0)
+                {
+                    if (!BoxHit(m.X + sx, m.Y)) m.X += sx;
+                    else if (!BoxHit(m.X + sx, m.Y + 2)) { m.X += sx; m.Y += 2; }
+                    // The low end of a staircase only holds a hop back until the feet are above it,
+                    // so jumping at the stairs from right beside them still lands on them.
+                    else if (!m.Knocked && !BoxHit(m.X + sx, m.Y, woodAtFeet: false)) sx = 0;
+                    else { m.VX = m.Knocked ? -m.VX * 0.35f : 0; sx = m.Knocked ? -sx * 0.35f : 0; }
+                }
+                if (sy != 0)
+                {
+                    if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy, woodAtFeet: sy < 0)) m.Y += sy;
+                    else if (sy < 0)
+                    {
+                        float speed = (float)Math.Sqrt(m.VX * m.VX + m.VY * m.VY);
+                        if (m.Knocked && speed > 170f)
+                        {
+                            m.VY = -m.VY * 0.3f; m.VX *= 0.55f; sy = -sy * 0.3f; sx *= 0.55f;
+                        }
+                        else return true;
+                    }
+                    else { m.VY = 0; sy = 0; }
+                }
+            }
+            return false;
         }
 
         bool WalkStep(Mole m, int s)
@@ -415,12 +434,13 @@ namespace Krotoboom.Core
             m.FallStartY = m.Y;
         }
 
-        public void Hurt(Mole m, int dmg)
+        public void Hurt(Mole m, int dmg, Harm by = Harm.Blow)
         {
+            if (m.Iron) dmg = OnIron(dmg, by);
             if (!m.Alive || dmg <= 0) return;
             m.Hp -= dmg;
             if (m.Hp < 0) m.Hp = 0;
-            Damages.Add(new DamageEvent { MoleId = m.Id, Amount = dmg });
+            Damages.Add(new DamageEvent { MoleId = m.Id, Amount = dmg, By = by });
         }
 
         public void Kill(Mole m, bool drowned)
@@ -446,7 +466,7 @@ namespace Krotoboom.Core
 
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
-            if (type == WeaponType.Skip || !Has(shooter.Team, type)) return null;
+            if (type == WeaponType.Skip || !Has(shooter.Team, type) || shooter.Iron && type == WeaponType.Dig) return null;
             if (Weapons.Upward(type))
             {
                 angle = Skyward(angle);
@@ -761,7 +781,7 @@ namespace Krotoboom.Core
                 float ddx = m.X - x, ddy = m.Y + 22f - y, dc = (float)Math.Sqrt(ddx * ddx + ddy * ddy);
                 float nx = dc > 0.01f ? ddx / dc : 0, ny = dc > 0.01f ? ddy / dc : 1;
                 ny += 0.6f; float l = (float)Math.Sqrt(nx * nx + ny * ny); nx /= l; ny /= l;
-                float speed = 90f + maxDamage * 7.5f * k;
+                float speed = (90f + maxDamage * 7.5f * k) * Shove(m);
                 m.VX = nx * speed; m.VY = ny * speed;
                 m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
             }

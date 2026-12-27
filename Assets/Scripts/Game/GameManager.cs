@@ -19,6 +19,8 @@ namespace Krotoboom.Game
         public int Nerve = 1;
         /// <summary>The computer plays both teams (for the tests).</summary>
         public bool Demo;
+        /// <summary>After which round the crate with the cyborg comes: -1 = left to chance, 0 = not at all.</summary>
+        public int Crate = -1;
         public int Seed;
     }
 
@@ -143,6 +145,7 @@ namespace Krotoboom.Game
             _weaponOf[0] = _weaponOf[1] = _weapon = WeaponType.Rocket;
             _active = _world.Moles.Find(m => m.Team == _team);
             _covered = true;
+            PlanCrate(showMenu);
             if (showMenu) ShowMenu();
             else { _menu.Hide(); if (lv != null) Introduce(); else BeginTurn(); }
             JumpCamera();
@@ -173,7 +176,8 @@ namespace Krotoboom.Game
             if (_root != null) Destroy(_root.gameObject);
             _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.HideNews(); _hud.WeaponMenuGo.SetActive(false);
             _hud.PauseGo.SetActive(false); _hud.SettingsGo.SetActive(false); _hud.AboutGo.SetActive(false);
-            _acc = 0; _settleTime = _settleTotal = 0; _leaving.Clear(); _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null;
+            _ghost?.Destroy(); _ghost = null; _ghostOn = false;
+            _acc = 0; _settleTime = _settleTotal = 0; _leaving.Clear(); _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null; _dropTask = null; _watchUntil = 0; _builtAt = -99;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }
 
@@ -200,9 +204,10 @@ namespace Krotoboom.Game
             _turns[_team]++; _brought.Clear(); bool wasDark = _world.Dark > 0; _world.TakeTurn(_team, _brought);
             if (_world.Dark > 0) { _world.Weather = WeatherKind.Clear; _weather.Set(WeatherKind.Clear); }    // the great bomb has swept the sky
             _shotFired = _aiming = _followUser = false; _aimPower = 0;
-            _hurtFoes = _hurtFriends = 0;
+            _hurtFoes = _hurtFriends = 0; _judged = false; _chatT = BotTurn ? Random.Range(.4f, 2.6f) : Random.Range(2.4f, 5.5f);
             _weapon = _weaponOf[_team];
             if (!_world.Has(_team, _weapon)) _weapon = WeaponType.Rocket;
+            if (_ironWaits[_team] && _world.Has(_team, WeaponType.Cyborg)) _weapon = WeaponType.Cyborg;     // somebody has found him and there was no time to set him up
             _phase = Phase.Curtain;
             _views[_active].Rig.Reload();
             if (_turns[0] + _turns[1] > 1) _dayClock = (_dayClock + (Level?.HourStep ?? 1f / 14f)) % 1f;
@@ -220,7 +225,9 @@ namespace Krotoboom.Game
             Sound.Ui("turn");
             DayTargets(_dayClock, out float dark, out _);
             Sound.I?.PlayMusic(Level == null && dark > .6f || _world.Dark > 0 ? "night" : _dayTune);
-            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null; _botHide = 0;
+            bool early = Today != null && Today.Day < 4;
+            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null; _botHide = 0; _botFetch = _rng.NextDouble() < (early ? .55f : .9f) ? 3 : 0; _botJumps = !early && _rng.NextDouble() < .5f; _botIrons = 2;
+            _ghostOn = false;
         }
 
         static string InTurns(int n) => n <= 1 ? "к следующему ходу" : n < 5 ? $"через {n} хода" : $"через {n} ходов";
@@ -230,10 +237,13 @@ namespace Krotoboom.Game
             if (_phase != Phase.Curtain) return;
             _hud.Curtain.SetActive(false); _phase = Phase.Play;
             _movedAt = Time.time + .5f; // a look at the mole whose turn it is before the camera goes over to the enemies
+            string words = BotTurn ? null : CrateWords(); _ironWaits[_team] = false;
             if (BotTurn || !Settings.Hints) return;
             var mine = _world.Moles.FindAll(m => m.Alive && m.Team == _team);
             string alarm = !_world.Has(_team, WeaponType.Soda) ? null : mine.Exists(m => _world.FireNear(m, out _)) ? "Горим! Содомёт погасит и не займёт ход"
                 : mine.Exists(m => _world.AcidNear(m, out _)) ? "Кислота! Содомёт смоет и не займёт ход" : mine.Exists(m => m.Oil > .4f) ? "Крот в нефти. Содомёт отмоет, пока никто не поджёг" : null;
+            alarm ??= words;
+            if (alarm == null && _world.Moles.Exists(m => m.Iron && m.Alive && m.Team != _team) && Once("iron")) alarm = "Железо боится кислоты: киборга она ест втрое быстрее";
             if (alarm == null && _world.Wells.Count > 0 && Once("oil")) alarm = "Чёрные пятна под землёй это нефть. Взорви, и ударит фонтан";
             if (alarm != null) { Say(alarm, 4.5f); _movedAt = Time.time + 3.4f; }
         }
@@ -255,7 +265,9 @@ namespace Krotoboom.Game
             var e = Level?.Event ?? DayEvent.None;
             int over = _turns[0] - LevelDef.DoomAfter;
             foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0) Kill(m);
-            if (_acted || e == DayEvent.None && over < 0 || _turns[0] != _turns[1] || Beaten(0) || Beaten(1)) return false;
+            if (Beaten(0) || Beaten(1)) return false;
+            if (CrateComes()) return true;
+            if (_turns[0] != _turns[1] || _acted || e == DayEvent.None && over < 0) return false;
             _acted = true;
             if (e != DayEvent.None) _world.Happen(e, _map, _turns[0]);
             if (over >= 0) _world.Happen(e = DayEvent.Doom, _map, over);
@@ -311,21 +323,23 @@ namespace Krotoboom.Game
             High = { "изучает облака изнутри", "спускается без лифта", "сдаёт объект досрочно", "проверяет, есть ли парашют" };
         int _wordsAt = -1;
         int NextWords { get { if (_wordsAt < 0) _wordsAt = Random.Range(0, 100); return ++_wordsAt; } }
-        string SunkWords(Mole m) { var s = _map.Lava ? Hot : _map.Space ? Void : _map.Sky ? High : Wet; return m.Name + " " + s[NextWords % s.Length]; }
+        string SunkWords(Mole m) { var s = m.Iron && !_map.Lava && !_map.Sky && !_map.Space ? RustyWet : _map.Lava ? Hot : _map.Space ? Void : _map.Sky ? High : Wet; return m.Name + " " + s[NextWords % s.Length]; }
         string LastWords()
         {
             int at = NextWords;
             string who = _leaving[0].Name;
             for (int i = 1; i < _leaving.Count; i++) who += (i == _leaving.Count - 1 ? " и " : ", ") + _leaving[i].Name;
+            if (_leaving.Count == 1 && _leaving[0].Iron) return who + " " + Rusty[at % Rusty.Length];
             return who + " " + (_leaving.Count == 1 ? One[at % One.Length] : Many[at % Many.Length]);
         }
 
         void Kill(Mole m)
         {
             m.Alive = false; m.DigTime = 0;
+            if (m.Iron) { Scrap(m); return; }
             Sound.At("death", new Vector2(m.X, m.Y), .9f, .05f);
             _vfx.Vanish(m.X, m.Y, DirtAt(m.X, m.Y - 6));
-            _vfx.Word("grob", m.X, m.Y + 108, 40, 3, 1.3f);
+            _vfx.Word("grob", m.X, m.Y + 108, 40, 3, 1.3f); Buried(m);
         }
 
         void GameOver()
@@ -334,7 +348,7 @@ namespace Krotoboom.Game
             bool a = Beaten(0), b = Beaten(1);
             _winner = a == b ? -1 : a ? 1 : 0;
             _hud.WeaponMenuGo.SetActive(false);
-            _overT = 0; _overShown = false; _followUser = false;
+            _overT = 0; _overShown = false; _followUser = false; CountCrates();
             SlowMo(.5f);
             bool lost = _setup.VsBot && _winner != 0;
             Sound.I?.PlayMusic("menu", lost ? 5.2f : 4.6f); Sound.Ui(lost ? "defeat" : "victory");
@@ -345,7 +359,8 @@ namespace Krotoboom.Game
         /// <summary>The winners dance for a moment, then the results come up.</summary>
         void UpdateOver()
         {
-            _overT += Time.unscaledDeltaTime;
+            float was = _overT; _overT += Time.unscaledDeltaTime;
+            if (was < .55f && _overT >= .55f && _winner >= 0) Wish(_world.Moles.Find(m => m.Alive && m.Team == _winner && Fits(m, m.Facing, 3, out _)), Mood.Gloat, 0, true);
             if (_overShown || _overT < 2.2f) return;
             _overShown = true;
             _menu.ShowResult(BuildResult());
@@ -355,7 +370,7 @@ namespace Krotoboom.Game
         {
             var r = new MatchResult { Winner = _winner, VsBot = _setup.VsBot, Level = Today, Place = Level, Turns = Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]) };
             int lost = 0;
-            foreach (var m in _world.Moles) if (m.Team == 0 && !m.Alive) lost++;
+            foreach (var m in _world.Moles) if (m.Team == 0 && !m.Alive && !m.Iron) lost++;     // a cyborg is not one of the family
             r.Lost = lost;
             if (Today != null)
             {
@@ -372,11 +387,11 @@ namespace Krotoboom.Game
 
         bool CanFire => !_shotFired && _phase == Phase.Play && _active != null && _active.Alive && _active.Hp > 0;
 
-        /// <summary>The shovel, the teleport and the soda gun only help: the team remembers what it fights with.</summary>
+        /// <summary>The shovel, the teleport, the soda gun and the cyborg only help: the team remembers what it fights with.</summary>
         void Take(WeaponType w)
         {
-            _weapon = w;
-            if (!(w is WeaponType.Dig or WeaponType.Teleport or WeaponType.Soda)) _weaponOf[_team] = w;
+            _weapon = w; _ghostOn = false;
+            if (!(w is WeaponType.Dig or WeaponType.Teleport or WeaponType.Soda or WeaponType.Cyborg)) _weaponOf[_team] = w;
         }
 
         /// <summary>The last of the soda foam is out and the turn goes on: what the mole held before is back in its paws.</summary>
@@ -423,6 +438,7 @@ namespace Krotoboom.Game
         {
             if (!CanFire || !Weapons.Targeted(_weapon)) return;
             var rig = _views[_active].Rig;
+            if (_weapon == WeaponType.Cyborg) { SetIron(x, y); return; }
             if (_weapon == WeaponType.Teleport)
             {
                 if (!_world.TeleportSpot(x, y, out _, out _)) { Say("Сюда нельзя"); Sound.Ui("deny"); _vfx.Ring(x, y, 60, 20, .3f, Comic.Red, Vfx.Top); return; }
@@ -476,7 +492,7 @@ namespace Krotoboom.Game
                 if (_phase == Phase.Retreat && Bursting) _timer = Mathf.Max(_timer, RetreatTime * .8f);
                 else if (!_frozen) _timer -= dt;
                 if (_timer <= 0) Settle();
-                else if (_phase == Phase.Play) PutSodaAway();
+                else if (_phase == Phase.Play) { PutSodaAway(); PutSpannerAway(); }
                 // The turn ends at once for a mole that has nothing left (a fall, fire, its own blast).
                 if (_active != null && (!_active.Alive || _active.Hp <= 0)) { _active.DigTime = 0; Settle(); }
             }
@@ -498,8 +514,9 @@ namespace Krotoboom.Game
             {
                 if (_leaving.Count == 0) _settleTime = _world.IsSettled(_settleTotal) ? _settleTime + dt : 0;
                 _settleTotal += dt;
+                if (!_judged && _settleTime > .3f) Judge();
                 // Let the player take in the damage before the next turn, but never let a turn hang.
-                if (_leaving.Count > 0 || _settleTime > (Doomed ? .7f : 1.4f) && !_hud.NewsOn || _settleTotal > 16f)
+                if (_leaving.Count > 0 || _settleTime > (Doomed ? .7f : 1.4f) && !_hud.NewsOn && !Listening || _settleTotal > 16f)
                     if (!Farewell(dt)) { _settleTotal = _settleTime = 0; if (!PlaceActs()) EndTurn(); }
             }
             if (_phase == Phase.GameOver) UpdateOver();

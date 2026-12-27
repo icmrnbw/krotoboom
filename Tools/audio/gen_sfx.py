@@ -123,7 +123,9 @@ def voice(r, sec, f0, path, breath=.25, growl=.35, size=1.12, a=.012, rel=.08, r
 BANK = {}
 def sound(*names):
     def reg(f): 
-        for i, nm in enumerate(names): BANK[nm] = (f, i)
+        for i, nm in enumerate(names):
+            assert nm not in BANK, nm
+            BANK[nm] = (f, i)
         return f
     return reg
 
@@ -585,6 +587,109 @@ def _(i):
         y = put(y, modes(.16, [(3300, .012, 1), (5200, .008, .6)]), at + .02, .4 * g)
     glow = sum(np.sin(TAU * f * T(1.5) * (1 + .002 * np.sin(TAU * 4 * T(1.5)))) * np.exp(-T(1.5) / d) * g for f, d, g in ((523.3, .5, 1), (784, .45, .8), (1046.5, .4, .7), (1568, .3, .35)))
     return cut(norm(mix((y, 0, 1), (glow * np.minimum(1, T(1.5) / .02), .74, .55)), .72), .003, .1)
+
+# ------------------------------------------------------------------ the cyborg
+
+def buzzing(x, f=62, k=.75):
+    """A throat with a machine in it: the voice is chopped by a low hum, and there are not enough steps in it."""
+    t = np.arange(len(x)) / SR; y = x * (1 - k + k * np.sign(np.sin(TAU * f * t)) * .5 + k * .5); return .7 * y + .5 * np.round(y * 9) / 9
+def motor(r, f, load=1.0):
+    """An electric motor with worn cogs; f = its speed at every moment."""
+    ph = np.cumsum(f) / SR; y = sat(np.sin(TAU * ph) + .7 * np.sin(TAU * ph * 2.01) + .5 * np.sin(TAU * ph * 3.03), 4) * .5
+    return tv(y, f * 9 + 300, 1.4, 'band') * 1.4 + tv(np.sin(TAU * ph * 11) * (1 + .6 * np.sin(TAU * ph)), f * 14 + 400, 2, 'band') * .5 + bp(r.n(len(f) / SR + .01)[:len(f)], 1200, 5200) * .12 * load * (1 + np.sin(TAU * ph))
+@sound('crate')
+def _(i):
+    """A steel box as heavy as a safe comes down, hops once, and something in it goes on rattling."""
+    r = R(1001); a = mix((sat(sine(175, 44, .45, .35) * dec(.45, .1), 3.2), 0, 1.1), (iron(1.3, 172, .3, 1002, .9), 0, .55), (hp(r.n(.03), 1600) * dec(.03, .004, .0001), 0, 1.2), (tv(r.n(.35), (3200, 380, .4)) * dec(.35, .05), 0, 1.4))
+    b = mix((sat(sine(150, 52, .25, .4) * dec(.25, .05), 2.6), 0, .8), (iron(.8, 236, .16, 1003, .95), 0, .5), (lp(r.n(.1), 2400) * dec(.1, .014), 0, 1))
+    y = mix((a, 0, 1), (b, .24, .55), (b, .37, .24))
+    for k in range(9): y = put(y, iron(.18, r.u(620, 1150), .03, 1010 + k), .42 + .5 * (k / 9) ** 1.2, .26 * (1 - k / 10))
+    return cut(hills(sat(norm(y, 1), 1.8) * .9, ((.2, .15, 1300), (.42, .08, 800)), .3))
+@sound('found')
+def _(i):
+    """Horns out of a scrap yard: three short notes and a long one, in minor."""
+    r = R(1021); y = np.zeros(1)
+    def horn(f, s, g):
+        t = T(s); v = f * (1 + .006 * np.sin(TAU * 5.5 * t) * np.minimum(1, t / .25)); ph = TAU * np.cumsum(v) / SR
+        x = sum(np.sin(k * ph + .3 * k) / k ** .75 for k in range(1, 16)); return sat(tv(x, np.interp(t, [0, .04, .2, s], [400, 3000, 2100, 700]), 1.1) * swell(s, .012, min(.2, s * .4)), 2.2) * g
+    for at, s, fs, g in ((0, .11, (146.8, 220), .8), (.13, .11, (146.8, 220), .8), (.26, .13, (174.6, 261.6), .9), (.42, .95, (220, 293.7, 440, 349.2), 1)):
+        for k, f in enumerate(fs): y = put(y, horn(f * (1 + .004 * (k - 1)), s, g / len(fs) ** .6), at)
+        y = put(y, mix((modes(.3, [(196, .05, 1), (418, .035, .7), (890, .02, .5)]), 0, .9), (hp(r.n(.03), 1500) * dec(.03, .005, .0001), 0, .7)), at, .8 * g)
+    return cut(norm(room(sat(y, 1.4), .6, .2), .8), .002, .12)
+@sound('boot')
+def _(i):
+    """While his parts fall into place something in him loads up; at 1.75 s the lamp comes on, he hums, blinks and tries the drill (see MoleRig.LampAt)."""
+    r = R(1031); on = 1.75; t = T(on); f = np.exp(np.interp(t, [0, on], [np.log(170), np.log(2100)]))
+    load = (np.sin(TAU * np.cumsum(f) / SR) + .5 * np.sin(TAU * np.cumsum(f * 1.507) / SR)) * np.interp(t, [0, .5, on - .03, on], [0, .16, .5, 0]) + tv(r.n(on), f * 2, 5, 'band') * np.interp(t, [0, on], [0, .5])
+    chunk = mix((hp(r.n(.04), 900) * dec(.04, .006, .0001), 0, 1.5), (modes(.4, [(148, .07, 1), (392, .05, .8), (1180, .025, .6), (2250, .015, .4)]), 0, 1.1), (sat(sine(240, 52, .3, .4) * dec(.3, .07), 2.8), 0, 1.2))
+    h = 1.5; u = T(h); hum = sat(sum(np.sin(TAU * q * u * k + k) / k ** .8 for q in (55, 82.4) for k in (1, 2, 3, 5, 7)), 2.6) * np.interp(u, [0, .03, .5, 1.1, h], [0, 1, .55, .4, 0]) * .5
+    d = .95; m = motor(r, np.interp(T(d), [0, .16, .55, d], [50, 210, 225, 60])) * swell(d, .05, .3)
+    y = mix((load, 0, .55), (chunk, on, 1), (hum, on + .02, .8), (m, on + .33, .55))
+    for at, a, b in ((.12, 740, 1110), (.24, 990, 990), (.31, 1480, 1480)): y = put(y, sat(np.sin(TAU * np.cumsum(np.linspace(a, b, int(.075 * SR))) / SR), 4) * swell(.075, .003, .02), on + at, .26)
+    y = put(y, hp(r.n(.4), 2400) * np.interp(T(.4), [0, .02, .4], [0, 1, 0]) ** 1.6, on + 1.12, .3)
+    return cut(norm(sat(y, 1.5), .84), .002, .1)
+@sound('clank', 'clank_2', 'clank_3')
+def _(i):
+    r = R(1041 + i); return cut(norm(mix((iron(.45, 430 + 130 * i, .075, 1042 + i, .92), 0, .7), (hp(r.n(.015), 2200) * dec(.015, .002, .0001), 0, 1), (sat(sine(260 - 20 * i, 110, .09, .5) * dec(.09, .02), 2), 0, .7)), .75))
+@sound('drill')
+def _(i):
+    r = R(1051); s = .85; return cut(norm(motor(r, np.interp(T(s), [0, .16, .5, s], [55, 235, 250, 70])) * swell(s, .05, .3), .62), .003, .1)
+@sound('short')
+def _(i):
+    """Something in him touches something it should not."""
+    r = R(1061); s = .62; t = T(s); gate = np.interp(t, [0, .004, .07, .08, .13, .135, .24, .25, .3, .305, .5, s], [0, 1, 1, .05, .05, .9, .8, .05, .05, .7, .3, 0])
+    hum = sat(sum(np.sin(TAU * 100 * k * t * (1 + .01 * np.sin(TAU * 31 * t)) + k) / k ** .6 for k in (1, 2, 3, 5, 7, 9, 11)), 3.5) * .5; arc = bp((r.g.random(len(t)) < 1300 / SR) * r.g.standard_normal(len(t)) * 6, 1300, 9500)
+    return cut(norm(sat(mix((hum + arc) * gate, (hp(r.n(.03), 1600) * dec(.03, .004, .0001), 0, 1.4), (hp(r.n(.03), 1600) * dec(.03, .004, .0001), .132, 1)), 1.7), .74))
+@sound('blip', 'blip_2', 'blip_3')
+def _(i):
+    """What he has to say."""
+    a = ((720, 1080, .07), (1080, 1080, .05)), ((1240, 830, .08), (620, 700, .07)), ((930, 930, .045), (930, 930, .045), (1390, 1240, .08)); y = np.zeros(1); at = 0
+    for f0, f1, d in a[i]:
+        t = T(d); x = sat(np.sin(TAU * np.cumsum(np.linspace(f0, f1, len(t))) / SR + 1.6 * np.sin(TAU * 62 * t)), 3) * swell(d, .003, .015); y = put(y, .6 * x + .4 * np.round(x * 3) / 3, at); at += d + .018
+    return cut(norm(tv(y, (3600, 2600)), .5))
+@sound('steam')
+def _(i):
+    r = R(1071); s = .55; e = np.interp(T(s), [0, .015, .1, s], [0, 1, .7, 0]) ** 1.5; f = np.interp(T(s), [0, .1, s], [2600, 3300, 2300])
+    return cut(norm((hp(r.n(s), 1900) * .8 + tv(r.n(s), f, 7, 'band') * .9) * e, .6))
+@sound('iron_hurt', 'iron_hurt_2')
+def _(i):
+    r = R(1081 + i); v = buzzing(voice(r, .36, [(0, 140 - 15 * i), (.25, 190), (1, 88)], [(0, 'o'), (.5, 'a'), (1, 'u')], .3, .6), 58 + 9 * i)
+    return cut(norm(mix((iron(.8, 205 + 45 * i, .15, 1082 + i, .9), 0, .6), (hp(r.n(.02), 1900) * dec(.02, .003, .0001), 0, .8), (sat(sine(210, 70, .16, .4) * dec(.16, .035), 2.4), 0, .8), (v, .03, .55)), .82))
+@sound('iron_death')
+def _(i):
+    """The current runs out of him in the middle of a word, and all of him comes down in a heap."""
+    r = R(1091); s = 1.25; t = T(s); fall = np.exp(-t / .55); v = voice(r, s, [(0, 170), (.12, 240), (.45, 120), (1, 34)], [(0, 'a'), (.4, 'o'), (1, 'u')], .3, .6, rel=.4, rough=.04); v = buzzing(v, 60) * np.interp(t, [0, 1.0, s], [1, .7, 0])
+    whine = np.sin(TAU * np.cumsum(1500 * fall ** 1.6 + 40) / SR) * np.interp(t, [0, .05, .9, s], [0, .35, .2, 0]); y = mix((v, 0, .8), (whine, 0, .5))
+    for k in range(13): y = put(y, iron(.5, r.u(170, 760), r.u(.04, .13), 1100 + k, .92), .62 + .95 * (k / 13) ** 1.3, r.u(.25, .75) * (1 - k / 17))
+    y = put(y, sat(sine(190, 50, .35, .4) * dec(.35, .07), 2.6), .66, .9); y = put(y, modes(.5, [(2650, .07, 1), (4560, .05, .7)]) * .5, 1.86, .4)
+    return cut(norm(sat(y, 1.5), .86), .002, .1)
+
+# ------------------------------------------------------------------ what they say to each other
+
+THROAT = dict(low=(88, .94, .62, .22), mid=(128, 1.06, .46, .26), high=(232, 1.3, .24, .36))     # Hz, size, growl, breath
+WORDS = (   # consonant, vowel, vowel, seconds, pitch
+    (('g', 'u', 'a', .13, 1.1), ('r', 'a', 'o', .19, .88)), (('b', 'o', 'u', .11, .95), ('b', 'a', 'a', .1, 1.16), ('m', 'u', 'o', .15, .84)),
+    (('d', 'y', 'a', .12, 1.2), ('g', 'o', 'u', .2, .86)), (('m', 'e', 'a', .13, .92), ('k', 'a', 'y', .16, 1.12)),
+    (('b', 'a', 'e', .24, 1.3), ('g', 'a', 'u', .16, .95)), (('r', 'a', 'a', .3, 1.22), ('d', 'o', 'u', .1, .84)))
+def mumble(r, word, who, loud):
+    """Words of no language, half growl and half grumble."""
+    f, size, growl, breath = THROAT[who]; y = np.zeros(1); at = .02; f *= 1.28 if loud else 1; breath += .1 * loud
+    for c, a, b, d, p in word:
+        d *= {'low': 1.12, 'mid': 1, 'high': .84}[who]; q = f * p * r.u(.95, 1.05); lips = 'm' if c in 'mb' else 'u' if c in 'gr' else 'i'
+        v = voice(r, d, [(0, q * .88), (.28, q * 1.1), (1, q * .8)], [(0, lips), (.34 if c in 'mr' else .16, a), (1, b)], breath, min(.8, growl + .12 * loud), size, .02 if c in 'mr' else .006, d * .34, .04)
+        if c == 'r': v = v * (1 - .6 * np.clip(1 - np.linspace(0, 2.2, len(v)), 0, 1) * (np.sin(TAU * 27 * T(len(v) / SR)[:len(v)]) > 0))
+        if c == 'b': y = put(y, lp(r.n(.035), 800) * dec(.035, .009, .0005), at - .006, 2.0)
+        if c in 'gk': y = put(y, bp(r.n(.04), 800 * size, 2300 * size) * dec(.04, .011, .0005), at - .012, 1.3)
+        if c == 'd': y = put(y, bp(r.n(.03), 2300, 5200) * dec(.03, .007, .0003), at - .008, .7)
+        y = put(y, v, at, 1); at += d * .9 + .008
+    return cut(norm(sat(y, 1.7 if loud else 1.2), .74 if loud else .6))
+for _k, _w in enumerate(THROAT):
+    sound(*[f'talk_{_w}' + ('' if _i == 0 else f'_{_i + 1}') for _i in range(4)])(lambda i, k=_k, w=_w: mumble(R(1201 + 20 * k + i), WORDS[i], w, 0))
+    sound(f'shout_{_w}', f'shout_{_w}_2')(lambda i, k=_k, w=_w: mumble(R(1211 + 20 * k + i), WORDS[4 + i], w, 1))
+@sound('cloud', 'cloud_2')
+def _(i):
+    """A cloud jumps out of somebody's mouth."""
+    r = R(1271 + i); return cut(norm(mix((sine(420 + 90 * i, 980 + 160 * i, .07, .5) * swell(.07, .004, .035), 0, 1), (bp(r.n(.05), 700, 3000) * dec(.05, .008, .001), 0, .5)), .5))
 
 LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):

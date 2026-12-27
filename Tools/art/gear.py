@@ -428,6 +428,20 @@ def club(cv):
         cv.part(P((x, -8), (x + 3.6, -8.4), (x + 3.6, 8.4), (x, 8)), C['dark'], 1.2, ow=.6)
 
 
+def spanner(cv):
+    """A big adjustable wrench with a red handle; grip at the origin."""
+    cv.part(SM((-20, -3.6), (-22.4, 0), (-20, 3.6), (-8, 3.2), (8, 3.2), (8, -3.2), (-8, -3.2)), C['red'], 2.6, tex=.9, ow=1.5)
+    cv.flat(EL(-17.4, 0, 1.6, 1.5), INK)
+    cv.flat(LN(1, (-13, 1.4), (4, 1.4)), '#ffd9c0', .7)
+    cv.part(P((7, -2.8), (30, -3.6), (30, 3.6), (7, 2.8)), C['metal'], 2.2, tex=.7, rust=C['rust'], ow=1.4)
+    # head with two jaws, the lower one on a worm
+    cv.part(SM((27, -5), (31, -10.4), (38, -11), (41, -7.4), (41.4, 1), (45, 3.4), (56, 5), (57, 11.4), (46, 12.6), (36, 11.6), (29, 7)), C['metal'], 4, tex=.8, rust=C['rust'], ow=1.7, bias=.06)
+    cv.part(P((40, -10.6), (55.6, -11.6), (57, -6.4), (46, -4.6), (40.6, -4)), C['metal'], 2.2, tex=.7, rust=C['rust'], ow=1.4, bias=.1)
+    cv.part(P((31.4, -7.4), (38.4, -7.4), (38.4, -2.4), (31.4, -2.4)), C['dark'], 1, ow=.9)
+    for i in range(4):
+        cv.flat(LN(.9, (32.6 + i * 1.7, -7), (31.8 + i * 1.7, -2.8)), '#d8d3c6', .9)
+
+
 def napalm(cv):
     """Fire tank dropped from a plane, nose at +18."""
     for s in (1, -1):
@@ -672,6 +686,25 @@ def nukeicon(cv):
         nuke(cv)
 
 
+def cyborgicon(cv):
+    """His head: lamp, drill, trap and pan."""
+    import cast
+    import iron
+    I, g = iron.Iron(0), iron.Iron.rig
+    with cv.push(move(-4, -88) @ scale(1.1)):
+        I.jaw(cv)
+        with cv.push(move(*g['eye2'])):
+            cast.eye(cv, 'open', 0, 0, *g['eye2R'], iron.FUR, veins=6)
+        with cv.push(move(g['eye2'][0] + 1.4, g['eye2'][1] - .4)):
+            cast.pupil(cv, 0, 0, 2.3, 2.6)
+        I.head(cv)
+        with cv.push(move(*g['eye'])):
+            I.lamp(cv, 'half')
+        with cv.push(move(g['eye'][0] + 2, g['eye'][1] - 2.4)):
+            I.spot(cv)
+        I.brow(cv); I.hat(cv); I.drill(cv, 1)
+
+
 def slabicon(cv):
     cv.flat(LN(2.4, (-22, 0), (0, 30), (22, 0)), INK)
     cv.part(EL(0, 32, 4, 4), C['metal'], 1.2, ow=1.4)
@@ -685,7 +718,7 @@ ICONS = dict(rocket=rocket, mortar=mortar, salvo=salvo, seeker=seeker, drill=dri
              rifle=rifle, machinegun=machinegun, shotgun=shotgun, antitank=antitank, flamer=flamer, blaster=blaster, tesla=tesla,
              harpoon=harpoongun, cannon=cannon, grenade=grenade, cluster=cluster, molotov=molotov, sticky=sticky, gascan=gascan, vacuum=vacuum,
              dynamite=dynamite, mine=mine, rat=rat, club=club, acid=acid, acidrain=lambda cv: plane(cv, acidbarrel), soda=soda, foamgun=foamgun, teleport=teleporter, plane=plane, napalm=lambda cv: plane(cv, napalm), howitzer=howitzer,
-             slab=slabicon, satellite=satellite, shovel=shovel)
+             slab=slabicon, cyborg=cyborgicon, satellite=satellite, shovel=shovel)
 
 
 # ---------------- weapons as the moles hold them ----------------
@@ -710,6 +743,7 @@ HELD = dict(
     blaster=(blaster, (-7, -7), (12, -4), (48, 3.4), None),
     tesla=(lambda cv: tesla(cv, False), (-8, -8), (6, -5), (48, 3.4), None),
     club=(club, (-3, 0), (-13, 0), (46, 0), None),
+    spanner=(spanner, (-3, 0), (-13, 0), (46, 0), None),
     grenade=(grenade, (0, -3), (0, -3), (0, 0), None),
     cluster=(cluster, (0, -3), (0, -3), (0, 0), None),
     molotov=(lambda cv: molotov(cv, False), (0, -4), (0, -4), (0, 17), None),

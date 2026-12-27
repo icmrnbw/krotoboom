@@ -47,12 +47,14 @@ namespace Krotoboom.Tests
                 var gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
                 double[] sum = new double[marks.Length], max = new double[marks.Length]; int[] when = new int[marks.Length];
                 double garbage = 0, total = 0, worst = 0; int worstAt = 0, slow = 0, f = 0; string worstIs = "", used = ""; bool was = false;
+                var seen = new HashSet<Talk.Line>(); int clouds = 0;
                 yield return null; yield return null;
                 for (; f < 60 * 60 * 14 && !gm.ResultShown; f++)
                 {
                     if (gm.ShotFired && !was) used += gm.Weapon + " ";
                     was = gm.ShotFired;
                     if (draw && f % 420 == 200) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_{f / 420:00}.png"));
+                    foreach (var l in gm.TalkView.Lines) if (l.T > l.At(l.N) && l.T < l.End && seen.Add(l)) { clouds++; if (draw) Shot(gm, rt, Path.Combine(dir, $"say{day.Day:00}_{clouds:00}{l.Mood}.png")); }
                     yield return null;
                     double all = 0; string line = "";
                     for (int i = 0; i < marks.Length; i++)
@@ -67,6 +69,8 @@ namespace Krotoboom.Tests
                 string text = $"[campaign] day {day.Day}: {gm.TurnsOf(0)}+{gm.TurnsOf(1)} turns, {f / 60f:0} s, {total / f:0.00} ms a frame, {slow} frames over 16 ms, worst {worst:0.0} at {worstAt} ({worstIs} ), garbage {garbage / 1024 / f:0.0} KB a frame; max:";
                 for (int i = 0; i < marks.Length; i++) { text += $" {marks[i].Substring(6)} {sum[i] / f:0.00}/{max[i]:0.0}"; rec[i].Dispose(); }
                 gc.Dispose();
+                string said = $"; {clouds} clouds read:"; for (int i = 0; i < gm.TalkView.Count.Length; i++) said += $" {(Mood)i} {gm.TalkView.Count[i]}";
+                text += said;
                 Debug.Log(text + "; " + used); TestContext.WriteLine(text + "; " + used);
                 float end = Time.unscaledTime + 1.6f; while (Time.unscaledTime < end) yield return null;
                 if (draw) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_end.png"));

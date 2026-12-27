@@ -44,6 +44,7 @@ namespace Krotoboom.Game
             _weather = new WeatherView(_root, _map.Ground);
             _weather.Set(_world.Weather, true);
             _nuke = new NukeView(_world, _map, _root, _vfx, _scenery, _light); _lightDue = false; _above = 0;
+            _talk = new Talk(_root, Order.Words - 1, _setup.Seed); _urges.Clear(); _spoke = null;
             DayTargets(_dayClock, out _night, out _dusk);
             var count = new int[2];
             foreach (var m in _world.Moles)
@@ -57,8 +58,8 @@ namespace Krotoboom.Game
             foreach (var v in _views.Values) v.Destroy();
             _views.Clear(); _walked.Clear(); _hpShown.Clear();
             _menu.Stage?.Clear(); _menu.Stage = null;
-            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy(); _nuke?.Destroy();
-            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null; _nuke = null;
+            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy(); _nuke?.Destroy(); _talk?.Destroy();
+            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null; _nuke = null; _talk = null;
         }
 
         Vector2? MuzzleOf(int mole)
@@ -74,12 +75,13 @@ namespace Krotoboom.Game
         {
             UpdateAim();
             using (MoleTime.Auto()) foreach (var m in _world.Moles) UpdateMole(m, dt);
+            DrawGhost(dt);
             using (BlockTime.Auto()) _blocks.Update();
             using (GroundTime.Auto()) { _ground.MoveLumps(_world.Islands); _ground.Update(); }
             UpdateCamera(dt);
             bool named = _phase != Phase.Curtain && _phase != Phase.Menu && !(_phase == Phase.GameOver && _overShown);
-            foreach (var m in _world.Moles) Tagged(m, _views[m], named && m.Alive);                       // after the camera, or they would trail behind it
-            _hud.StackTags(dt);
+            foreach (var m in _world.Moles) Tagged(m, _views[m], named && m.Alive && !(m.Iron && _views[m].Rig.BootT < MoleRig.LampAt));   // after the camera, or they would trail behind it
+            _hud.StackTags(dt); UpdateCrate(dt); UpdateTalk(dt);
             var c = _cam.transform.position; float h = _cam.orthographicSize, w = h * _cam.aspect;
             _vfx.View = _shots.View = new Rect(c.x - w, c.y - h, w * 2, h * 2);
             _vfx.Wind = _weather.Wind = _blocks.Wind = _world.Wind; _vfx.WaterLevel = _weather.Water = _world.WaterLevel;
@@ -135,7 +137,7 @@ namespace Krotoboom.Game
             walked = m.WalkingThisTick ? .1f : Mathf.Max(0, walked - dt); _walked[m] = walked;
             var i = new MoleInput
             {
-                X = m.X, Y = m.Y, VX = m.VX, VY = m.VY, Facing = m.Facing, Grounded = m.Grounded, Knocked = m.Knocked, Climbing = m.Climbing, Walking = walked > 0,
+                X = m.X, Y = m.Y, VX = m.VX, VY = m.VY, Facing = Faces(m), Grounded = m.Grounded, Knocked = m.Knocked, Climbing = m.Climbing, Walking = walked > 0,
                 Digging = m.DigTime > 0, Active = active, Aiming = active && _aiming, Armed = turn && _weapon != WeaponType.Skip, Firing = active && Bursting,
                 Dance = _phase == Phase.GameOver && m.Team == _winner, Bye = bye && _leaveT > 0, Weapon = active ? _weapon : WeaponType.Skip, Wind = _world.Wind,
             };
@@ -145,7 +147,7 @@ namespace Krotoboom.Game
             v.Mesh.Renderer.sortingOrder = active ? Order.Active : Order.Moles + m.Id % 7;
             v.Oil = Mathf.MoveTowards(v.Oil, m.Oil, dt * 2.5f);
             v.Update(dt, ref i, _world.SolidAt);
-            Cues.Play(v, _vfx, m.Facing, !_menu.Open);
+            Cues.Play(v, _vfx, i.Facing, !_menu.Open);
         }
 
         /// <summary>What the mole sees and feels: fire, gas, bombs flying at it, a barrel pointed its way.</summary>
@@ -175,7 +177,8 @@ namespace Krotoboom.Game
             }
             else if (lookW == 0 && m == _active && _aiming) { look = new Vector2(Mathf.Cos(_aimAngle), Mathf.Sin(_aimAngle)); lookW = .9f; }
             else if (lookW == 0 && Time.time - _lastBlastTime < 1.2f) { look = _lastBlast - new Vector2(m.X, cy); lookW = .8f; }
-            if (lookW > 0 && look.sqrMagnitude > 1) { look.Normalize(); i.LookX = look.x * m.Facing; i.LookY = look.y; i.LookW = lookW; }
+            else if (lookW == 0 && _talk.Lines.Count > 0 && _talk.Lines[0] is var l && l.Who != m.Id && _views.Count > l.Who) { look = l.V.At(10, 60) - new Vector2(m.X, m.Y + 40); lookW = look.sqrMagnitude < 520 * 520 ? .8f : 0; }
+            if (lookW > 0 && look.sqrMagnitude > 1) { look.Normalize(); i.LookX = look.x * i.Facing; i.LookY = look.y; i.LookW = lookW; }
             i.Fear = fear;
         }
 
@@ -258,7 +261,13 @@ namespace Krotoboom.Game
             }
             foreach (var m in _world.Moles) if (m.Blaze > 0) _light.Add(new Vector2(m.X, m.Y + 30), 150f, FireC, 1.2f);
             foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
-            foreach (var m in _world.Moles) if (m.Alive && !m.Drowned) _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 130f : 92f, new Color(1f, .95f, .75f), m == _active ? 1.25f : 1.1f);
+            foreach (var m in _world.Moles)
+            {
+                if (!m.Alive || m.Drowned) continue;
+                _light.Add(new Vector2(m.X + m.Facing * 14f, m.Y + 34f), m == _active ? 130f : 92f, new Color(1f, .95f, .75f), m == _active ? 1.25f : 1.1f);
+                if (m.Iron && _views[m].Rig.Lit && _views[m].Rig.BootT > MoleRig.LampAt) { _light.Add(_views[m].At(24, 77), 74f, LampC, 1.1f); _light.Add(_views[m].At(10, 34), 62f, FireC, .7f + .12f * Mathf.Sin(Time.time * 11)); }
+            }
+            if (_crateOut) _light.Add(_crateAt, 96f, LampC, .75f + .5f * Mathf.Sin(Time.time * 5));                 // his lamp blinks behind the slot
         }
 
         /// <summary>How much of the moon looks over the ground, 0..1: it does not shine through a hill or into a mine.</summary>
@@ -361,6 +370,7 @@ namespace Krotoboom.Game
                 else if (biggest != null) { target = biggest.Value; _wide = 400; }
                 else if (flying != null) target = new Vector2(flying.X, flying.Y);
                 else if (_phase == Phase.GameOver && _winner >= 0) { var m = _world.Moles.Find(q => q.Team == _winner && q.Alive); if (m != null) { target = new Vector2(m.X, m.Y + 50); want = 150; } }
+                else if (Time.time < _watchUntil && !_aiming) { target = _watch; want = Mathf.Min(_zoom, 165 * Tall); }
                 else if (afterShot && _lastBlastTime > _turnStart && !Bursting) target = _lastBlast + new Vector2(0, 40);
                 else if (_active != null)
                 {
@@ -399,7 +409,7 @@ namespace Krotoboom.Game
         /// <summary>For a weapon that strikes where the map is tapped: all the enemies in one picture, or the nearest if they are far apart. For a jump with the teleport: more of the surroundings.</summary>
         void Targets(ref Vector2 at, ref float want)
         {
-            if (_weapon == WeaponType.Teleport) { want = Mathf.Max(want, 330 * Tall); return; }
+            if (_weapon is WeaponType.Teleport or WeaponType.Cyborg) { want = Mathf.Max(want, (_ghostOn ? 230 : 330) * Tall); if (_ghostOn) at = new Vector2(_ghostX, _ghostY + 60); return; }
             float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; Mole near = null;
             foreach (var m in _world.Moles)
             {
@@ -436,7 +446,7 @@ namespace Krotoboom.Game
             bool match = _phase is not (Phase.Menu or Phase.Loading or Phase.Intro) && !(_phase == Phase.GameOver && _overShown);
             if (_hud.Match.gameObject.activeSelf != match) _hud.Match.gameObject.SetActive(match);
             bool mine = !BotTurn && _phase is Phase.Play or Phase.Retreat && !BotTurn;
-            _hud.ShowControls(mine, Time.unscaledDeltaTime);
+            _hud.ShowControls(mine, Time.unscaledDeltaTime); if (mine && _active != null) _hud.ShowFeet(!_active.Iron);
             _hud.SetTimer(Mathf.CeilToInt(Mathf.Max(0, _timer)), _phase == Phase.Retreat || _timer <= 6, _phase is Phase.Settle or Phase.GameOver);
             _hud.SetWind(_world.Wind, _world.Weather, _night > .5f || _map.Space, _nuke.Dead > .5f);
             _hud.SetTurn(Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]), Today?.Turns ?? 0);
@@ -456,7 +466,7 @@ namespace Krotoboom.Game
                 if (!_hurt.TryGetValue(m, out var h) || h.Sum == 0) continue;
                 if (Time.time - h.Last < .16f && Time.time - h.First < .7f) continue;
                 _hud.Popup("-" + h.Sum, new Vector3(m.X, m.Y + 74, 0), h.Sum >= 40 ? Comic.Hex("ff6a4a") : Comic.Yellow, h.Sum >= 40 ? 78 : h.Sum >= 20 ? 62 : 48);
-                _hurt.Remove(m);
+                Ouch(m, h.Sum, h.By); _hurt.Remove(m);
             }
             _hud.Tick(_cam, dt);
             UpdateAmbience();
@@ -480,7 +490,7 @@ namespace Krotoboom.Game
             if (!Coach.Knows(Coach.Step.Aim)) return aimed ? Coach.Step.Aim : Coach.Step.None;
             if (_lesson == _turns[0] + _turns[1]) return Coach.Step.None;
             if (!Coach.Knows(Coach.Step.Arsenal)) return Coach.Step.Arsenal;
-            if (!aimed || Coach.Knows(Coach.Step.Walk)) return Coach.Step.None;
+            if (!aimed || _active.Iron || Coach.Knows(Coach.Step.Walk)) return Coach.Step.None;
             if (_walkLesson != _turns[0] + _turns[1]) { _walkLesson = _turns[0] + _turns[1]; Coach.ToldToWalk(); }
             return Coach.Step.Walk;
         }
@@ -492,10 +502,11 @@ namespace Krotoboom.Game
         {
             if (Time.time < _saidUntil) return _said;
             if (_menu.Open || _phase is Phase.Intro or Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
-            if (_phase == Phase.Retreat) return BotTurn || _weapon == WeaponType.Teleport ? null : Weapons.Upward(_weapon) ? _nuke.T < 0 || _nuke.T > 14 ? "Прячьтесь под крышу!" : null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
+            if (_phase == Phase.Retreat) return BotTurn || _active.Iron || _weapon is WeaponType.Teleport or WeaponType.Cyborg ? null : Weapons.Upward(_weapon) ? _nuke.T < 0 || _nuke.T > 14 ? "Прячьтесь под крышу!" : null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;
+            if (_ghostOn) return "Ещё раз туда же, и он останется здесь навсегда";
             if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || Weapons.Upward(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
             if (_timer > TurnTime - 6f && !Coach.Skilled) return "Тяните от крота назад, чтобы прицелиться";
             return null;

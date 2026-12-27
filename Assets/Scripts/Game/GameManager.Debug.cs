@@ -28,10 +28,11 @@ namespace Krotoboom.Game
         public NukeView GreatBomb => _nuke;
         public MoleView ViewOf(Mole m) => _views[m];
 
-        public void DebugMatch(LevelDef level, bool vsBot, int seed = 1) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed }, false);
+        /// <param name="crate">After which round the crate with the cyborg comes, 0 = never.</param>
+        public void DebugMatch(LevelDef level, bool vsBot, int seed = 1, int crate = 0) => NewMatch(new MatchSetup { Level = level, VsBot = vsBot, Seed = seed, Crate = crate }, false);
         /// <summary>The computer against itself, in the real game.</summary>
-        public void DebugDemo(LevelDef level, int seed) => NewMatch(new MatchSetup { Level = level, VsBot = true, Demo = true, Seed = seed }, false);
-        public void DebugFree(LevelDef place, bool vsBot, int seed) => NewMatch(new MatchSetup { Level = place, Free = true, VsBot = vsBot, Seed = seed }, false);
+        public void DebugDemo(LevelDef level, int seed, int crate = 0) => NewMatch(new MatchSetup { Level = level, VsBot = true, Demo = true, Seed = seed, Crate = crate }, false);
+        public void DebugFree(LevelDef place, bool vsBot, int seed, int crate = 0) => NewMatch(new MatchSetup { Level = place, Free = true, VsBot = vsBot, Seed = seed, Crate = crate }, false);
         public int TurnsOf(int team) => _turns[team];
         public bool ResultShown => _phase == Phase.GameOver && _overShown;
         public WeaponType Weapon => _weapon;
@@ -47,6 +48,11 @@ namespace Krotoboom.Game
         public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; if (_active != null) Face(angle); }
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; if (_active != null) Face(angle); Fire(); }
         public void DebugCall(WeaponType w, float x, float y) { _weapon = w; _aiming = false; CallAt(x, y); }
+        /// <summary>Drops the crate now; puts the cyborg into the paws of the active team; tries a place out as a finger would.</summary>
+        public void DebugCrate() { _crateRound = 1; _crateTries = 3; _crateTried = -1; _crateFirst = 1 - _team; Settle(); CrateComes(); }
+        public void DebugIron() { _world.Supply(WeaponType.Cyborg, 1); Take(WeaponType.Cyborg); }
+        public void DebugTryIron(float x, float y) => TryIron(x, y);
+        public bool GhostOn => _ghostOn;
         public void DebugWeapon(WeaponType w, bool menu) { Take(w); if (menu) _hud.OpenArsenal(LeftOf, Weapons.Def(w).Hint); else _hud.WeaponMenuGo.SetActive(false); }
         public void DebugZoom(float size, Vector3 at) { _zoom = size; _cam.orthographicSize = size; _followUser = true; _at = at; }
         public void DebugFollow(float zoom = 185) { _followUser = false; _zoom = zoom; }
@@ -65,6 +71,10 @@ namespace Krotoboom.Game
         /// <summary>Lets the place have its turn now.</summary>
         public void DebugEvent() { _acted = false; _turns[0] = _turns[1] = 2; _shotFired = true; Settle(); PlaceActs(); }
         public void DebugFreezeTimer(bool on = true) => _frozen = on;
+        /// <summary>Lets somebody say something, whether there is room for it or not.</summary>
+        public Talk.Line DebugSay(Mole m, int side, int n, Mood mood, bool loud) => Say(m, side, n, mood, loud);
+        public void DebugChat() => _chatT = 0;
+        public Talk TalkView => _talk;
         bool _frozen;
         public void DebugTurn(int team) { _team = team; _active = _world.Moles.Find(m => m.Team == team && m.Alive); }
     }

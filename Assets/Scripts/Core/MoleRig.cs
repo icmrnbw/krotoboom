@@ -101,7 +101,7 @@ namespace Krotoboom.Core
     /// <summary>A sleeve, a trouser leg or a ribbon: a picture bent along points.</summary>
     public sealed class RigStrip { public bool On; public string Sprite; public readonly V2[] P = new V2[12]; public int N; public float Width = 1f; }
 
-    public enum RigCue { Puff, Ring, Snort, Glint, Step, Land, Spark, Match, Ouch, Flick, Catch, Crack, Hone, Shell, Bolt, Whoosh, Cough, Hop, Draw }
+    public enum RigCue { Puff, Ring, Snort, Glint, Step, Land, Spark, Match, Ouch, Flick, Catch, Crack, Hone, Shell, Bolt, Whoosh, Cough, Hop, Draw, Smoke, Clang, Whirr, Short, Beep, Steam }
     /// <summary>Something for the effects and the sound, at a point of the figure.</summary>
     public struct RigEvent { public RigCue Cue; public float X, Y, Power; }
 
@@ -171,7 +171,7 @@ namespace Krotoboom.Core
             B = body; _gear = gear; _rnd = new Random(seed);
             for (int i = 0; i < Strips.Length; i++) Strips[i] = new RigStrip();
             _t = (float)_rnd.NextDouble() * 10f;
-            _who = Array.IndexOf(Names, body.Name);
+            _who = body.Name.StartsWith("iron", StringComparison.Ordinal) ? Iron : Array.IndexOf(Names, body.Name);
             _idleT = -(float)_rnd.NextDouble() * 3f;
             _blink = 1f + (float)_rnd.NextDouble() * 3f;
             for (int i = 0; i < _rib.Length; i++) { _rib[i] = _ribPrev[i] = B.Band + new V2(-i * 6f, -i); _rib2[i] = _rib2Prev[i] = B.Band + new V2(-i * 3f, -i * 5f); }
@@ -233,7 +233,7 @@ namespace Krotoboom.Core
             dt = Math.Min(dt, .05f);
             if (dt <= 0) return;
             _in = input;
-            _t += dt;
+            _t += dt; BootT += dt;
             float u = Math.Max(.01f, input.Unit);
             float vx = input.VX * input.Facing / u, vy = input.VY / u;
             // Turning round must not look like a push.
@@ -304,14 +304,18 @@ namespace Krotoboom.Core
         {
             var c = _c;
             _lean = c[Ch.Lean];
-            _hip = new V2(c[Ch.HipX], 18f + c[Ch.HipY]);
+            _hip = IsIron ? new V2(c[Ch.HipX] * .5f, 18f + Clamp(c[Ch.HipY], -3, 8)) : new V2(c[Ch.HipX], 18f + c[Ch.HipY]);
             _torsoSY = 1 + c[Ch.Breath] + _jelly; _torsoSX = 1 - (c[Ch.Breath] * .4f + _jelly * .8f);
             _headR = _lean * .55f + c[Ch.HeadR];
             _neck = T(B.Neck) + new V2(c[Ch.HeadX], c[Ch.HeadY]);
 
             // legs
-            Leg(Slot.LegF, Slot.BootF, B.HipF, B.FootF, 1.2f, c[Ch.FX], c[Ch.FY], c[Ch.FR], _in.GroundF);
-            Leg(Slot.LegN, Slot.BootN, B.HipN, B.FootN, 0, c[Ch.NX], c[Ch.NY], c[Ch.NR], _in.GroundN);
+            if (IsIron) TubLegs();
+            else
+            {
+                Leg(Slot.LegF, Slot.BootF, B.HipF, B.FootF, 1.2f, c[Ch.FX], c[Ch.FY], c[Ch.FR], _in.GroundF);
+                Leg(Slot.LegN, Slot.BootN, B.HipN, B.FootN, 0, c[Ch.NX], c[Ch.NY], c[Ch.NR], _in.GroundN);
+            }
             Part(Slot.Torso, "torso", _hip, _lean, _torsoSX, _torsoSY);
             Part(Slot.Collar, "collar", _hip, _lean, _torsoSX, _torsoSY);
 
@@ -323,6 +327,7 @@ namespace Krotoboom.Core
             string shape = _eye ?? (c[Ch.Lid] < .22f ? "shut" : c[Ch.Lid] < .72f ? "half" : c[Ch.Lid] > 1.08f ? "wide" : "open");
             bool ball = shape == "open" || shape == "half" || shape == "wide";
             EyeParts(Slot.Eye, Slot.Pupil, "eye_", shape, ball, B.Eye, B.EyeR, c[Ch.LookX], c[Ch.LookY], 1f);
+            if (IsIron) { shape = LivingEye(shape); ball = shape == "open" || shape == "half" || shape == "wide"; }
             if (B.HasEye2) EyeParts(Slot.Eye2, Slot.Pupil2, "eye2_", shape, ball, B.Eye2, B.Eye2R, c[Ch.Look2X], c[Ch.Look2Y], .85f);
             Part(Slot.Brow, "brow", Hd(B.Brow + new V2(0, c[Ch.BrowY] + (shape == "wide" ? 1.5f : shape == "shut" ? -1f : 0))), _headR + c[Ch.BrowR]);
             if (B.HasPatch) Part(Slot.Patch, "patch", Hd(B.Patch + new V2(-2, 12) * c[Ch.Patch]), _headR + 28 * c[Ch.Patch]);
@@ -367,7 +372,7 @@ namespace Krotoboom.Core
             float y = ly * .6f - (shape == "half" ? .3f : 0);
             if (shape == "half") y = Math.Min(y, -.12f);
             float p = shape == "wide" ? .8f : 1f;
-            Part(pup, "pupil", Hd(at + new V2(lx * r.X * .6f, y * r.Y)), _headR, k * p, k * p);
+            Part(pup, IsIron && pup == Slot.Pupil ? "spot" : "pupil", Hd(at + new V2(lx * r.X * .6f, y * r.Y)), _headR, k * p, k * p);
         }
 
         static string EyeName(string prefix, string shape)
@@ -500,7 +505,8 @@ namespace Krotoboom.Core
         void Attach()
         {
             if (B.HasPack) Part(Slot.Pack, "pack", T(B.Pack), _lean + _packR); else Off(Slot.Pack);
-            if (B.HasHang)
+            if (IsIron) IronNose();
+            else if (B.HasHang)
             {
                 bool onHead = _who == Lopuh;
                 Part(Slot.Hang, "hang", onHead ? Hd(B.Hang) : T(B.Hang), (onHead ? _headR * .4f : _lean * .3f) + _hangR);

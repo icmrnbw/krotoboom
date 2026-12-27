@@ -11,13 +11,17 @@ namespace Krotoboom.Game
         Vector2 _lastBlast; float _lastBlastTime = -100;
 
         /// <summary>Hits on one mole that come close together are shown as one number.</summary>
-        sealed class HurtSum { public int Sum; public float First, Last; }
+        sealed class HurtSum { public int Sum; public float First, Last; public Harm By; }
         readonly Dictionary<Mole, HurtSum> _hurt = new Dictionary<Mole, HurtSum>();
 
         /// <summary>Something worth looking at happened here.</summary>
         void Seen(float x, float y) { _lastBlast = new Vector2(x, y); _lastBlastTime = Time.time; }
         /// <summary>Something smaller: looked at if nothing better has just happened.</summary>
         void Noticed(float x, float y) { if (_shotFired && Time.time - _lastBlastTime > .6f) Seen(x, y); }
+
+        Vector2 _watch; float _watchUntil;
+        /// <summary>Something to look at in the middle of a turn. Whoever walks, aims or moves the map goes on at once.</summary>
+        void Watch(float x, float y, float seconds) { _watch = new Vector2(x, y); _watchUntil = Time.time + seconds; _movedAt = _watchUntil; _followUser = false; }
         /// <summary>Where a ray ended, unless it went off into the sky.</summary>
         void SeenHit(Vector2 e, Vector2 d) { if (_world.SolidAt(e.x + d.x * 8, e.y + d.y * 8) || _world.Moles.Exists(m => m.Alive && Mathf.Abs(m.X - e.x) < 40 && Mathf.Abs(m.CenterY - e.y) < 50)) Seen(e.x, e.y); }
 
@@ -40,6 +44,8 @@ namespace Krotoboom.Game
         void ConsumeEvents()
         {
             var w = _world;
+            foreach (var m in w.Built) Assembled(m);                   // first of all: he must have a body before anything happens to him
+            w.Built.Clear();
             foreach (var e in w.Explosions)
             {
                 Seen(e.X, e.Y);
@@ -56,9 +62,10 @@ namespace Krotoboom.Game
             {
                 var m = w.Moles[d.MoleId];
                 if (!_hurt.TryGetValue(m, out var s)) _hurt[m] = s = new HurtSum { First = Time.time };
-                s.Sum += d.Amount; s.Last = Time.time;
+                s.Sum += d.Amount; s.Last = Time.time; s.By = d.By;
                 float front = _lastBlastTime > Time.time - .3f ? (_lastBlast.x - m.X) * m.Facing : m.VX * m.Facing > 0 ? -1 : 1;
-                if (d.Amount >= 2) { _views[m].Hurt(d.Amount, front); Sound.At("hurt", new Vector2(m.X, m.Y), .7f, .15f, .25f); }
+                if (d.Amount >= 2) { _views[m].Hurt(d.Amount, front); Sound.At(m.Iron ? "iron_hurt" : "hurt", new Vector2(m.X, m.Y), .7f, .15f, .25f); }
+                if (m.Iron && d.By == Harm.Acid && Random.value < .5f) { _vfx.Puff(m.X + Random.Range(-9f, 9f), m.Y + Random.Range(10f, 46f), 15, AcidC, 0, 40, .6f, Vfx.Mid); Sound.At("hiss", new Vector2(m.X, m.Y + 30), .5f, .15f, .2f); }
                 if (d.Amount >= 40) SlowMo(.35f);
                 Noticed(m.X, m.Y + 40);
                 if (_active != null && m.Team != _active.Team) { _hurtFoes += d.Amount; if (_active.Alive && d.Amount >= 5) _views[_active].Rig.Cheer(); }
@@ -87,6 +94,8 @@ namespace Krotoboom.Game
 
             foreach (var b in w.Breaks) Broken(b);
             w.Breaks.Clear();
+            foreach (var f in w.Finds) Found(f);
+            w.Finds.Clear();
             foreach (var f in w.Frays) { _vfx.Sparks(f.X, f.Y, 3, 210, 10); Sound.At("fray", new Vector2(f.X, f.Y), .5f, .18f, .16f); }
             w.Frays.Clear();
 
@@ -176,7 +185,7 @@ namespace Krotoboom.Game
             {
                 Seen(g.VentX, g.VentY + 90); _followUser = false;
                 Sound.At("gush", new Vector2(g.VentX, g.VentY), 1f, .05f, .5f); Sound.Vibrate(220, .6f); _vfx.Shake = Mathf.Max(_vfx.Shake, .6f);
-                _vfx.Word("bulk", g.VentX, g.VentY + 150, 62, 4, 1.3f);
+                _vfx.Word("bulk", g.VentX, g.VentY + 150, 62, 4, 1.3f); Remark(g.VentX, g.VentY, Mood.Oil, 1.4f);
             }
             w.Gushers.Clear();
             foreach (var o in w.OilLit)
@@ -230,6 +239,7 @@ namespace Krotoboom.Game
                 case NukeBeat.Wave: Sound.Vibrate(260, .7f); break;
                 case NukeBeat.SunOut:
                     _nuke.SunGoes(); Sound.Ui("sun_out"); Sound.Duck(.1f, 2.4f); _moonDied = _night > .5f; _lightDue = false;
+                    Remark(_at.x, _at.y, Mood.Dark, 3.2f);
                     _vfx.Later(.5f, () => _hud.Announce(_map.Space ? "ЗЕМЛЮ ОТКЛЮЧИЛИ" : _moonDied ? "ЛУНА ПЕРЕГОРЕЛА" : "СОЛНЦЕ ПЕРЕГОРЕЛО", LavaC, -190));       // below the skull
                     break;
                 case NukeBeat.SunBack: _lightDue = true; break;
@@ -256,6 +266,7 @@ namespace Krotoboom.Game
                 _light.Flash(at, 210, new Color(1f, .8f, .45f), .25f, 1.3f); _vfx.Shake = Mathf.Max(_vfx.Shake, .4f); Sound.At("snap", at, 1f, .08f, .1f); Sound.Vibrate(60, .6f);
                 return;
             }
+            if (b.Pic == "crate") { Uncrated(at); return; }
             string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Ice => "break_ice", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
             if (b.Size > 900) Noticed(b.X, b.Y);

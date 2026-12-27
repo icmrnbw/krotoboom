@@ -28,7 +28,7 @@ namespace Krotoboom.Core
         void SplashAcid(float x, float y, int count, float speed, float vx, float vy)
         {
             foreach (var m in Moles)
-                if (m.Alive && BlastDistance(m, x, y) < 26f) Hurt(m, 8);
+                if (m.Alive && BlastDistance(m, x, y) < 26f) Hurt(m, 8, Harm.Acid);
             Spill(Liquid.Acid, x, y, count, speed, vx * 0.28f, vy * 0.1f);
         }
 
@@ -148,7 +148,7 @@ namespace Krotoboom.Core
             }
 
             if (!tick) return;
-            foreach (var m in Moles) if (m.Grounded && Feels(m) && InAcid(m)) Hurt(m, 2);
+            foreach (var m in Moles) if (m.Grounded && Feels(m) && InAcid(m)) Hurt(m, 2, Harm.Acid);
         }
 
         /// <summary>A drop that splashes against a mole burns it. No more than a bite in a while, however much rains down on it.</summary>
@@ -158,7 +158,7 @@ namespace Krotoboom.Core
             {
                 if (!m.Alive || Math.Abs(d.X - m.X) > Mole.HitHalfW || d.Y < m.Y || d.Y > m.Y + Mole.HitH) continue;
                 if (Tick - m.Bitten < 5) return false;
-                m.Bitten = Tick; Hurt(m, 1);
+                m.Bitten = Tick; Hurt(m, 1, Harm.Acid);
                 return true;
             }
             return false;

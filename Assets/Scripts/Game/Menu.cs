@@ -63,6 +63,11 @@ namespace Krotoboom.Game
         public float Strip = 96;
         /// <summary>How dark everything behind them is.</summary>
         public float Dim;
+        /// <summary>They chat in speech clouds, clear of these boxes (interface units from the middle of the screen); null = they keep quiet.</summary>
+        public Rect[] Chat;
+        const float Cloud = .58f;       // size of the clouds
+        readonly Talk _talk; public Talk Clouds => _talk;
+        Actor _spoke, _next; float _chatT;
 
         public Stage(Transform parent)
         {
@@ -70,9 +75,10 @@ namespace Krotoboom.Game
             _floor = new SpriteMesh("Strip", _root, Comic.Mat("fx"), 199);
             _fx = new Vfx(_root, 200 - Order.FxBack);
             _paper = new SpriteMesh("Confetti", _root, Comic.Mat("fx"), 260);
+            _talk = new Talk(_root, 240, System.Environment.TickCount) { OnStage = true };
         }
 
-        public void Clear() { foreach (var a in _cast) a.V.Destroy(); _cast.Clear(); _fx.Clear(); _bits.Clear(); _paper.Clear(); _paper.Flush(); }
+        public void Clear() { foreach (var a in _cast) a.V.Destroy(); _cast.Clear(); _fx.Clear(); _bits.Clear(); _paper.Clear(); _paper.Flush(); _talk.Clear(); Chat = null; _spoke = _next = null; _chatT = 2.2f; }
 
         // Scraps of coloured paper that sail down after a victory. Two cannons first, then a steady fall.
         struct Bit { public float X, Y, VX, VY, Turn, Spin, Flip, W, H; public Color32 C; }
@@ -144,12 +150,41 @@ namespace Krotoboom.Game
             _floor.Flush();
             foreach (var a in _cast)
             {
-                var i = new MoleInput { X = a.X, Y = a.Y - half, Facing = a.Face, Grounded = true, Dance = a.Dance, Wind = -2 };
+                var says = _talk.Of(a.V); int face = says != null && says.T < says.End ? says.Side : a.Face;
+                var i = new MoleInput { X = a.X, Y = a.Y - half, Facing = face, Grounded = true, Dance = a.Dance, Wind = -2 };
+                if (says == null && _talk.Lines.Count > 0) { var to = _talk.Lines[0].V.At(10, 60) - new Vector2(a.X, a.Y - half + 40); to.Normalize(); i.LookX = to.x * face; i.LookY = to.y; i.LookW = .8f; }
                 a.V.Update(dt, ref i, null);
-                Cues.Play(a.V, _fx, a.Face, false);
+                Cues.Play(a.V, _fx, face, false);
             }
+            if (Chat != null) Chatter(dt, w - 20, half);
+            _talk.Update(dt, Cloud, true);
             _fx.Update(dt);
             TickPaper(dt, w, half);
+        }
+
+        /// <summary>Now and then one of them says something, and mostly the next one has an answer to it.</summary>
+        void Chatter(float dt, float w, float half)
+        {
+            if (_talk.Lines.Count > 0 || (_chatT -= dt) > 0) return;
+            Actor who = null; int side = 1, n = Random.value < .55f ? 3 : 2; float top = float.MinValue;
+            foreach (var a in _cast)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    var r = Talk.Area(new Vector2(a.X, a.Y - half) + Talk.Mouth(a.V, s), s, n, Cloud); r = new Rect(r.position * K, r.size * K);
+                    if (!a.V.Rig.Calm || r.xMin < -w * K + 12 || r.xMax > w * K - 12 || System.Array.Exists(Chat, b => b.Overlaps(r))) continue;
+                    float v = Random.value + (a == _next ? 3 : a == _spoke ? -1 : 0);
+                    if (v > top) { top = v; who = a; side = s; }
+                }
+            _chatT = .7f;
+            if (who == null) return;
+            bool answer = who == _next; _next = null; _spoke = who;
+            _talk.Begin(who.V, side, n, answer && Random.value < .35f ? Mood.Hurt : Mood.Chat, answer && Random.value < .3f, true);
+            if (Random.value < (answer ? .3f : .75f))
+            {   // whoever stands nearest on the side he talks to
+                float near = 1e9f; foreach (var a in _cast) { float d = Mathf.Abs(a.X - who.X) + ((a.X - who.X) * side < 0 ? 60 : 0); if (a != who && d < near) { near = d; _next = a; } }
+                _chatT = .25f;
+            }
+            else _chatT = Random.Range(4f, 8f);
         }
 
         void Quad(float x0, float y0, float x1, float y1, Color c)
@@ -206,10 +241,19 @@ namespace Krotoboom.Game
             Hide(); _t = 0;
             _main.gameObject.SetActive(true);
             _total.text = $"звёзд: {Progress.Total} из {Campaign.Days.Length * 3}";
-            float w = _hud.Root.rect.width * .5f, d = Mathf.Min(250, (w - 330) / 3.2f);
+            Gather();
+        }
+
+        float _wide;    // the width of the screen everything has been laid out for: it changes when a phone is unfolded
+
+        /// <summary>All six on the title screen.</summary>
+        void Gather()
+        {
+            _wide = _hud.Root.rect.width; float w = _wide * .5f, d = Mathf.Min(250, (w - 330) / 3.2f);
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = 0; Stage.Show(true);
             Stage.Add("bur", -w + d * 1.75f, 84, 1); Stage.Add("kopusha", -w + d * .72f, 78, 1); Stage.Add("nyuh", -w + d * 2.75f, 74, 1);
             Stage.Add("hvost", w - d * 1.75f, 84, -1); Stage.Add("yamka", w - d * .72f, 78, -1); Stage.Add("lopuh", w - d * 2.75f, 74, -1);
+            Stage.Chat = new[] { new Rect(-290, -216, 580, 300), new Rect(-505, _hud.Root.rect.height * .5f - 425, 1010, 400) };      // the buttons and the title
         }
 
         // ---------------- the days: a page of a comic ----------------
@@ -255,7 +299,7 @@ namespace Krotoboom.Game
         /// <summary>Lays the panels out like the page of a comic: strips of the same height and length, some with more panels than others.</summary>
         void Lay()
         {
-            const float gx = 20, gy = 16, h = CellH;
+            const float gx = 20, gy = 16, h = CellH; _wide = _hud.Root.rect.width;
             float page = Mathf.Min(_days.rect.width - 150, 2104);
             for (int i = 0, r = 0, first = 0; i < _cells.Count; i++)
             {
@@ -472,7 +516,14 @@ namespace Krotoboom.Game
             float x0 = redo ? -300 : -350, wide = redo ? 460 : 350;
             _home.Rt.anchoredPosition = new Vector2(x0, 104); _list.Rt.anchoredPosition = new Vector2(x0 + 166, 104);
             _next.Rt.sizeDelta = new Vector2(wide, 132); _next.Rt.anchoredPosition = new Vector2(x0 + (redo ? 166 : 332) + 91 + wide * .5f, 104);
-            float w = _hud.Root.rect.width * .5f, x = Mathf.Min(w - 170, 500 + (w - 500) * .46f);
+            Winners();
+            if (won || two) Stage.Confetti(last ? 260 : 170);
+        }
+
+        /// <summary>The winners dance on both sides of the results.</summary>
+        void Winners()
+        {
+            var r = _res; _wide = _hud.Root.rect.width; float w = _wide * .5f, x = Mathf.Min(w - 170, 500 + (w - 500) * .46f);
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = .5f; Stage.Show(true);
             if (r.Winner >= 0)
                 for (int i = 0; i < 3; i++)
@@ -481,7 +532,6 @@ namespace Krotoboom.Game
                     if (w < 1050 && i == 2) break;
                     Stage.Add(MoleRig.Names[r.Winner * 3 + i], (left ? -1 : 1) * (i == 2 ? x + 175 : x), 78 + (i == 2 ? 26 : 0), left ? 1 : -1, true);
                 }
-            if (won || two) Stage.Confetti(last ? 260 : 170);
         }
 
         // ---------------- touches and frames ----------------
@@ -556,6 +606,7 @@ namespace Krotoboom.Game
         {
             float un = Mathf.Min(Time.unscaledDeltaTime, .1f);   // a long frame (loading, coming back to the game) swallows nothing
             _t += un;
+            if (Open && Mathf.Abs(_hud.Root.rect.width - _wide) > 2) { if (OnMain) Gather(); else if (OnDays) Lay(); else if (OnResult) Winners(); }
             if (_toastT > 0 && (_toastT -= un) <= 0) _toast.gameObject.SetActive(false);
             Stage?.Update(Mathf.Min(un, .05f), cam, Mathf.Max(1080, _hud.Root.rect.height));
             if (_main.gameObject.activeSelf)

@@ -29,6 +29,8 @@ namespace Krotoboom.Game
         public float Dead = -1;
         /// <summary>How black with oil it is, 0..1.</summary>
         public float Oil;
+        /// <summary>Only a picture of somebody who may stand here soon: everything in this colour, nothing happens.</summary>
+        public Color? Ghost;
         float _hatX, _hatY, _hatA;
 
         public float Unit => Scale * Rig.B.Size;
@@ -51,7 +53,7 @@ namespace Krotoboom.Game
             Who = who;
             Rig = new MoleRig(_bodies[who], _gear, seed);
             _mesh = new SpriteMesh(who, parent, Comic.Mat("cast"), order);
-            _grave = Comic.Get("grave"); _hat = Comic.Get(who + "_hat");
+            _grave = Comic.Get(Rig.IsIron ? "scrap" : "grave"); _hat = Comic.Get(who + "_hat");
             _flip = facing;
         }
 
@@ -79,8 +81,53 @@ namespace Krotoboom.Game
             }
             else _foot0 = _foot1 = 0;
             i.GroundN = _foot0 / k; i.GroundF = _foot1 / k;
+            float was = Rig.BootT;
             Rig.Update(dt, i);
+            if (Ghost != null) Rig.Events.Clear();
             Draw(dt, i.X, _y, i.Facing);
+            if (Rig.IsIron && Ghost == null && was < MoleRig.LampAt) Knit(was, Rig.BootT);
+        }
+
+        // ---------------- putting a cyborg together ----------------
+
+        /// <summary>When every part of him gets to its place, in seconds. They come flying from all sides, the tub first and the pan last.</summary>
+        static readonly float[] Arrives = BuildArrivals();
+        const float Flight = .36f, From = 330;
+        static float[] BuildArrivals()
+        {
+            var a = new float[(int)Slot.Count];
+            void Set(float t, params Slot[] s) { foreach (var k in s) a[(int)k] = t; }
+            Set(.36f, Slot.BootN); Set(.54f, Slot.LegF, Slot.LegN); Set(.68f, Slot.Torso); Set(.80f, Slot.Pack); Set(.90f, Slot.ArmF); Set(.98f, Slot.ArmN); Set(1.05f, Slot.HandF, Slot.HandFBack); Set(1.11f, Slot.HandN);
+            Set(1.16f, Slot.Collar); Set(1.26f, Slot.Head, Slot.Eye2, Slot.Pupil2); Set(1.34f, Slot.Jaw); Set(1.40f, Slot.Eye, Slot.Pupil); Set(1.46f, Slot.Brow); Set(1.53f, Slot.Hang); Set(1.64f, Slot.Hat);
+            return a;
+        }
+
+        /// <summary>Where a part is on its way: pulled in like iron to a magnet. False while it has not come into the picture.</summary>
+        bool Coming(int slot, out M2 way, out float spin)
+        {
+            way = M2.At(0, 0, 0, 1, 1); spin = 0;
+            float t = Rig.BootT, at = Arrives[slot];
+            if (Ghost != null || !Rig.IsIron || t >= at) return true;
+            float u = (t - at + Flight) / Flight;
+            if (u <= 0) return false;
+            float dir = (slot == (int)Slot.BootN ? 90 : 25 + slot * 47 % 130) * Mathf.Deg2Rad, far = From * (1 - u * u);
+            way = M2.At(Mathf.Cos(dir) * far, Mathf.Sin(dir) * far, 0, 1, 1); spin = (1 - u) * (slot % 2 == 0 ? 260 : -260);
+            return true;
+        }
+
+        /// <summary>A knock for every part that has just fallen into place.</summary>
+        void Knit(float was, float now)
+        {
+            for (int s = 0; s < Arrives.Length; s++)
+            {
+                if (Arrives[s] <= was || Arrives[s] > now || (Slot)s is Slot.LegF or Slot.HandFBack or Slot.Eye2 or Slot.Pupil2 or Slot.Pupil) continue;
+                ref var p = ref Rig.Parts[s]; var strip = Rig.Strips[s];
+                float x = strip.On ? strip.P[strip.N / 2].X : p.X, y = strip.On ? strip.P[strip.N / 2].Y : p.Y;
+                if ((Slot)s == Slot.Torso) y += 24; else if ((Slot)s == Slot.Head) { x += 6; y += 22; }
+                Rig.Events.Add(new RigEvent { Cue = RigCue.Clang, X = x, Y = y, Power = (Slot)s is Slot.Torso or Slot.Head or Slot.Hat ? 1 : .5f });
+                if ((Slot)s == Slot.BootN) Rig.Events.Add(new RigEvent { Cue = RigCue.Land, Power = 1.3f });
+                Rig.Squash((Slot)s is Slot.Torso or Slot.Head or Slot.Hat ? -1.1f : -.5f);
+            }
         }
 
         static float Ground(Func<float, float, bool> solid, float x, float y)
@@ -104,14 +151,16 @@ namespace Krotoboom.Game
             if (_hurt < .3f && (int)(_hurt * 20) % 2 == 0) near = new Color(1f, .42f, .36f);
             if (Oil > .01f) near *= Color.Lerp(Color.white, new Color(.27f, .24f, .31f), Mathf.Sqrt(Oil) * .94f);
             Color32 c0 = near, c1 = near * new Color(.68f, .66f, .70f, 1);
+            if (Ghost is Color tint) c0 = c1 = tint;
             _mesh.Clear();
             for (int s = 0; s < (int)Slot.Count; s++)
             {
                 var strip = Rig.Strips[s];
+                if (!Coming(s, out var way, out float spin)) continue;
                 bool far = s is (int)Slot.ArmF or (int)Slot.HandF or (int)Slot.HandFBack or (int)Slot.LegF or (int)Slot.BootF;
-                if (strip.On) _mesh.Strip(Pic(s, strip.Sprite), strip.P, strip.N, strip.Width, _m, far ? c1 : c0);
+                if (strip.On) _mesh.Strip(Pic(s, strip.Sprite), strip.P, strip.N, strip.Width, _m * way, far ? c1 : c0);
                 ref var p = ref Rig.Parts[s];
-                if (p.On) _mesh.Add(Pic(s, p.Sprite), _m * M2.At(p.X, p.Y, p.R, p.SX, p.SY), far ? c1 : c0);
+                if (p.On) _mesh.Add(Pic(s, p.Sprite), _m * way * M2.At(p.X, p.Y, p.R + spin, p.SX, p.SY), far ? c1 : c0);
             }
             _mesh.Flush();
         }
@@ -120,7 +169,8 @@ namespace Krotoboom.Game
         {
             if (ReferenceEquals(_name[slot], name)) return _spr[slot];
             _name[slot] = name;
-            string full = slot == (int)Slot.Weapon ? "arm_" + name : slot == (int)Slot.Load || name.StartsWith("idle_", StringComparison.Ordinal) ? name : Who + "_" + name;
+            string full = slot == (int)Slot.Weapon ? "arm_" + name : slot == (int)Slot.Load || name.StartsWith("idle_", StringComparison.Ordinal) ? name
+                : (Rig.IsIron && name is not ("hat" or "torso" or "armN") ? "iron" : Who) + "_" + name;     // a cyborg shows his team only here and there
             return _spr[slot] = Comic.Get(full);
         }
 
@@ -152,7 +202,7 @@ namespace Krotoboom.Game
             }
             float g = t < .18f ? 0 : t < .3f ? Mathf.Lerp(0, 1.18f, (t - .18f) / .12f) : t < .42f ? Mathf.Lerp(1.18f, 1f, (t - .3f) / .12f) : 1;
             if (g > 0) _mesh.Add(_grave, x, y, 0, k * (2 - g), k * g, SpriteMesh.White);
-            float land = .95f, top = 57;
+            float land = .95f, top = Rig.IsIron ? 24 : 57;
             float hy, ha;
             if (t < land) { float u = t / land; hy = Mathf.Lerp(74, top, u) + 4 * 62 * u * (1 - u); ha = u * 720 + 8; }
             else { float u = t - land; hy = top + Mathf.Abs(Mathf.Sin(u * 11)) * 7 * Mathf.Exp(-u * 5); ha = 8 + Mathf.Sin(u * 14) * 10 * Mathf.Exp(-u * 4); }

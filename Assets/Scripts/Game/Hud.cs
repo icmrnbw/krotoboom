@@ -11,7 +11,7 @@ namespace Krotoboom.Game
         public static readonly WeaponType[] MenuWeapons = Menu();
         static WeaponType[] Menu()
         {
-            var l = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda };
+            var l = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda, WeaponType.Cyborg };
             return l.ToArray();
         }
 
@@ -23,7 +23,7 @@ namespace Krotoboom.Game
             WeaponType.Flamethrower => "flamer", WeaponType.Blaster => "blaster", WeaponType.Tesla => "tesla", WeaponType.Club => "club", WeaponType.Grenade => "grenade", WeaponType.Cluster => "cluster",
             WeaponType.Molotov => "molotov", WeaponType.Acid => "acid", WeaponType.Sticky => "sticky", WeaponType.Gas => "gascan", WeaponType.Vacuum => "vacuum", WeaponType.FoamGun => "foamgun",
             WeaponType.Dynamite => "dynamite", WeaponType.Mine => "mine", WeaponType.Rat => "rat", WeaponType.Airstrike => "plane", WeaponType.Napalm => "napalm", WeaponType.AcidRain => "acidrain",
-            WeaponType.Barrage => "howitzer", WeaponType.Slab => "slab", WeaponType.Orbital => "satellite", WeaponType.Dig => "shovel", WeaponType.Teleport => "teleport", WeaponType.Soda => "soda", _ => "rocket",
+            WeaponType.Barrage => "howitzer", WeaponType.Slab => "slab", WeaponType.Orbital => "satellite", WeaponType.Dig => "shovel", WeaponType.Teleport => "teleport", WeaponType.Soda => "soda", WeaponType.Cyborg => "cyborg", _ => "rocket",
         };
 
         public static readonly string[] TeamNames = { "Красные", "Синие" };
@@ -59,7 +59,7 @@ namespace Krotoboom.Game
             Root = go.GetComponent<RectTransform>();
             _tags = Ui.Fill(Root, "Tags"); _pops = Ui.Fill(Root, "Popups");
             Match = Ui.Fill(Root, "Match"); Controls = Ui.Fill(Match, "Controls");
-            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain(); BuildNews(); BuildTitle();
+            BuildTop(); BuildButtons(); BuildArsenal(); BuildCurtain(); BuildNews(); BuildTitle(); BuildPointer();
             _flash = Ui.Cover(Root, "Flash", new Color(1, .97f, .88f, 0));
             Menus = Ui.Fill(Root, "Menus");
             Frame();
@@ -154,6 +154,9 @@ namespace Krotoboom.Game
         }
 
         float _slide = 1;
+        /// <summary>Whoever stands in a tub of concrete needs no buttons for walking.</summary>
+        public void ShowFeet(bool on) { BtnLeft.Show(on); BtnRight.Show(on); BtnJump.Show(on); }
+
         /// <summary>Brings the buttons in or sends them away.</summary>
         public void ShowControls(bool on, float dt)
         {
@@ -291,10 +294,12 @@ namespace Krotoboom.Game
         /// <summary>This place lies under the ground.</summary>
         public bool NoSky;
         /// <summary>Why this one cannot be had now.</summary>
-        public void Refuse(WeaponType w)
+        /// <param name="iron">The one who asks is the cyborg.</param>
+        public void Refuse(WeaponType w, bool iron = false)
         {
             var (_, turn) = _left?.Invoke(w) ?? (-1, 0);
-            _menuHint.text = Weapons.Name(w) + (turn > 0 ? $": подвезут к ходу {turn}" : Weapons.Upward(w) && NoSky ? ": под землёй неба не видно" : ": больше нет");
+            _menuHint.text = Weapons.Name(w) + (iron && w is WeaponType.Dig or WeaponType.Teleport ? ": киборг врос в бетон, он с места не сойдёт" : w == WeaponType.Cyborg ? ": прилетает в ящике на парашюте, успейте первым"
+                : turn > 0 ? $": подвезут к ходу {turn}" : Weapons.Upward(w) && NoSky ? ": под землёй неба не видно" : ": больше нет");
         }
 
         /// <summary>Opens the arsenal: counted weapons show how many shots are left, or the turn that brings them; those that cannot be had are dark.</summary>
@@ -369,6 +374,43 @@ namespace Krotoboom.Game
         {
             var v = cam.WorldToViewportPoint(world); var s = Root.rect.size;
             rt.anchoredPosition = new Vector2((v.x - .5f) * s.x, (v.y - .5f) * s.y);
+        }
+
+        // ---------------- where the crate lies ----------------
+
+        RectTransform _pointer, _pointerTip; CanvasGroup _pointerFade; float _pointerIn;
+        void BuildPointer()
+        {
+            _pointer = Ui.Node(_tags, "Crate", Ui.Mid, Vector2.zero, new Vector2(116, 84));
+            _pointerFade = _pointer.gameObject.AddComponent<CanvasGroup>(); _pointerFade.interactable = _pointerFade.blocksRaycasts = false;
+            _pointerTip = Ui.Pic(_pointer, "ic_right", Ui.Mid, Vector2.zero, new Vector2(46, 46)).rectTransform;
+            Ui.Pic(_pointer, "plate_bone", Ui.Mid, Vector2.zero, new Vector2(116, 84)); Ui.Pic(_pointer, "wp_cyborg", Ui.Mid, new Vector2(0, 2), new Vector2(92, 62));
+            _pointer.gameObject.SetActive(false);
+        }
+
+        /// <summary>A badge over a point of the map; when the point is out of the picture it waits at the edge and shows the way.</summary>
+        /// <param name="show">How clearly, 0..1.</param>
+        public void PointAt(Vector3 world, float show, Camera cam, float dt)
+        {
+            _pointerIn = Mathf.MoveTowards(_pointerIn, show > 0 ? 1 : 0, dt * 4);
+            if (_pointer.gameObject.activeSelf != _pointerIn > 0) _pointer.gameObject.SetActive(_pointerIn > 0);
+            if (_pointerIn <= 0) return;
+            if (show > 0) _pointerFade.alpha = Mathf.MoveTowards(_pointerFade.alpha, show, dt * 4);
+            PlaceAt(_pointer, cam, world);
+            Vector2 at = _pointer.anchoredPosition, half = Root.rect.size * .5f; float t = Time.unscaledTime, bob = Mathf.Abs(Mathf.Sin(t * 3.4f)) * 12;
+            at.y += 62;                                                            // it stands on its tip
+            var room = new Rect(-half.x + Mathf.Max(0, _safe.x) + 84, -half.y + 330, half.x * 2 - 168 - Mathf.Max(0, _safe.x) - Mathf.Max(0, _safe.y), half.y * 2 - 330 - 196);   // clear of the bars and the buttons
+            float aim = -90;
+            if (room.Contains(at)) at.y += bob;
+            else
+            {
+                var edge = new Vector2(Mathf.Clamp(at.x, room.xMin, room.xMax), Mathf.Clamp(at.y, room.yMin, room.yMax)); var d = at - new Vector2(0, 62) - edge;
+                aim = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg; at = edge + d.normalized * (bob * .7f - 8);
+            }
+            _pointer.anchoredPosition = at;
+            float s = _pointerIn * (2 - _pointerIn), r = aim * Mathf.Deg2Rad;
+            _pointer.localScale = new Vector3(s, s, 1);
+            _pointerTip.anchoredPosition = new Vector2(Mathf.Cos(r) * 68, Mathf.Sin(r) * 53); _pointerTip.localRotation = Quaternion.Euler(0, 0, aim);
         }
 
         // ---------------- flying numbers ----------------

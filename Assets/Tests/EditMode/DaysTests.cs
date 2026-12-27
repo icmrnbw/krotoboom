@@ -12,7 +12,7 @@ namespace Krotoboom.Tests
     {
         static readonly int[] All = Enumerable.Range(1, Campaign.Days.Length).ToArray();
 
-        static World Open(int day, int seed, out GameMap map, out LevelDef l, List<BlockSpec> specs = null)
+        internal static World Open(int day, int seed, out GameMap map, out LevelDef l, List<BlockSpec> specs = null)
         {
             l = Campaign.Days[day - 1];
             map = l.Build(seed, l);
@@ -156,18 +156,33 @@ namespace Krotoboom.Tests
             Assert.That(worst, Is.GreaterThanOrEqualTo(10));
         }
 
-        sealed class Outcome { public int Turn, Stuck, RedTurns, Reds; public bool RedLost, BlueLost; public string Said; }
+        sealed class Outcome { public int Turn, Stuck, RedTurns, Reds, Irons; public bool RedLost, BlueLost, Crate; public string Said; }
 
         /// <summary>The computer plays both sides to the end, events of the place included.</summary>
         /// <param name="error">How badly Red aims on its n-th turn.</param>
         /// <param name="knows">Red uses what the computer knows by this day.</param>
-        static Outcome Fight(int day, int seed, Func<int, float> error, int knows)
+        /// <param name="crate">In which round the crate with the cyborg comes down, 0 = not at all.</param>
+        static Outcome Fight(int day, int seed, Func<int, float> error, int knows, int crate = 0)
         {
             var w = Open(day, seed, out var map, out var l);
             var rng = new Random(seed * 100 + day);
             for (int i = 0; i < 90; i++) w.Step(null, 0, false, false);
             var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; var turns = new int[2]; int team = 0, stuck = 0, walks = 0, booms = 0; string used = ""; double worst = 0, think = 0, longest = 0, wait = 0; int blocks = w.Blocks.Count;
             bool Beaten(int t) => !w.Moles.Exists(m => m.Team == t && m.Alive);
+            bool came = false; int first = seed % 2, irons = 0;
+            // Off to the crate and back to work with a cyborg, the way GameManager.Bot does it. True when the turn is over.
+            bool Fetch(Mole me, int team)
+            {
+                for (int tries = 0; tries < 3 && w.Crate != null && !me.Iron && me.Alive && w.WayToCrate(me, 14f) is { Count: > 0 } way; tries++)
+                {
+                    var feet = new Footwork(way); used += " (off to the crate)";
+                    for (int i = 0; i < 60 * 19 && w.Crate != null && !feet.Done && !feet.Lost && me.Alive; i++) { feet.Next(me, out int dir, out bool hop); w.Step(me, dir, hop, false); }
+                    for (int i = 0; i < 90 && !me.Grounded; i++) w.Step(null, 0, false, false);
+                }
+                if (w.Crate != null && !me.Iron && me.Alive && rng.NextDouble() < .5 && w.Has(team, WeaponType.Teleport) && w.BesideCrate(out float bx, out float by)) { used += " (jumps to the crate)"; w.Teleport(me, bx, by); return true; }
+                if (me.Alive && w.Has(team, WeaponType.Cyborg) && Bot.Post(w, me, rng, out float px, out float py) && w.Build(me, "iron", px, py) is { } iron) { irons++; used += $" (a cyborg at {iron.X:0},{iron.Y:0})"; }
+                return !me.Alive;
+            }
             void Calm(float max)
             {
                 int calm = 0, t = 0;
@@ -179,7 +194,9 @@ namespace Krotoboom.Tests
                 }
                 longest = Math.Max(longest, t / 60.0); wait += t / 60.0;
                 if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}"))}>"; }
-                foreach (var m in w.Moles) if (m.Alive && m.Hp <= 0) m.Alive = false;
+                bool burst = false;
+                foreach (var m in w.Moles.ToList()) if (m.Alive && m.Hp <= 0) { m.Alive = false; if (m.Iron) { w.BurstBoiler(m); burst = true; } }
+                if (burst) Calm(max);
             }
             int turn = 0;
             for (; turn < 60 && !Beaten(0) && !Beaten(1); turn++)
@@ -187,17 +204,17 @@ namespace Krotoboom.Tests
                 var me = w.NextMole(team); w.TakeTurn(team);
                 w.Wind = w.Airless ? 0 : rng.Next(-6, 7);
                 float miss = team == 0 ? error(turns[0] + 1) : Bot.AimError(l.BotError, day, turns[1] + 1);
-                int level = team == 0 ? knows : day;
+                int level = team == 0 ? knows : day; bool over = Fetch(me, team);
                 var clock = Stopwatch.StartNew(); var plan = Bot.Plan(w, me, rng, miss, true, recent[team], level); think = Math.Max(think, clock.Elapsed.TotalMilliseconds);
-                if (plan.WalkDir != 0)
+                if (plan.WalkDir != 0 && !me.Iron && !over)
                 {
                     walks++;
                     for (int i = 0; i < 210 && me.Alive && w.SafeAhead(me, plan.WalkDir); i++) w.Step(me, plan.WalkDir, false, false);
                     if (me.Alive) plan = Bot.Plan(w, me, rng, miss, false, recent[team], level);
                 }
-                if (me.Alive)
+                if (me.Alive && !over)
                 {
-                    used += " " + plan.Weapon;
+                    used += (me.Iron ? " iron:" : " ") + plan.Weapon;
                     recent[team].Enqueue(plan.Weapon); if (recent[team].Count > 3) recent[team].Dequeue();
                     me.Facing = Math.Cos(plan.Angle) > 0 ? 1 : -1;
                     if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
@@ -205,6 +222,7 @@ namespace Krotoboom.Tests
                 }
                 turns[team]++;
                 Calm(18);
+                if (crate > 0 && !came && turns[0] + turns[1] >= 2 * crate - 1 && 1 - team == first && !Beaten(0) && !Beaten(1) && w.DropCrate(1 - first)) { came = true; used += $" (a crate to {w.Crate.X:0})"; Calm(18); }
                 bool doom = turns[0] >= LevelDef.DoomAfter;
                 if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }
                 team = 1 - team;
@@ -212,7 +230,7 @@ namespace Krotoboom.Tests
             int left(int t) => w.Moles.Where(m => m.Team == t && m.Alive).Sum(m => m.Hp);
             return new Outcome
             {
-                Turn = turn, Stuck = stuck, RedLost = Beaten(0), BlueLost = Beaten(1), RedTurns = turns[0], Reds = w.Moles.Count(m => m.Team == 0 && m.Alive),
+                Turn = turn, Stuck = stuck, RedLost = Beaten(0), BlueLost = Beaten(1), RedTurns = turns[0], Reds = w.Moles.Count(m => m.Team == 0 && m.Alive && !m.Iron), Crate = came, Irons = irons,
                 Said = $"day {day} seed {seed}: {(Beaten(0) ? Beaten(1) ? "nobody" : "blue" : Beaten(1) ? "red" : "NOBODY YET")} after {turns[0]}+{turns[1]} turns, red {w.Moles.Count(m => m.Team == 0 && m.Alive)} moles {left(0)} hp, blue {w.Moles.Count(m => m.Team == 1 && m.Alive)} moles {left(1)} hp, drowned {w.Moles.Count(m => m.Drowned)}, blocks left {w.Blocks.Count(b => !b.Broken)}/{blocks}, {booms} blasts, walks {walks}, not calm {stuck}, longest wait {longest:0.0} mean {wait / Math.Max(1, turns[0] + turns[1]):0.0} s, worst tick {worst:0.0} ms, thinking up to {think:0} ms;{used}",
             };
         }
@@ -284,8 +302,26 @@ namespace Krotoboom.Tests
             Assert.That(bad, Is.Empty, string.Join("\n", bad));
         }
 
+        /// <summary>The same with a crate in the first round: somebody finds it, sets a cyborg down, and he fights along to the end.</summary>
+        [Test, Timeout(900000)]
+        public void BotsFinishWithCyborgs([ValueSource(nameof(All))] int day)
+        {
+            var bad = new List<string>(); int irons = 0;
+            for (int seed = 1; seed <= 2; seed++)
+            {
+                var o = Fight(day, seed, n => .03f, 99, 1); irons += o.Irons;
+                TestContext.Out.WriteLine(o.Said);
+                if (!o.Crate) bad.Add($"seed {seed}: no crate has come");
+                if (o.Turn >= 60) bad.Add($"seed {seed}: no end after 60 turns");
+                if (o.Stuck > 2) bad.Add($"seed {seed}: {o.Stuck} times not calm in time");
+            }
+            TestContext.Out.WriteLine($"{irons} cyborgs");
+            Assert.That(bad, Is.Empty, string.Join("\n", bad));
+        }
+
         /// <summary>
         /// How hard the days are, for the eye, not a rule: KROTO_FIGHTS fights a day against the computer of that day (KROTO_FROM: other ones).
+        /// KROTO_CRATE: the round in which a crate with a cyborg comes down.
         /// KROTO_WHO: a newcomer aims badly and uses simple things, a regular finds the range soon, a skilled one hardly misses.
         /// </summary>
         [Test, Timeout(1800000)]
@@ -297,10 +333,10 @@ namespace Krotoboom.Tests
             {
                 if (!(Environment.GetEnvironmentVariable("KROTO_WHO") ?? "regular").Contains(who)) continue;
                 int won = 0, whole = 0, quick = 0, turns = 0;
-                int from = int.TryParse(Environment.GetEnvironmentVariable("KROTO_FROM"), out int f) ? f : 11;
+                int from = int.TryParse(Environment.GetEnvironmentVariable("KROTO_FROM"), out int f) ? f : 11; int.TryParse(Environment.GetEnvironmentVariable("KROTO_CRATE"), out int crate);
                 for (int seed = from; seed < from + n; seed++)
                 {
-                    var o = Fight(day, seed, error, knows);
+                    var o = Fight(day, seed, error, knows, crate);
                     if (Environment.GetEnvironmentVariable("KROTO_TALK") != null) TestContext.Out.WriteLine(o.Said);
                     turns += o.RedTurns;
                     if (!o.BlueLost || o.RedLost) continue;

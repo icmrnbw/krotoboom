@@ -15,7 +15,9 @@ import bg
 import cast
 import fx
 import gear
+import iron
 import nuke
+import talk
 import props
 import tiles
 import ui
@@ -55,6 +57,14 @@ def jobs():
         for p in cast.parts(who):
             j.append(('cast', f'{who}_{p}', 'part', (who, p)))
         j.append(('ui', f'face_{who}', 'face', (who,)))
+    for t in (0, 1):
+        for p in iron.parts(t):
+            if p in iron.OWN:
+                j.append(('cast', f'iron{t}_{p}', 'iron', (t, p)))
+            elif t == 0:
+                j.append(('cast', f'iron_{p}', 'iron', (t, p)))
+        j.append(('ui', f'face_iron{t}', 'ironface', (t,)))
+    j.append(('cast', 'scrap', 'scrap', ()))
     for n in gear.HELD:
         j.append(('cast', 'arm_' + n, 'held', (n,)))
     j.append(('cast', 'arm_rat0', 'heldrat', (0,)))
@@ -93,6 +103,7 @@ def jobs():
     j += [('ui', 'frame', 'frame', (ui.CREAM,)), ('ui', 'frame_red', 'frame', ('#e2392c',)), ('ui', 'frame_dim', 'frame', ('#6d5f4d',))]
     j += [('ui', 'ic_' + n, 'icon', (n,)) for n in ui.ICONS] + [('ui', 'wp_' + n, 'weapon', (n,)) for n in gear.ICONS]
     j += [('title', 'logo', 'logo', ())] + [('nuke', n, 'nuke', (n,)) for n in nuke.ALL]
+    j += [('talk', 'talk_' + n, 'talk', (n,)) for n in talk.ICONS] + [('talk', n, 'cloud', (n,)) for n in talk.CLOUDS]
     return j
 
 
@@ -104,6 +115,13 @@ def render(job):
         fn, box, piv = cast.parts(a[0])[a[1]]
         im, p, _ = drawn(fn, box, .75, 5, seed=3 + list(cast.WHO).index(a[0]))
         r = (im, (p[0] + piv[0] * 5, p[1] + piv[1] * 5), 5)
+    elif what == 'iron':
+        fn, box, piv = iron.parts(a[0])[a[1]]
+        im, p, _ = drawn(fn, box, .75, 5, seed=9)
+        r = (im, (p[0] + piv[0] * 5, p[1] + piv[1] * 5), 5)
+    elif what == 'ironface':
+        im, p = iron.face(a[0], 2.6)
+        r = (im, p, 260)
     elif what == 'held':
         r = drawn(gear.HELD[a[0]][0], (-60, -60, 90, 80), .75, 4)
     elif what == 'heldrat':
@@ -114,6 +132,8 @@ def render(job):
         r = drawn(gear.PROPS[a[0]], (-50, -60, 60, 60), .75, 5)
     elif what == 'grave':
         r = drawn(cast.grave, (-50, -8, 50, 80), .75, 5)
+    elif what == 'scrap':
+        r = drawn(iron.scrap, (-50, -8, 50, 60), .75, 5)
     elif what == 'prop':
         r = drawn(props.ALL[a[0]], (-90, -70, 90, 140), 1, 4 * WORLD, ppu=4)
     elif what == 'stairs':
@@ -203,6 +223,11 @@ def render(job):
     elif what == 'nuke':
         # world pixels; the origin is the blast
         r = drawn(nuke.ALL[a[0]], (-330, -340, 330, 340), .5, 1.2)
+    elif what == 'talk':
+        r = drawn(talk.ICONS[a[0]], (-60, -60, 60, 60), .5, 1.44, ppu=4)
+    elif what == 'cloud':
+        # world pixels; the origin is the tip of the tail, at somebody's mouth
+        r = drawn(lambda cv: talk.cloud(cv, *talk.CLOUDS[a[0]]), (-40, -10, 200, 135), 1 / WORLD, 3.25)
     elif what == 'logo':
         w = ui.logo()
         r = (w, (w.shape[1] / 2, w.shape[0] / 2), 360)
@@ -249,7 +274,7 @@ def pack(items, W):
     return A, out
 
 
-WIDTH = dict(cast=4096, world=4096, fx=2048, words=2048, ui=2048, title=2048, nuke=2048)
+WIDTH = dict(cast=4096, world=4096, fx=2048, words=2048, ui=2048, title=2048, nuke=2048, talk=2048)
 
 
 def skeletons():
@@ -261,6 +286,8 @@ def skeletons():
         L += [f'{who} team {s.team}', f'{who} size {s.size:g}'] + [f'{who} {k} {f(v)}' for k, v in s.rig.items() if k not in ('hang', 'pack', 'patch', 'item') or k in have]
         if who == 'hvost':
             L.append(f'{who} tail 1')
+    for t in (0, 1):
+        L += [f'iron{t} team {t}', f'iron{t} size {iron.Iron.size:g}'] + [f'iron{t} {k} {f(v)}' for k, v in iron.Iron.rig.items()]
     for n, h in gear.HELD.items():
         L.append(f'gear {n} {f(h[1])} {f(h[2])} {f(h[3])}' + (f' load_{h[4][0]} {f(h[4][1:])}' if h[4] else ''))
     L.append('gear rat0 -10 3 12 3 0 20')

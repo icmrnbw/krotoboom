@@ -137,6 +137,54 @@ hvost mouth 37 54
 hvost band -20 77
 hvost hang 20 21
 hvost tail 1
+iron0 team 0
+iron0 size 1.06
+iron0 neck -2 58
+iron0 shN -15 57
+iron0 shF 14 56
+iron0 hipN -9 23
+iron0 hipF 9 23
+iron0 footN -10
+iron0 footF 10
+iron0 arm 18 19
+iron0 leg 9.5 9.5
+iron0 armW 13
+iron0 legW 11
+iron0 eye 14.5 78.5
+iron0 eyeR 8.2 8.2
+iron0 eye2 28.5 86.5
+iron0 eye2R 5.6 5.9
+iron0 pupil 2.4
+iron0 brow 15 88
+iron0 jaw 12 60
+iron0 hat -4 87
+iron0 mouth 36 60
+iron0 pack -20 46
+iron0 hang 39 72
+iron1 team 1
+iron1 size 1.06
+iron1 neck -2 58
+iron1 shN -15 57
+iron1 shF 14 56
+iron1 hipN -9 23
+iron1 hipF 9 23
+iron1 footN -10
+iron1 footF 10
+iron1 arm 18 19
+iron1 leg 9.5 9.5
+iron1 armW 13
+iron1 legW 11
+iron1 eye 14.5 78.5
+iron1 eyeR 8.2 8.2
+iron1 eye2 28.5 86.5
+iron1 eye2R 5.6 5.9
+iron1 pupil 2.4
+iron1 brow 15 88
+iron1 jaw 12 60
+iron1 hat -4 87
+iron1 mouth 36 60
+iron1 pack -20 46
+iron1 hang 39 72
 gear rocket -8 0 16 0 44 6 load_rocket 34 6
 gear homing -8 0 16 0 44 6 load_seeker 38 6
 gear drill -8 0 16 0 44 6 load_drill 40 6
@@ -154,6 +202,7 @@ gear flamer -18 -2 18 0 50 3.4
 gear blaster -7 -7 12 -4 48 3.4
 gear tesla -8 -8 6 -5 48 3.4
 gear club -3 0 -13 0 46 0
+gear spanner -3 0 -13 0 46 0
 gear grenade 0 -3 0 -3 0 0
 gear cluster 0 -3 0 -3 0 0
 gear molotov 0 -4 0 -4 0 17

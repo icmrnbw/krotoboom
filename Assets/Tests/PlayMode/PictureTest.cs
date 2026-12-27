@@ -43,7 +43,7 @@ namespace Krotoboom.Tests
                 Debug.Log("[pictures] " + s);
                 switch (parts[0])
                 {
-                    case "menu": yield return Menu(); break;
+                    case "menu": yield return Menu(parts.Length > 1 ? parts[1] : ""); break;
                     case "start": yield return Begin(); break;
                     case "aim": yield return Aim(); break;
                     case "boom": yield return Boom(); break;
@@ -64,6 +64,8 @@ namespace Krotoboom.Tests
                     case "posters": yield return Posters(); break;
                     case "high": yield return High(parts.Length > 1 ? parts[1] : ""); break;
                     case "nuke": yield return Nuke(parts.Length > 1 ? parts[1] : ""); break;
+                    case "iron": yield return Iron(parts.Length > 1 ? parts[1] : ""); break;
+                    case "talk": yield return Chatter(parts.Length > 1 ? parts[1] : "2"); break;
                     case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
@@ -102,6 +104,49 @@ namespace Krotoboom.Tests
             _gm.DebugMenu(); yield return null;
         }
 
+        /// <summary>Speech clouds: talk[:day+n day+t day+who], n = at night, t = on a tablet, who = everybody from near.</summary>
+        IEnumerator Chatter(string which)
+        {
+            foreach (var q in which.Split('+'))
+            {
+                string n = $"talk_{q}_"; var was = _rt; var moods = (Mood[])System.Enum.GetValues(typeof(Mood));
+                if (q[0] == 't') { _rt = new RenderTexture(1920, 1440, 24); _gm.Cam.targetTexture = _rt; }
+                bool night = q[0] == 'n'; float hour = night ? .74f : .2f; int d = q == "who" ? 2 : int.Parse(q.TrimStart('n', 't'));
+                yield return Fresh(Campaign.Days[d - 1], false, 4); _gm.DebugFreezeTimer(); _gm.DebugDayTime(hour); var w = _gm.SimWorld;
+                if (q == "who")
+                {
+                    int k = 0;
+                    foreach (var m in w.Moles)
+                    {
+                        if (m == _gm.ActiveMole) continue;
+                        _gm.DebugZoom(120, new Vector3(m.X + 40 * m.Facing, m.Y + 74)); yield return Wait(.3f);
+                        var l = _gm.DebugSay(m, m.Facing, 2 + k % 2, moods[k % moods.Length], k % 3 == 2); k++;
+                        yield return Wait(l.At(1) + .1f); Shot($"{n}{m.Id}a"); yield return Wait(l.End - l.T - .3f); Shot($"{n}{m.Id}b"); yield return Wait(.8f);
+                    }
+                }
+                else
+                {
+                    // The life of one cloud, then what the moles make of it themselves.
+                    _gm.DebugFollow(); yield return Wait(1); var a = _gm.ActiveMole; Mole near = null;
+                    foreach (var m in w.Moles) if (m != a && (near == null || Mathf.Abs(m.X - a.X) + Mathf.Abs(m.Y - a.Y) < Mathf.Abs(near.X - a.X) + Mathf.Abs(near.Y - a.Y))) near = m;
+                    var l = _gm.DebugSay(near, a.X > near.X ? 1 : -1, 3, Mood.Chat, false); float at = 0;
+                    foreach (var t in new[] { .05f, .1f, .16f, .24f, .34f, .66f, 1.12f, 2f, l.End + .05f, l.End + .12f }) { yield return Wait(t - at); at = t; Shot($"{n}a{t:0.00}"); }
+                    yield return Wait(.5f); int said = 0;
+                    for (int i = 0; i < 8 && said < 6; i++)
+                    {
+                        _gm.DebugChat(); for (int f = 0; f < 90 && _gm.TalkView.Lines.Count == 0; f++) yield return null;
+                        while (_gm.TalkView.Lines.Count > 0)
+                        {
+                            var c = _gm.TalkView.Lines[0]; while (c.T < c.At(c.N) + .3f && c.T < c.End) yield return null;
+                            Shot($"{n}c{said++}"); while (_gm.TalkView.Lines.Contains(c)) yield return null;
+                            for (int f = 0; f < 30 && _gm.TalkView.Lines.Count == 0; f++) yield return null;       // is there an answer?
+                        }
+                    }
+                }
+                _gm.DebugFreezeTimer(false); _rt = was; _gm.Cam.targetTexture = _rt;
+            }
+        }
+
         /// <summary>A quiet match with Red to move.</summary>
         IEnumerator Fresh(LevelDef level = null, bool bot = false, int seed = 7)
         {
@@ -114,11 +159,23 @@ namespace Krotoboom.Tests
             yield return Wait(.6f);
         }
 
-        IEnumerator Menu()
+        /// <summary>The title screen; menu:1920x1440 = on a screen of that size.</summary>
+        IEnumerator Menu(string size)
         {
+            var was = _rt; string n = "menu_";
+            if (size != "") { var wh = size.Split('x'); _rt = new RenderTexture(int.Parse(wh[0]), int.Parse(wh[1]), 24); _gm.Cam.targetTexture = _rt; n += size + "_"; }
             _gm.DebugMenu();
-            yield return Wait(.1f); Shot("menu_0"); yield return Wait(2.6f); Shot("menu_1");
-            yield return Wait(2.2f); Shot("menu_2");
+            yield return Wait(.1f); Shot(n + "0"); yield return Wait(2.6f); Shot(n + "1");
+            yield return Wait(2.2f); Shot(n + "2");
+            var talk = _gm.MenuView.Stage.Clouds;
+            for (int i = 0; i < 6; i++)
+            {
+                for (float end = Time.unscaledTime + 12; Time.unscaledTime < end && talk.Lines.Count == 0;) yield return null;      // the menus run by the real clock
+                if (talk.Lines.Count == 0) break;
+                var l = talk.Lines[0]; while (l.T < l.At(l.N) + .3f) yield return null;
+                Shot($"{n}say{i}"); while (talk.Lines.Contains(l)) yield return null;
+            }
+            _rt = was; _gm.Cam.targetTexture = _rt;
         }
 
         /// <summary>The page with the days, fresh and half way through, a card, the opening of a day, the results and the next lock coming off.</summary>
@@ -422,6 +479,62 @@ namespace Krotoboom.Tests
                     _gm.DebugDismissCurtain(); yield return Wait(.2f); _gm.DebugSkip(); yield return Wait(.2f);
                 }
                 foreach (float t in new[] { .1f, .3f, .6f, .9f, 1.4f }) { for (int i = 0; i < 200 && v.SunT < t; i++) yield return null; Shot($"{n}e{Mathf.RoundToInt(t * 100):000}"); }
+                _rt = was; _gm.Cam.targetTexture = _rt;
+            }
+        }
+
+        /// <summary>
+        /// The cyborg from the parachute to the scrap heap, on the days asked for: iron:2+n5+t8+grid, where n = at night, t = on a tablet, grid = the arsenal with him.
+        /// Goes the way of a real match: two turns are over, the crate comes, somebody walks up to it, taps twice, and he takes the next turn of his team.
+        /// </summary>
+        IEnumerator Iron(string only)
+        {
+            foreach (var q in (only == "" ? "grid+2" : only).Split('+'))
+            {
+                string n = $"iron_{q}_"; var was = _rt;
+                if (q == "grid")
+                {
+                    yield return Fresh(Campaign.Days[1], false, 4); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.3f); Shot(n + "0"); _gm.HudView.Refuse(WeaponType.Cyborg); yield return Wait(.2f); Shot(n + "1");
+                    _gm.SimWorld.Supply(WeaponType.Cyborg, 1); _gm.DebugWeapon(WeaponType.Cyborg, true); yield return Wait(.3f); Shot(n + "2"); _gm.DebugWeapon(WeaponType.Rocket, false); continue;
+                }
+                if (q[0] == 't') { _rt = new RenderTexture(1920, 1440, 24); _gm.Cam.targetTexture = _rt; }
+                bool night = q[0] == 'n'; float hour = night ? .74f : .2f; var day = Campaign.Days[int.Parse(q.TrimStart('n', 't')) - 1];
+                void Set() { _gm.DebugDayTime(hour); _gm.DebugWeather(WeatherKind.Clear); _gm.SimWorld.Wind = 3; }
+                IEnumerator Phase(string name) { for (int i = 0; i < 1500 && _gm.PhaseName != name; i++) yield return null; }
+                IEnumerator Next() { yield return Phase("Curtain"); _gm.DebugDismissCurtain(); yield return Phase("Play"); Set(); }
+                _gm.DebugMatch(day, false, 4, 1); Set(); yield return Wait(.5f); _gm.DebugEndIntro(); var w = _gm.SimWorld;
+                yield return Next(); yield return Wait(.2f); _gm.DebugSkip(); yield return Next(); yield return Wait(.2f); _gm.DebugSkip();
+                for (int i = 0; i < 1500 && w.Crate == null; i++) yield return null;
+                if (w.Crate == null) { Debug.LogError("no crate on day " + day.Day); continue; }
+                var c = w.Crate; int f = 0;
+                for (; c.Chute && f < 60 * 12; f++) { if (f is 6 or 30 || f % 60 == 0 && f > 0) Shot($"{n}a{f / 60f:00.0}"); yield return null; }
+                Shot(n + "b0"); yield return null; yield return null; Shot(n + "b1"); yield return Wait(.2f); Shot(n + "b2"); yield return Wait(.5f); Shot(n + "b3");
+                yield return Next(); _gm.DebugFreezeTimer(); yield return Wait(1.2f); Shot(n + "c0");
+                // The way to it: seen over it, and at the edge of the picture when it is out of sight.
+                var me = _gm.ActiveMole; _gm.DebugZoom(260, new Vector3(c.X + (c.X > w.Mask.Width / 2 ? -620 : 620), c.Y + 60)); yield return Wait(.5f); Shot(n + "c1");
+                _gm.DebugZoom(150, new Vector3(c.X, c.Y + 60)); yield return Wait(.5f); Shot(n + "c2");
+                me.X = c.X - 74; me.Y = c.Y + 60; me.Grounded = false; for (int i = 0; i < 200 && !me.Grounded; i++) yield return null;
+                _gm.DebugFollow(230); _gm.DebugWalk(1, 2f); int found = w.Left(me.Team, WeaponType.Cyborg); for (int i = 0; i < 200 && w.Left(me.Team, WeaponType.Cyborg) == found; i++) yield return null;
+                _gm.DebugWalk(0, 0);
+                yield return Wait(.06f); Shot(n + "d0"); yield return Wait(.3f); Shot(n + "d1"); yield return Wait(1.6f); Shot(n + "d2");
+                // Where he is to stand: the best place in front of the finder.
+                float bx = 0, by = 0; for (int k = 0; k < 40 && bx == 0; k++) { float x = me.X + (k % 2 == 0 ? 1 : -1) * (90 + k * 9); if (x > 80 && x < w.Mask.Width - 80 && w.IronSpot(x, me.Y + 90, out float fx, out float fy) && Mathf.Abs(fy - me.Y) < 60) { bx = fx; by = fy; } }
+                if (bx == 0) { Debug.LogError("no place for him on day " + day.Day); continue; }
+                _gm.DebugTryIron(bx, by + 30); yield return Wait(.5f); Shot(n + "e0"); _gm.DebugZoom(130, new Vector3((bx + me.X) / 2, by + 60)); yield return Wait(.3f); Shot(n + "e1");
+                _gm.DebugTryIron(bx + 6, by + 40); Mole iron = null;
+                for (f = 0; f < 60 * 4; f++) { if (iron == null) iron = w.Moles.Find(m => m.Iron); if (f == 8) _gm.DebugZoom(130, new Vector3((bx + me.X) / 2, by + 60)); if (f % 10 == 9 && f < 125 || f % 20 == 9) Shot($"{n}f{f:000}"); yield return null; }
+                if (iron == null) { Debug.LogError("not built on day " + day.Day); continue; }
+                if (_gm.PhaseName != "Play" || _gm.ShotFired) Debug.LogError("his mole may not go on");
+                _gm.DebugFollow(); yield return Wait(.5f); Shot(n + "f_on"); _gm.DebugFreezeTimer(false); _gm.DebugSkip(); yield return Next(); yield return Wait(.3f); _gm.DebugSkip(); yield return Phase("Curtain"); yield return Wait(.5f); Shot(n + "g0"); yield return Next(); _gm.DebugFreezeTimer(); yield return Wait(1.4f); Shot(n + "g1");
+                if (_gm.ActiveMole != iron) Debug.LogError("it is not his turn");
+                _gm.DebugWeapon(WeaponType.Rocket, false); _gm.DebugAim(iron.Facing > 0 ? .6f : 2.54f, .8f); yield return Wait(.6f); Shot(n + "g2"); _gm.DebugFire(WeaponType.Rocket, iron.Facing > 0 ? .6f : 2.54f, .8f); yield return Wait(.1f); Shot(n + "g3");
+                _gm.DebugFreezeTimer(false); yield return Next(); _gm.DebugFreezeTimer();
+                // Acid, and the end of him.
+                _gm.DebugZoom(150, new Vector3(iron.X, iron.Y + 60)); for (int i = 0; i < 26; i++) w.Pour(Liquid.Acid, iron.X - 24 + i * 2, iron.Y + 90 + i * 2, 0, 0);
+                foreach (float s in new[] { .3f, .4f, .5f, .8f }) { yield return Wait(s); Shot($"{n}h{Mathf.RoundToInt(s * 10)}"); }
+                w.Hurt(iron, 900); _gm.DebugSkip();
+                for (int i = 0; i < 600 && iron.Alive; i++) yield return null;
+                _gm.DebugZoom(150, new Vector3(iron.X, iron.Y + 60)); foreach (int s in new[] { 2, 5, 10, 15, 25, 40, 80 }) { for (int i = 0; i < s; i++) yield return null; Shot($"{n}i{s:00}"); }
                 _rt = was; _gm.Cam.targetTexture = _rt;
             }
         }

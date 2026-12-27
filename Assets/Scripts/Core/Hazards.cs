@@ -94,6 +94,7 @@ namespace Krotoboom.Core
             b.Hanging = b.VX * b.VX + b.VY * b.VY < 20f * 20f ? b.Hanging + 1 : 0;
             bool down = b.Y < WaterLevel + 14f || b.Hanging > 20 || SolidUnder(b);
             if (down) b.Chute = false;
+            if (down && b == Crate) _physics?.Impulse(b, -b.VX, -0.8f * b.VY, -b.W);
             return down;
         }
 
@@ -145,6 +146,9 @@ namespace Krotoboom.Core
 
         /// <summary>Is what is at this point nothing to rely on: stairs, or a thing that swings or floats?</summary>
         public bool Shaky(float x, float y) { var b = BlockAt(x, y, 0); return b != null && (b.Loose && b.Sway <= 0 || b.IsStairs || b.Burning || b.Mat == Mat.Keg); }
+
+        /// <summary>Is what is at this point a floe, a raft or a deck: it floats and rocks, but it carries.</summary>
+        public bool Carries(float x, float y) { var b = BlockAt(x, y, 0); return b != null && b.Loose && b.Sway <= 0 && b.Area > 3000f && b.Speed < 40f && !b.IsStairs && !b.Burning && b.Mat != Mat.Keg; }
 
         /// <summary>The water begins to rise (or fall) to a new level.</summary>
         public void Flood(float to) => _waterTo = to;
@@ -271,8 +275,17 @@ namespace Krotoboom.Core
             if (Math.Abs(pull) > 22f) m.Slide += (pull - Math.Sign(pull) * 22f) * Dt;
             m.Slide = Math.Max(-190f, Math.Min(190f, m.Slide));
             if (Math.Abs(m.Slide) < 2f) { if (dir == 0) m.Slide = 0; return; }
+            // Whoever has slid down against something leans there: without this it went on sliding on the spot, and the turn never came to rest.
+            if (dir == 0 && Math.Abs(m.Slide) < 20f && WallBeside(m, Math.Sign(m.Slide))) { m.Slide = 0; return; }
             m.Skidding = true;
             if (dir == 0) { dir = Math.Sign(m.Slide); m.Gliding = true; }
+        }
+
+        /// <summary>Too high to step up on.</summary>
+        bool WallBeside(Mole m, int side)
+        {
+            for (int up = 0; up <= StepUp; up++) if (!BoxHit(m.X + side, m.Y + up)) return false;
+            return true;
         }
 
         // ---------------- marsh gas ----------------

@@ -83,13 +83,13 @@ namespace Krotoboom.Game
         public static void Ui(string name, float vol = 1f, float pitch = 1f) => I?.PlayAt(name, null, vol, pitch);
 
         /// <summary>Plays a sound at a world point (x, y): quieter and panned when off-centre.</summary>
-        public static void At(string name, Vector2 pos, float vol = 1f, float pitchJitter = 0.08f, float minGap = 0.03f)
+        public static void At(string name, Vector2 pos, float vol = 1f, float pitchJitter = 0.08f, float minGap = 0.03f, float pitch = 1f)
         {
             if (I == null) return;
             float now = Time.unscaledTime;
             if (I._last.TryGetValue(name, out var t) && now - t < minGap) return; // many at once: play one
             I._last[name] = now;
-            I.PlayAt(name, pos, vol, 1f + Random.Range(-pitchJitter, pitchJitter));
+            I.PlayAt(name, pos, vol, pitch + Random.Range(-pitchJitter, pitchJitter));
         }
 
         void PlayAt(string name, Vector2? pos, float vol, float pitch)

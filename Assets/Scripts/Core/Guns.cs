@@ -113,7 +113,7 @@ namespace Krotoboom.Core
 
         void FlameHit(Projectile p, Mole mole, Block block)
         {
-            if (mole != null) { Hurt(mole, Weapons.Damage(WeaponType.Flame)); mole.VX += Math.Sign(p.VX) * 8f; }
+            if (mole != null) { Hurt(mole, Weapons.Damage(WeaponType.Flame), Harm.Fire); mole.VX += Math.Sign(p.VX) * 8f; }
             LightOil(p.X, p.Y, 24f);
             if (block != null && Burnable(block) && _rng.NextDouble() < Materials.Flammability(block.Mat) * 0.6 * FireFactor) block.Burning = true;
             if (GroundFires.Count < 60 && _rng.NextDouble() < 0.3)
@@ -176,7 +176,8 @@ namespace Krotoboom.Core
         /// <summary>Sends a mole flying.</summary>
         void Throw(Mole m, float vx, float vy)
         {
-            m.VX = vx; m.VY = vy; m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
+            float k = Shove(m);
+            m.VX = vx * k; m.VY = vy * k; m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
         }
 
         // ---------------- club ----------------

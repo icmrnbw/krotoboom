@@ -126,7 +126,7 @@ namespace Krotoboom.Core
                 foreach (var m in Moles)
                 {
                     float dx = m.X - g.X, dy = m.Y + 22f - g.Y;
-                    if (m.Alive && dx * dx + dy * dy < g.R * g.R) Hurt(m, Weapons.Damage(WeaponType.Gas));
+                    if (m.Alive && dx * dx + dy * dy < g.R * g.R) Hurt(m, Weapons.Damage(WeaponType.Gas), Harm.Gas);
                 }
             }
         }
@@ -162,7 +162,7 @@ namespace Krotoboom.Core
                     if (m.Drowned) continue;
                     float dx = v.X - m.X, dy = v.Y - m.CenterY, d = (float)Math.Sqrt(dx * dx + dy * dy) + 8f;
                     if (d > reach) continue;
-                    float a = 2200f * Dt * (1f - d / (reach + 40f));
+                    float a = 2200f * Dt * (1f - d / (reach + 40f)) * Shove(m);
                     m.VX += dx / d * a; m.VY += dy / d * a + G * Dt * 0.7f;
                     m.Grounded = false; m.Knocked = true; m.FallStartY = m.Y;
                 }
@@ -312,7 +312,7 @@ namespace Krotoboom.Core
         /// <summary>Moves a mole to a point of the map. False (and nothing happens) if it does not fit there.</summary>
         public bool Teleport(Mole m, float x, float y)
         {
-            if (!m.Alive || !Has(m.Team, WeaponType.Teleport) || !TeleportSpot(x, y, out float fx, out float fy)) return false;
+            if (!m.Alive || m.Iron || !Has(m.Team, WeaponType.Teleport) || !TeleportSpot(x, y, out float fx, out float fy)) return false;
             Spend(m.Team, WeaponType.Teleport);
             Teleports.Add(new BeamEvent { X0 = m.X, Y0 = m.CenterY, X1 = fx, Y1 = fy + Mole.H * 0.5f, Type = WeaponType.Teleport });
             if (Math.Abs(fx - m.X) > 1f) m.Facing = fx > m.X ? 1 : -1;
@@ -355,7 +355,7 @@ namespace Krotoboom.Core
         {
             var b = NewBlock(s);
             b.HomeX = -9999f;
-            if (!b.Background) b.Layer = BlockLayer.Beam;
+            if (!b.Background && b.Pic != "crate") b.Layer = BlockLayer.Beam;      // rests on posts, too; the crate passes masts, cranes and sails
             NewBlocks.Add(b);
             _physics?.Add(b);
             RebuildGrid();
