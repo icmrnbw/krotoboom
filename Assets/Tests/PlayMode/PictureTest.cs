@@ -59,6 +59,7 @@ namespace Krotoboom.Tests
                     case "night": yield return Night(parts.Length > 1 ? parts[1] : ""); break;
                     case "bye": yield return Bye(); break;
                     case "strike": yield return Strike(); break;
+                    case "edges": yield return Edges(parts.Length > 1 ? parts[1] : ""); break;
                     case "posters": yield return Posters(); break;
                     case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
@@ -246,6 +247,25 @@ namespace Krotoboom.Tests
             for (int i = 0; i < hits.Length; i++) { if (hits[i] > 0) _gm.SimWorld.Hurt(foes[0], hits[i]); _gm.DebugZoom(185, at); yield return Wait(.2f); Shot($"numbers{i:00}"); }
         }
 
+        /// <summary>Both ends of every place, as far as the camera goes, before and after shells have come down there; and the whole of it.</summary>
+        IEnumerator Edges(string only)
+        {
+            foreach (var l in Campaign.Days)
+            {
+                if (only != "" && System.Array.IndexOf(only.Split('+'), l.Day.ToString()) < 0) continue;
+                yield return Fresh(l, false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; float W = _gm.Map.Mask.Width; string n = $"edge{l.Day:00}_";
+                float Top(float x) { int y = _gm.Map.Mask.Height - 1; while (y > 0 && !_gm.Map.Mask.Solid((int)x, y)) y--; return y; }
+                foreach (var (q, x) in new[] { ("l", 0f), ("r", W) })
+                {
+                    float at = Mathf.Max(Top(Mathf.Clamp(x, 60, W - 60)), w.WaterLevel);
+                    _gm.DebugZoom(300, new Vector3(x, at + 60)); yield return Wait(.2f); Shot(n + q + "0");
+                    foreach (float d in new[] { 4f, 150f, 330f }) { float bx = Mathf.Abs(x - d); w.Explode(bx, Top(bx), 60, 40, 1f, 2f); }
+                    yield return Wait(1.6f); _gm.DebugZoom(300, new Vector3(x, at + 60)); yield return Wait(.1f); Shot(n + q + "1");
+                }
+                _gm.DebugZoom(5000, new Vector3(W * .5f, _gm.Map.Ground + 300)); yield return Wait(.2f); Shot(n + "w");
+            }
+        }
+
         /// <summary>What the camera shows with a weapon that strikes where the map is tapped, on every place.</summary>
         IEnumerator Strike()
         {
@@ -284,7 +304,7 @@ namespace Krotoboom.Tests
         {
             yield return Fresh();
             _gm.DebugFreezeTimer();
-            float tx = _gm.Map.Mask.Width - 330 - 220;
+            float tx = _gm.Map.Mask.Width - _gm.Map.Side - 330 - 220;
             foreach (var (r, y) in new[] { (30, 900f), (60, 1150f), (95, 900f) })
             {
                 _gm.DebugZoom(330, new Vector3(tx - 60, 1000));
@@ -322,12 +342,12 @@ namespace Krotoboom.Tests
                 if (only != "" && System.Array.IndexOf(only.Split('+'), w.ToString()) < 0) continue;
                 yield return Fresh();
                 _gm.DebugFreezeTimer();
-                var m = _gm.ActiveMole; float x = _gm.Map.Mask.Width - 330 - 330, a = w is WeaponType.Dig ? -1.2f : w is WeaponType.Club or WeaponType.Flamethrower or WeaponType.Soda ? .1f : .42f;
+                var m = _gm.ActiveMole; float x = _gm.Map.Mask.Width - _gm.Map.Side - 330 - 330, a = w is WeaponType.Dig ? -1.2f : w is WeaponType.Club or WeaponType.Flamethrower or WeaponType.Soda ? .1f : .42f;
                 _gm.DebugWeapon(w, false);
                 _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.6f); Shot($"gun_{w}_0");
                 if (Weapons.Aimed(w)) _gm.DebugAim(a, .8f);
                 yield return Wait(.4f); Shot($"gun_{w}_1");
-                if (Weapons.Targeted(w)) { if (w == WeaponType.Teleport) _gm.DebugCall(w, 1200, 1300); else _gm.DebugCall(w, x, 1200); }
+                if (Weapons.Targeted(w)) { if (w == WeaponType.Teleport) _gm.DebugCall(w, _gm.Map.Side + 1200, 1300); else _gm.DebugCall(w, x, 1200); }
                 else _gm.DebugFire(w, a, .92f);
                 _gm.DebugZoom(125, new Vector3(m.X + 60, m.Y + 55)); yield return Wait(.07f); Shot($"gun_{w}_2"); yield return Wait(.12f); Shot($"gun_{w}_3"); _gm.DebugFollow();
                 yield return Wait(.6f); Shot($"gun_{w}_4"); yield return Wait(.9f); Shot($"gun_{w}_5"); yield return Wait(.6f); Shot($"gun_{w}_6"); yield return Wait(1.4f); Shot($"gun_{w}_7");
@@ -357,7 +377,7 @@ namespace Krotoboom.Tests
             for (int k = 0; k < 3; k++)
             {
                 if (k == 1) _gm.DebugDayTime(.74f);
-                if (k == 2) { _gm.DebugDayTime(.2f); float x = _gm.Map.Mask.Width - 330 - 220; for (int i = -3; i <= 3; i++) _gm.SimWorld.Explode(x + i * 70, _gm.Map.Ground + 40, 75, 50, 1f, 14f); }
+                if (k == 2) { _gm.DebugDayTime(.2f); float x = _gm.Map.Mask.Width - _gm.Map.Side - 330 - 220; for (int i = -3; i <= 3; i++) _gm.SimWorld.Explode(x + i * 70, _gm.Map.Ground + 40, 75, 50, 1f, 14f); }
                 var rec = new Unity.Profiling.ProfilerRecorder[names.Length];
                 for (int i = 0; i < names.Length; i++) rec[i] = Unity.Profiling.ProfilerRecorder.StartNew(i == names.Length - 1 ? Unity.Profiling.ProfilerCategory.Memory : Unity.Profiling.ProfilerCategory.Scripts, i == names.Length - 1 ? "GC Allocated In Frame" : names[i], 400);
                 sw.Restart(); const int frames = 180; for (int i = 0; i < frames; i++) yield return null;
@@ -407,13 +427,13 @@ namespace Krotoboom.Tests
                 _gm.DebugWeather(l.Day == 5 ? WeatherKind.Fog : l.Day == 9 ? WeatherKind.Snow : l.Day == 12 ? WeatherKind.Rain : WeatherKind.Clear);
                 float W = _gm.Map.Mask.Width, size = W * .5f / _gm.Cam.aspect, g = _gm.Map.Ground;
                 _gm.DebugZoom(size, new Vector3(W * .5f, l.Day == 8 ? 1290 : l.Day == 6 ? 700 : g + size * .38f)); yield return Wait(1.6f); Shot(n + "w");
-                var v = views[l.Day - 1]; var w = _gm.SimWorld;
-                _gm.DebugZoom(v.h, new Vector3(v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
-                if (l.Day == 3) { w.DropKeg(700, 700); w.DropKeg(925, 640); }
-                else if (l.Day == 12) { w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); _gm.DebugStrike(1500); }
+                var v = views[l.Day - 1]; var w = _gm.SimWorld; int S = _gm.Map.Side;   // (the numbers count from the left end of the place itself)
+                _gm.DebugZoom(v.h, new Vector3(S + v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
+                if (l.Day == 3) { w.DropKeg(S + 700, 700); w.DropKeg(S + 925, 640); }
+                else if (l.Day == 12) { w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); w.Happen(DayEvent.Flood, _gm.Map, 1); yield return Wait(4); _gm.DebugStrike(S + 1500); }
                 else if (l.Event != DayEvent.None) w.Happen(l.Event, _gm.Map, 4);
-                else if (v.r > 0) w.Explode(v.bx, v.by, v.r, 50, 1f, 3f);
-                if (l.Day == 5) { yield return Wait(2.6f); w.Explode(1075, 330, 40, 20, 1f, 2f); }
+                else if (v.r > 0) w.Explode(S + v.bx, v.by, v.r, 50, 1f, 3f);
+                if (l.Day == 5) { yield return Wait(2.6f); w.Explode(S + 1075, 330, 40, 20, 1f, 2f); }
                 int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 13 => 90, 15 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 13 => 14, 15 => 14, _ => 5 };
                 for (int f = 0, i = 1; i <= 15; f++) { if (f == first + step * (i - 1)) Shot(n + i++); yield return null; }
                 _gm.HudCanvas.enabled = true;
@@ -424,7 +444,7 @@ namespace Krotoboom.Tests
         IEnumerator Store(string only)
         {
             bool Want(string n) => only == "" || System.Array.IndexOf(only.Split('+'), n) >= 0;
-            var was = _rt;
+            var was = _rt; const int S = GameMap.Margin;   // the numbers of the scenes count from the left end of the place itself
             void Size(int w, int h) { _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; }
             if (Want("title"))
             {
@@ -453,12 +473,12 @@ namespace Krotoboom.Tests
                 _gm.HudCanvas.enabled = true;
             }
             void Put(World w, int team, int n, float x, float y) { foreach (var m in w.Moles) if (m.Team == team && n-- == 0) { m.X = x; m.Y = y; m.VX = m.VY = 0; return; } }
-            yield return Scene("towers", 8, .2f, new Vector3(690, 1470, 300), w => { Put(w, 0, 0, 690, 1420); Put(w, 0, 1, 560, 1600); }, w => { w.Explode(745, 1400, 85, 40, 1f, 6f); w.Explode(700, 1290, 60, 40, 1f, 6f); }, 5, 5, 14);
-            yield return Scene("volcano", 15, .52f, new Vector3(1500, 860, 330), w => { Put(w, 0, 0, 1300, 900); Put(w, 1, 0, 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
-            yield return Scene("fair", 11, .74f, new Vector3(1330, 620, 300), w => { Put(w, 0, 0, 1240, 380); Put(w, 1, 0, 1440, 380); }, w => w.Explode(1500, 420, 60, 40, 1f, 5f), 4, 8, 20);
-            yield return Scene("moon", 13, .25f, new Vector3(1445, 660, 320), w => { Put(w, 0, 0, 1200, 640); Put(w, 1, 0, 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, 1000, 1500, 1445, 760, 1.7f, .6f); }, 50, 8, 20);
-            yield return Scene("frigate", 14, .3f, new Vector3(2010, 665, 330), null, w => { w.Explode(1960, 485, 60, 40, 1f, 4f); w.Explode(2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
-            yield return Scene("powder", 4, .45f, new Vector3(1430, 620, 320), w => { Put(w, 0, 0, 1290, 700); Put(w, 1, 0, 1590, 400); }, w => w.Explode(1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
+            yield return Scene("towers", 8, .2f, new Vector3(S + 690, 1470, 300), w => { Put(w, 0, 0, S + 690, 1420); Put(w, 0, 1, S + 560, 1600); }, w => { w.Explode(S + 745, 1400, 85, 40, 1f, 6f); w.Explode(S + 700, 1290, 60, 40, 1f, 6f); }, 5, 5, 14);
+            yield return Scene("volcano", 15, .52f, new Vector3(S + 1500, 860, 330), w => { Put(w, 0, 0, S + 1300, 900); Put(w, 1, 0, S + 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
+            yield return Scene("fair", 11, .74f, new Vector3(S + 1330, 620, 300), w => { Put(w, 0, 0, S + 1240, 380); Put(w, 1, 0, S + 1440, 380); }, w => w.Explode(S + 1500, 420, 60, 40, 1f, 5f), 4, 8, 20);
+            yield return Scene("moon", 13, .25f, new Vector3(S + 1445, 660, 320), w => { Put(w, 0, 0, S + 1200, 640); Put(w, 1, 0, S + 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, S + 1000, 1500, S + 1445, 760, 1.7f, .6f); }, 50, 8, 20);
+            yield return Scene("frigate", 14, .3f, new Vector3(S + 2010, 665, 330), null, w => { w.Explode(S + 1960, 485, 60, 40, 1f, 4f); w.Explode(S + 2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
+            yield return Scene("powder", 4, .45f, new Vector3(S + 1430, 620, 320), w => { Put(w, 0, 0, S + 1290, 700); Put(w, 1, 0, S + 1590, 400); }, w => w.Explode(S + 1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
             if (Want("salvo"))
                 foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
                 {

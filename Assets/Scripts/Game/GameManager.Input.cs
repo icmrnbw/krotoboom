@@ -41,7 +41,7 @@ namespace Krotoboom.Game
                 if (m.leftButton.isPressed || m.leftButton.wasReleasedThisFrame)
                     _ptrs.Add(new Ptr { Id = -1, Pos = m.position.ReadValue(), Began = m.leftButton.wasPressedThisFrame, Ended = m.leftButton.wasReleasedThisFrame });
                 float scroll = m.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > .01f) _zoom = Mathf.Clamp(_zoom * (scroll > 0 ? .9f : 1.1f), 120f, 1300f);
+                if (Mathf.Abs(scroll) > .01f) _zoom = Mathf.Clamp(_zoom * (scroll > 0 ? .9f : 1.1f), 120f, Widest);
             }
         }
 
@@ -89,7 +89,7 @@ namespace Krotoboom.Game
                 float d = Vector2.Distance(_free[0].Pos, _free[1].Pos); Vector2 mid = (_free[0].Pos + _free[1].Pos) * .5f;
                 if (_pinchDist > 0)
                 {
-                    ZoomAt(mid, Mathf.Clamp(_zoom * _pinchDist / Mathf.Max(1, d), 120f, 1300f));
+                    ZoomAt(mid, Mathf.Clamp(_zoom * _pinchDist / Mathf.Max(1, d), 120f, Widest));
                     Pan(mid - _lastPan);
                 }
                 _pinchDist = d; _lastPan = mid;

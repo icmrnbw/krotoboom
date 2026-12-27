@@ -27,13 +27,64 @@ namespace Krotoboom.Core
         public float Gravity = 1f;
         /// <summary>Height of the soil behind caves at every x, before anything was dug (null: caves show the sky).</summary>
         public float[] Back;
+        /// <summary>Width of the land on either side of the place proper. Nothing stands there and nothing is dropped there by itself.</summary>
+        public int Side;
 
         /// <summary>The world of this place, with its mines; the blocks have no physics yet and there is nobody in it.</summary>
         public World Open()
         {
-            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space };
+            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space, Side = Side };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
             return w;
+        }
+
+        /// <summary>As far as the camera looks past the last thing of a place.</summary>
+        public const int Margin = 250;
+
+        /// <summary>
+        /// Adds land on both sides, as wide as the camera can look: hills that go on from the edge, or the bed of
+        /// the sea. It used to be only drawn there, and shells made no holes in it. Everything moves to the right
+        /// by the width of the left side.
+        /// </summary>
+        public GameMap Widen(int side = Margin)
+        {
+            var old = Mask; int W = old.Width, H = old.Height, w = W + 2 * side;
+            var m = new TerrainMask(w, H);
+            for (int y = 0; y < H; y++) Array.Copy(old.Data, y * W, m.Data, y * w + side, W);
+            float[] back = null;
+            if (Back != null) { back = new float[w]; Array.Copy(Back, 0, back, side, W); }
+            foreach (bool right in new[] { false, true })
+            {
+                int edge = right ? W - 1 : 0, top = H;
+                while (top > 0 && !Mat.IsSolid(old.Data[(top - 1) * W + edge])) top--;
+                if (top == 0) continue;
+                bool land = top > Water + 4;
+                var rnd = new Random(top * 7919 + W * 31 + edge);
+                float o = (float)rnd.NextDouble() * 1000f, slow = MapKit.Noise(o), grit = MapKit.Noise(o * 2f);
+                int At(int d) => right ? side + W - 1 + d : side - d;          // d pixels away from the old edge
+                for (int d = 1; d <= side; d++)
+                {
+                    float t = top + (MapKit.Noise(o + d * 0.006f) - slow) * 60f + (MapKit.Noise(o * 2f + d * 0.022f) - grit) * 12f;
+                    t = land ? Math.Max(t, Water + 12) : Math.Max(Math.Min(t - d * 0.08f, Water - 16), Math.Min(top, 30));
+                    int x = At(d), n = Math.Max(4, Math.Min(H, (int)t));
+                    for (int y = 0; y < n; y++) m.Data[y * w + x] = Mat.Dirt;
+                    if (back != null) back[x] = t;
+                }
+                for (int i = side * top / 16000; i >= 0; i--)                  // stones, as many as elsewhere
+                {
+                    int r = rnd.Next(9, 28), cx = At(rnd.Next(r + 2, side)), cy = rnd.Next(20, Math.Max(21, top - 24));
+                    for (int y = Math.Max(0, cy - r); y <= Math.Min(H - 1, cy + r); y++)
+                        for (int x = Math.Max(0, cx - r); x <= Math.Min(w - 1, cx + r); x++)
+                            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && m.Data[y * w + x] != Mat.Air) m.Data[y * w + x] = Mat.Stone;
+                }
+            }
+            foreach (var b in old.BlockSpecs) { b.X += side; b.JointX += side; m.BlockSpecs.Add(b); }
+            foreach (var l in old.Links) { var q = l; q.X += side; m.Links.Add(q); }
+            for (int i = 0; i < Spawns.Count; i++) { var s = Spawns[i]; s.X += side; Spawns[i] = s; }
+            for (int i = 0; i < Mines.Count; i++) Mines[i] = (Mines[i].x + side, Mines[i].y);
+            if (CraterX > 0) CraterX += side;
+            Mask = m; Back = back; Side += side;
+            return this;
         }
     }
 
@@ -94,7 +145,9 @@ namespace Krotoboom.Core
     public static partial class Maps
     {
         /// <summary>The first map of the game: two mirrored towers with an island between them.</summary>
-        public static GameMap TwoTowers(int seed, int molesPerTeam)
+        public static GameMap TwoTowers(int seed, int molesPerTeam) => Towers(seed, molesPerTeam).Widen();
+
+        static GameMap Towers(int seed, int molesPerTeam)
         {
             var map = new GameMap { Water = TwoTowersMap.WaterLevel };
             map.Mask = TwoTowersMap.Generate(seed, map.Spawns, molesPerTeam);

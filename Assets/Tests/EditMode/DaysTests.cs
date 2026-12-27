@@ -40,6 +40,55 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 40; i++) { moon.NextTurnWeather(rng); Assert.That(moon.Wind, Is.EqualTo(0), Campaign.Days[12].Story); }
         }
 
+        /// <summary>As many of them as of us, on every day and in a free match on every place.</summary>
+        [Test]
+        public void TheTeamsAreEven()
+        {
+            foreach (var l in Campaign.Days)
+            {
+                var map = l.Build(1, l); int reds = map.Spawns.Count(s => s.Team == 0), blues = map.Spawns.Count(s => s.Team == 1);
+                Assert.That(blues, Is.EqualTo(reds), $"day {l.Day} «{l.Title}»"); Assert.That(reds, Is.EqualTo(l.Day == 1 ? 2 : 3), l.Title);
+            }
+        }
+
+        /// <summary>All the ground the camera can show is real: right up to the outermost pixel of every place a blast takes some of it away.</summary>
+        [Test]
+        public void TheGroundIsRealUpToTheEdges([ValueSource(nameof(All))] int day)
+        {
+            var l = Campaign.Days[day - 1];
+            foreach (var map in new[] { l.Build(1, l), l.Build(2, l) }.Concat(day == 1 ? new[] { Maps.TwoTowers(1, 3) } : new GameMap[0]))
+            {
+                var w = Phys.Attach(map.Open()); int W = map.Mask.Width;
+                Assert.That(map.Side, Is.EqualTo(GameMap.Margin));
+                int Top(int x) { int y = map.Mask.Height - 1; while (y > 0 && !map.Mask.Solid(x, y)) y--; return y; }
+                foreach (int x in new[] { 0, 60, map.Side - 1, map.Side + 1, W - 1, W - 61, W - map.Side, W - map.Side - 2 })
+                {
+                    int beside = x < W / 2 ? x + 20 : x - 20, top = Top(x), was = Top(beside);
+                    Assert.That(Math.Abs(top - Top(x < W / 2 ? x + 1 : x - 1)), Is.LessThanOrEqualTo(3), $"{l.Title}: no step in the ground at {x}");
+                    w.Explode(x, top + 1, 46, 0, .6f, 1f);
+                    Assert.That(Top(x), Is.LessThan(Math.Max(1, top - 20)), $"{l.Title}: a hole at {x}");
+                    Assert.That(Top(beside), Is.LessThan(Math.Max(1, was - 5)), $"{l.Title}: a hole beside {x}");
+                }
+            }
+        }
+
+        /// <summary>The sides of a place are walls: whoever walks or is thrown there comes to rest where the camera still sees it.</summary>
+        [Test]
+        public void NobodyLeavesThePicture()
+        {
+            var l = Campaign.Days[2]; var map = l.Build(1, l); map.Mines.Clear(); var w = Phys.Attach(map.Open()); int W = map.Mask.Width;
+            var a = w.AddMole(0, "walks", 120, map.Mask.Height - 300); var b = w.AddMole(1, "flies", W - 200, map.Mask.Height - 400); var c = w.AddMole(1, "is hit", 60, map.Mask.Height - 300);
+            for (int t = 0; t < 240; t++) w.Step(null, 0, false, false);
+            b.VX = 900; b.VY = 300; b.Grounded = false; b.Knocked = true; c.VX = -700; c.VY = 200; c.Grounded = false; c.Knocked = true;
+            for (int t = 0; t < 60 * 20; t++)
+            {
+                w.Step(a, t < 600 ? -1 : 0, t < 600 && t % 90 == 0, false);
+                foreach (var m in w.Moles) Assert.That(m.X, Is.InRange(Mole.HalfW - 1f, W - Mole.HalfW), m.Name);
+            }
+            foreach (var m in w.Moles) Assert.That(m.Alive && !m.Drowned && m.Grounded, $"{m.Name} at {m.X:0},{m.Y:0}");
+            Assert.That(a.X, Is.LessThan(20), "it did get to the edge");
+        }
+
         [Test]
         public void EveryDayStartsCalm([ValueSource(nameof(All))] int day)
         {
@@ -92,7 +141,7 @@ namespace Krotoboom.Tests
             {
                 var w = Open(10, 1, out var map, out _, new List<BlockSpec>());
                 for (int t = 0; t < 60; t++) w.Step(null, 0, false, false);
-                var row = w.Blocks.Where(b => b.Y > 400 && b.Verts.Length <= 8 && b.X > 730 && b.X < 2070).OrderBy(b => b.X).ToList();
+                var row = w.Blocks.Where(b => b.Y > 400 && b.Verts.Length <= 8 && b.X > map.Side + 730 && b.X < map.Side + 2070).OrderBy(b => b.X).ToList();
                 float x0 = row[0].X, foot = row[0].Y - 118;
                 w.Explode(x0 - 20, foot + h, r, r == 32 ? 17 : 50, 1f, 2.2f);
                 int t2 = 0;

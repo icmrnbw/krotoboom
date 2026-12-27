@@ -148,11 +148,14 @@ namespace Krotoboom.Game
             Bulbs(t);
         }
 
+        /// <summary>Where a layer of the panorama begins that moves along with a part k of the camera.</summary>
+        float Far(Vector2 at, float k) => (at.x - _map.Side) * k + _map.Side + 311;
+
         /// <summary>One layer of the panorama: repeats sideways, solid below.</summary>
         void Band(SpriteMesh m, SpriteMesh lit, Vector2 at, float ay, float k, float d, float s, float line, Color c)
         {
             const float period = 2560f, tall = 420f;
-            float baseY = _ground + d + ay * k, y0 = baseY - line * s, y1 = y0 + tall * s, off = at.x * k + 311;
+            float baseY = _ground + d + ay * k, y0 = baseY - line * s, y1 = y0 + tall * s, off = Far(at, k);
             if (y0 > _view.yMax) y1 = y0;
             Color32 tint = new Color(Mathf.Min(1, c.r / .66f), Mathf.Min(1, c.g / .66f), Mathf.Min(1, c.b / .66f), 1);
             float u0 = (_view.xMin - off) / (period * s), u1 = (_view.xMax - off) / (period * s);
@@ -185,7 +188,7 @@ namespace Krotoboom.Game
             if (_map.CraterX > 0) Plume(t);
             if (_noCity) { _smoke.Flush(); return; }
             const float k = .86f, period = 2560f;
-            float baseY = _ground + 12 + ay * k, off = at.x * k + 311;
+            float baseY = _ground + 12 + ay * k, off = Far(at, k);
             Color32 c = Color.Lerp(Comic.Ink, Now.City1, .12f + .3f * Fog);
             for (int n = Mathf.FloorToInt((_view.xMin - off) / (period * s)) - 1; n <= (_view.xMax - off) / (period * s) + 1; n++)
                 foreach (var q in Columns)

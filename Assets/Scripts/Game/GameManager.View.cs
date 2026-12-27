@@ -116,7 +116,11 @@ namespace Krotoboom.Game
             bool active = m == _active;
             if (!m.Alive)
             {
-                if (v.Dead < 0) { v.Die(); if (m.Drowned) Say(SunkWords(m)); }
+                if (v.Dead < 0)
+                {
+                    v.Die();
+                    if (m.Drowned) { Say(SunkWords(m), 3.4f); Seen(m.X, _world.WaterLevel + 46); if (_phase == Phase.Settle) _followUser = false; } // nobody is lost unseen
+                }
                 v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel);
                 return;
             }
@@ -289,7 +293,7 @@ namespace Krotoboom.Game
                 return;
             }
             if (_phase == Phase.Intro) { LookAtAll(); ClampCamera(); _cam.transform.position = new Vector3(_at.x, _at.y, -10); return; }
-            float want = _zoom; _seeking = false; var was = _at;
+            float want = _zoom = Mathf.Min(_zoom, Widest); _seeking = false; var was = _at;
             if (!_followUser)
             {
                 // What to watch, most exciting first: shots in the air, falling debris, moles
@@ -338,7 +342,7 @@ namespace Krotoboom.Game
                 if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
                 _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f)));
             }
-            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, want, 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, Mathf.Min(want, Widest), 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
             ClampCamera();
             if (_seeking) _seeking = (_at - was).sqrMagnitude > 440 * 440 * dt * dt;   // by its speed: it may never get to an enemy at the edge of the place
 
@@ -371,10 +375,13 @@ namespace Krotoboom.Game
             else { at = new Vector2(near.X, near.Y + 40); want = Mathf.Max(want, 270 * Tall); }
         }
 
+        /// <summary>As far back as the camera goes: the whole place from side to side. All the ground there is can be blown up, so no more is shown.</summary>
+        float Widest => _map.Mask.Width * .5f / _cam.aspect;
+
         void ClampCamera()
         {
-            float h = _cam.orthographicSize, w = h * _cam.aspect, W = _world.Mask.Width, H = _world.Mask.Height;
-            _at.x = w * 2 >= W + 500 ? W / 2 : Mathf.Clamp(_at.x, w - 250, W + 250 - w);
+            float h = _cam.orthographicSize = Mathf.Min(_cam.orthographicSize, Widest), w = h * _cam.aspect, W = _world.Mask.Width, H = _world.Mask.Height;
+            _at.x = Mathf.Clamp(_at.x, w, Mathf.Max(w, W - w));
             float low = Mathf.Max(h - 60, _world.WaterY - h * .3f);   // nothing lives under water: the surface stays in the picture
             _at.y = h * 2 >= H + 60 ? H / 2 : Mathf.Clamp(_at.y, low, Mathf.Max(low, H - h));
         }

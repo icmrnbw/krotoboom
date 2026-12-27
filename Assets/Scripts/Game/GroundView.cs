@@ -64,7 +64,8 @@ namespace Krotoboom.Game
 
         /// <summary>
         /// Beyond the sides of the map the ground goes on just as high as it is at the edge: one long
-        /// rectangle whose map of distances is a single column.
+        /// rectangle whose map of distances is a single column. Only a shaking camera ever sees a strip of it:
+        /// this ground cannot be blown up (see GameMap.Widen).
         /// </summary>
         void Beyond(bool right)
         {

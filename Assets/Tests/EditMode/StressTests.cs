@@ -129,6 +129,7 @@ namespace Krotoboom.Tests
             for (int i = 0; i < 120; i++) g.Step(null, 0, false, false);
             var rng = new Random(5);
             var used = new Dictionary<WeaponType, int>(); var think = new Stopwatch();
+            var recent = new[] { new Queue<WeaponType>(), new Queue<WeaponType>() }; // as in the game: it likes a change
             int team = 0;
             int turn = 0;
             for (; turn < 120; turn++)
@@ -136,13 +137,14 @@ namespace Krotoboom.Tests
                 var me = g.NextMole(team);
                 g.Wind = rng.Next(-10, 11);
                 think.Start();
-                var plan = Bot.Plan(g, me, rng);
+                var plan = Bot.Plan(g, me, rng, recent: recent[team]);
                 think.Stop();
                 if (plan.WalkDir != 0)
                 {
                     for (int i = 0; i < 240; i++) g.Step(me, plan.WalkDir, false, false);
-                    plan = Bot.Plan(g, me, rng, allowWalk: false);
+                    plan = Bot.Plan(g, me, rng, allowWalk: false, recent: recent[team]);
                 }
+                recent[team].Enqueue(plan.Weapon); if (recent[team].Count > 3) recent[team].Dequeue();
                 used[plan.Weapon] = used.TryGetValue(plan.Weapon, out int n) ? n + 1 : 1;
                 if (Weapons.Targeted(plan.Weapon)) g.Call(me, plan.Weapon, plan.TargetX);
                 else g.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);

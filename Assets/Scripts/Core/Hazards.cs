@@ -315,7 +315,8 @@ namespace Krotoboom.Core
         /// <summary>The place has its turn.</summary>
         public void Happen(DayEvent e, GameMap map, int round)
         {
-            float W = Mask.Width;
+            float W = Mask.Width - 2 * Side;
+            float At(double u) => Side + W * (float)u;          // somewhere in the place itself, not beyond its sides
             switch (e)
             {
                 case DayEvent.Kegs:
@@ -323,7 +324,7 @@ namespace Krotoboom.Core
                     int n = 2 + _rng.Next(2);
                     for (int i = 0; i < n; i++)
                     {
-                        float x = W * (0.12f + 0.76f * (i + (float)_rng.NextDouble()) / n);
+                        float x = At(0.12f + 0.76f * (i + (float)_rng.NextDouble()) / n);
                         DropKeg(x, Math.Min(Mask.Height - 60f, map.Ground + 640f + 60f * i));
                     }
                     break;
@@ -334,7 +335,7 @@ namespace Krotoboom.Core
                     for (int i = 0; i < n; i++)
                     {
                         // Half of them come down near a mole, wherever it is; the others anywhere.
-                        float tx = W * (0.06f + 0.88f * (float)_rng.NextDouble()), ty = map.Ground;
+                        float tx = At(0.06f + 0.88f * (float)_rng.NextDouble()), ty = map.Ground;
                         if (i % 2 == 0 && Moles.Count > 0)
                         {
                             var m = Moles[_rng.Next(Moles.Count)];
@@ -350,7 +351,7 @@ namespace Krotoboom.Core
                     int n = 2 + _rng.Next(2);
                     for (int i = 0; i < n; i++)
                     {
-                        float tx = W * (0.1f + 0.8f * (float)_rng.NextDouble()), from = tx + (_rng.Next(2) * 2 - 1) * (420f + 300f * (float)_rng.NextDouble());
+                        float tx = At(0.1f + 0.8f * (float)_rng.NextDouble()), from = tx + (_rng.Next(2) * 2 - 1) * (420f + 300f * (float)_rng.NextDouble());
                         Lob(WeaponType.Meteor, from, map.Ground + 1100f, tx, map.Ground, 1.7f, 0.5f + i * 0.8f);
                     }
                     break;
@@ -363,7 +364,7 @@ namespace Krotoboom.Core
                     top = Math.Min(Mask.Height - 40f, Math.Max(map.Ground + 1100f, top + 800f));
                     for (int i = 0; i < n; i++)
                     {
-                        float tx = W * (0.1f + 0.8f * (float)_rng.NextDouble());
+                        float tx = At(0.1f + 0.8f * (float)_rng.NextDouble());
                         if (i % 3 != 2) { var m = Moles[_rng.Next(Moles.Count)]; if (m.Alive) tx = m.X + (float)Rnd() * 90f; }
                         Lob(WeaponType.Meteor, tx + (_rng.Next(2) * 2 - 1) * (420f + 300f * (float)_rng.NextDouble()), top, tx, map.Ground, 1.7f, 0.5f + i * 0.6f);
                     }
@@ -376,7 +377,7 @@ namespace Krotoboom.Core
                     int have = 0; foreach (var g in GasClouds) if (g.Marsh) have++;
                     for (int i = 0; i < 40 && have < 5; i++)
                     {
-                        float x = W * (0.1f + 0.8f * (float)_rng.NextDouble());
+                        float x = At(0.1f + 0.8f * (float)_rng.NextDouble());
                         if (Mask.Solid((int)x, WaterLevel + 6)) continue;           // bubbles up out of open water only
                         GasClouds.Add(new GasCloud { X = x, Y = WaterLevel + 60f + 50f * (float)_rng.NextDouble(), R = 12f, Marsh = true, Rounds = 3 });
                         have++; if (have >= 5 || _rng.Next(4) == 0) break;

@@ -19,7 +19,7 @@ namespace Krotoboom.Core
             {
                 Day = 2, Title = "Мост", Story = "Кто-то расставил порох под каждой опорой. Кто-то забыл, на какой стороне стоит.",
                 Won = "Мост закрыт на ремонт. Навсегда.",
-                Build = Maps.Bridge, Look = "Sea", Reds = 3, Blues = 2, BlueHp = 70, Turns = 6, BotError = .07f, Hour = .2f, HourStep = .05f,
+                Build = Maps.Bridge, Look = "Sea", BlueHp = 55, Turns = 7, BotError = .07f, Hour = .2f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
             },
             new LevelDef
@@ -163,7 +163,7 @@ namespace Krotoboom.Core
             k.Kegs(1006, c, 2, 1); k.Kegs(1194, c, 2, 1);
             Team(k, 0, l.Reds, (ours.Spot(1, 90), ours.FloorY(1)), (ours.Spot(0, 40), ours.FloorY(0)));
             Team(k, 1, l.Blues, (theirs.Spot(1, 90), theirs.FloorY(1)), (1437, b)); // the other one keeps watch between the hay and the powder
-            return k.Map;
+            return k.Map.Widen();
         }
 
         /// <summary>Four sails on a hub that turns on a bolt.</summary>
@@ -208,7 +208,7 @@ namespace Krotoboom.Core
             var theirs = k.Build(1950, 2270, deck, B(Stone, Brick), B(Concrete, Wood), false, Wood, 80, false);
             Team(k, 0, l.Reds, (900, deck), (ours.Spot(1), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)));
             Team(k, 1, l.Blues, (1700, deck), (theirs.Spot(1), theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 3. bare hills ----------------
@@ -231,7 +231,7 @@ namespace Krotoboom.Core
                 if (!Near(mines, x, 95)) { mines.Add(x); k.Mine(x); }
             }
             for (int i = 0; i < at.Count; i++) k.Stand(i % 2, at[i], k.Floor(at[i]));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         static bool Near(List<float> list, float x, float d) { foreach (float q in list) if (Math.Abs(q - x) < d) return true; return false; }
@@ -265,7 +265,7 @@ namespace Krotoboom.Core
             // (whoever stands in front goes first: no friend in the line of fire)
             Team(k, 0, l.Reds, (ours.X1 - 60, ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X0 + 64, ours.FloorY(1)));
             Team(k, 1, l.Blues, (theirs.X0 + 60, theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (theirs.Spot(1, 100), theirs.FloorY(1)));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 5. the swamp ----------------
@@ -302,7 +302,7 @@ namespace Krotoboom.Core
             foreach (float x in new[] { 1130f, 1480f, 2010f }) k.Loose(k.Keg(x, 232)); // adrift
             Team(k, 0, l.Reds, (cxs[1] - 40, tops[1]), (cxs[0] - 60, tops[0]), (cxs[0] + 110, tops[0]));
             Team(k, 1, l.Blues, (cxs[2] + 40, tops[2]), (cxs[3] + 60, tops[3]), (cxs[3] - 30, tops[3]));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 6. the mine ----------------
@@ -345,7 +345,7 @@ namespace Krotoboom.Core
             k.Kegs(990, ours.FloorY(1), 1); k.Kegs(1410, theirs.FloorY(1), 1); k.Kegs(1700, theirs.FloorY(0), 2);
             Team(k, 0, l.Reds, (740, ours.Top), (600, k.Floor(600, 860)), (430, k.Floor(430, 560)));
             Team(k, 1, l.Blues, (1660, theirs.Top), (1800, k.Floor(1800, 860)), (1970, k.Floor(1970, 560)));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         /// <summary>The first solid height above a point.</summary>
@@ -383,7 +383,7 @@ namespace Krotoboom.Core
             for (int i = 0; i < 4; i++) k.Loose(k.Keg(1300 + (i - 1.5f) * 29, raft.Deck));
             for (int i = 0; i < 3; i++) k.Loose(k.Keg(1300 + (i - 1) * 29, raft.Deck + 35));
             k.Trim(raft);
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 8. the two towers ----------------
@@ -391,7 +391,7 @@ namespace Krotoboom.Core
         /// <summary>The towers of the free match, with powder stored on some of the floors.</summary>
         public static GameMap OldTowers(int seed, LevelDef l)
         {
-            var map = TwoTowers(seed, l.Reds);
+            var map = Towers(seed, l.Reds);
             float first = map.Ground + TwoTowersMap.Slab;
             void Keg(int floor, float fromEnemy)            // counted from the side that looks at the other tower
             {
@@ -399,7 +399,7 @@ namespace Krotoboom.Core
                 map.Mask.BlockSpecs.Add(World.Keg(x, y)); map.Mask.BlockSpecs.Add(World.Keg(TwoTowersMap.Width - x, y));
             }
             Keg(5, 46); Keg(5, 75); Keg(3, 46); Keg(2, 380); Keg(2, 351); Keg(1, 46);
-            return map;
+            return map.Widen();
         }
 
         // ---------------- 9. ice floes ----------------
@@ -427,7 +427,7 @@ namespace Krotoboom.Core
             Team(k, 0, l.Reds, (at[2] - 90, y), (at[1] - 40, y), (at[0] - 60, y));
             Team(k, 1, l.Blues, (at[4] + 90, y), (at[5] + 40, y), (at[6] + 60, y));
             foreach (var f in floe) { f.First = floe[6].First; k.Trim(f); }
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 10. dominoes ----------------
@@ -458,7 +458,7 @@ namespace Krotoboom.Core
             }
             Team(k, 0, l.Reds, (ours.Spot(1, 80), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (505, ours.Top));
             Team(k, 1, l.Blues, (theirs.Spot(1, 80), theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (2295, theirs.Top));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 11. the fair ----------------
@@ -499,7 +499,7 @@ namespace Krotoboom.Core
                 k.Kegs((x0 + x1) / 2 + s * 20, st.FloorY(0), ours ? 1 : 2);
                 Team(k, ours ? 0 : 1, ours ? l.Reds : l.Blues, (a, y), (st.Spot(1, 90), st.FloorY(1)), (st.Spot(0), st.FloorY(0)));
             }
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 12. the flood ----------------
@@ -522,7 +522,7 @@ namespace Krotoboom.Core
             k.Kegs(ours.X1 - 60, ours.FloorY(2), 1); k.Kegs(theirs.X0 + 60, theirs.FloorY(2), 1); k.Kegs(2195, theirs.FloorY(1), 1);
             Team(k, 0, l.Reds, (ours.Spot(1), ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.Spot(2), ours.FloorY(2)));
             Team(k, 1, l.Blues, (theirs.Spot(1), theirs.FloorY(1)), (theirs.Spot(0), theirs.FloorY(0)), (theirs.Spot(2), theirs.FloorY(2)));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 13. the moon ----------------
@@ -556,7 +556,7 @@ namespace Krotoboom.Core
             int leg = k.Strut(Steel, 1406, c, 1428, c + 52, 9, 9, BlockLayer.Front), leg2 = k.Strut(Steel, 1474, c, 1452, c + 52, 9, 9, BlockLayer.Front);
             int deck = k.Beam(Steel, 1396, c + 50, 1484, c + 64); k.Bolt(leg, deck); k.Bolt(leg2, deck);
             k.Kegs(1440, c + 64, 3, 1); k.Beam(Steel, 1396, c + 99, 1484, c + 109); k.Poly(Steel, (1404, c + 109), (1476, c + 109), (1456, c + 160), (1424, c + 160));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         // ---------------- 14. the fortress and the frigate ----------------
@@ -575,7 +575,7 @@ namespace Krotoboom.Core
             k.Kegs(560, keep.FloorY(0), 1); k.Kegs(840, wall.FloorY(0), 1);
             Frigate(k, 2080, l);
             Team(k, 0, l.Reds, (820, wall.Top), (keep.Spot(1), keep.FloorY(1)), (keep.Spot(2), keep.FloorY(2)));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         static void Frigate(MapKit k, float cx, LevelDef l)
@@ -633,7 +633,7 @@ namespace Krotoboom.Core
             foreach (float x in new[] { 1230f, 1770f }) { float s = x < 1500 ? -1 : 1; k.Boulder(x, SlopeTop(k, x, 40) + 41, 40); k.Poly(Wood, (x + s * 20, k.Floor(x + s * 20)), (x + s * 66, k.Floor(x + s * 66)), (x + s * 40, k.Floor(x + s * 20) + 34)); }
             Team(k, 0, l.Reds, (ours.X1 - 60, ours.FloorY(1)), (ours.Spot(0), ours.FloorY(0)), (ours.X0 + 64, ours.FloorY(1)));
             Team(k, 1, l.Blues, (keep.Spot(1), keep.FloorY(1)), (keep.Spot(0), keep.FloorY(0)), (2665, keep.Top));
-            return k.Map;
+            return k.Map.Widen();
         }
 
         static float SlopeTop(MapKit k, float x, float r) { float y = 0; for (float d = -r; d <= r; d += 2) y = Math.Max(y, k.Floor(x + d) - r + (float)Math.Sqrt(r * r - d * d)); return y; }

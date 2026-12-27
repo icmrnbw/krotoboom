@@ -87,6 +87,8 @@ namespace Krotoboom.Core
         public const float Gravity = 620f;
         /// <summary>The pull at this place (weaker on the moon). Set before the physics is plugged in.</summary>
         public float G = Gravity;
+        /// <summary>Land on either side that is there to be looked at and blown up; what falls from the sky by itself falls between them.</summary>
+        public int Side;
         public const float WalkSpeed = 70f;
         public const int StepUp = 6;
         public const float WindAccel = 14f;
@@ -222,10 +224,12 @@ namespace Krotoboom.Core
         /// <summary>
         /// Mole collision box. Wood (stairs) only counts at the feet row, so moles walk up stairs
         /// but pass under and jump through them; nothing can get boxed in beneath a staircase.
+        /// The sides of the map are walls: a mole that left the picture there was simply gone.
         /// </summary>
         bool BoxHit(float x, float y, bool woodAtFeet = true, bool foam = true)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
+            if (xi < Mole.HalfW || xi > Mask.Width - 1 - Mole.HalfW) return true;
             for (int py = yi; py <= yi + Mole.H - 1; py++)
                 for (int px = xi - Mole.HalfW; px <= xi + Mole.HalfW; px++)
                 {

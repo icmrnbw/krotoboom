@@ -34,7 +34,7 @@ namespace Krotoboom.Tests
 
             // Blow up the base of the enemy tower.
             var w = gm.SimWorld;
-            float x = me.Team == 0 ? TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f : 330 + TwoTowersMap.TowerWidth / 2f, y = float.MaxValue;
+            float x = gm.Map.Side + (me.Team == 0 ? TwoTowersMap.Width - 330 - TwoTowersMap.TowerWidth / 2f : 330 + TwoTowersMap.TowerWidth / 2f), y = float.MaxValue;
             foreach (var m in w.Moles) if (m.Team != me.Team) y = Mathf.Min(y, m.Y);
             for (int i = -3; i <= 3; i++) w.Explode(x + i * 70, y + 40, 75, 50, 1f, 14f);
             yield return Wait(3f);

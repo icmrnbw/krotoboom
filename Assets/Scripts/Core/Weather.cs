@@ -101,7 +101,7 @@ namespace Krotoboom.Core
                 if (_lightningTimer <= 0)
                 {
                     _lightningTimer = 7f + (float)_rng.NextDouble() * 7f;
-                    Strike((float)(150 + _rng.NextDouble() * (Mask.Width - 300)));
+                    Strike((float)(Side + 150 + _rng.NextDouble() * (Mask.Width - 2 * Side - 300)));
                 }
             }
         }
