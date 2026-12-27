@@ -24,7 +24,7 @@ namespace Krotoboom.Core
     /// scores what every weapon would do there, powder and water included, and adds a little aiming error.
     /// Pure read-only work on the world, so it can run off the main thread.
     /// </summary>
-    public sealed class Bot
+    public sealed partial class Bot
     {
         /// <summary>A weapon as the bot sees it: the blast it gets in the end, bomblets and fire included.</summary>
         readonly struct Pick
@@ -100,8 +100,12 @@ namespace Krotoboom.Core
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
             _drowns = new bool[w.Moles.Count, 2];
             foreach (var m in w.Moles) if (m.Alive) for (int s = 0; s < 2; s++) _drowns[m.Id, s] = w.WaterBeside(m, s == 0 ? -1 : 1);
-            FindPiles(); FindHulls(); FindRopes();
-            if (day < 3) foreach (var p in _piles) p.Worth = Math.Min(p.Worth, 0f); // only keeps away from its own powder, has not thought of ours yet
+            FindPiles(); FindHulls(); FindRopes(); FindOil();
+            if (day < 3)    // only keeps away from its own powder and oil, has not thought of ours yet
+            {
+                foreach (var p in _piles) p.Worth = Math.Min(p.Worth, 0f);
+                for (int i = 0; i < _burns.Length; i++) _burns[i] = Math.Min(_burns[i], 0f);
+            }
         }
 
         void Offer(WeaponType weapon, float score, float angle, float power, float x, float y)
@@ -168,7 +172,7 @@ namespace Krotoboom.Core
             int radius = Weapons.Radius(t), damage = Weapons.Damage(t); float worst = 0, spread = Weapons.Def(t).SpreadAngle;
             foreach (var f in Flights) foreach (var pick in f) if (pick.Weapon == t) { radius = pick.Radius; damage = pick.Damage; }
             for (int i = spread > 0 ? -1 : 0; i <= (spread > 0 ? 1 : 0); i++)
-                if (Lands(t, angle + i * spread, power, out float x, out float y)) worst = Math.Max(worst, Harm(x, y, radius, damage));
+                if (Lands(t, angle + i * spread, power, out float x, out float y)) worst = Math.Max(worst, Harm(x, y, radius, damage, Hot(t)));
             return worst;
         }
 
@@ -209,7 +213,7 @@ namespace Krotoboom.Core
                 {
                     var s = near[k][n]; var pick = Flights[kinds[k]][n];
                     if (s.Score == float.MinValue || _taste[(int)pick.Weapon] <= 0) continue;
-                    float stray = Weapons.Def(pick.Weapon).SpreadAngle > 0 ? Backfire(pick.Weapon, s.Angle, s.Power) - Harm(s.X, s.Y, pick.Radius, pick.Damage) : 0f; // some of a salvo go astray
+                    float stray = Weapons.Def(pick.Weapon).SpreadAngle > 0 ? Backfire(pick.Weapon, s.Angle, s.Power) - Harm(s.X, s.Y, pick.Radius, pick.Damage, Hot(pick.Weapon)) : 0f; // some of a salvo go astray
                     Offer(pick.Weapon, s.Score - Math.Max(0f, stray), s.Angle, s.Power, s.X, s.Y);
                 }
         }
@@ -223,7 +227,7 @@ namespace Krotoboom.Core
             if (!Lands(flight[0].Weapon, angle, power, out float x, out float y)) return;
             for (int n = 0; n < flight.Length; n++)
             {
-                float s = Score(x, y, flight[n].Radius, flight[n].Damage, OnIron(flight[n].Weapon));
+                float s = Score(x, y, flight[n].Radius, flight[n].Damage, OnIron(flight[n].Weapon), Hot(flight[n].Weapon));
                 if (s > best[n].Score) best[n] = new Shot { Score = s, Angle = angle, Power = power, X = x, Y = y };
             }
         }
@@ -260,7 +264,7 @@ namespace Krotoboom.Core
             Gun(WeaponType.AntiTank, 75f, 42f, 2600f, 0, 46f);
             Gun(WeaponType.Blaster, 100f, 42f, 2600f);
             Gun(WeaponType.Shotgun, 5f, 52f, 200f, wetAway);
-            Gun(WeaponType.Flamethrower, 2f, foe.Iron ? 22f : 44f, 190f);
+            Gun(WeaponType.Flamethrower, 2f, foe.Iron ? 22f : 44f, 190f, Fuel(foe));
             Gun(WeaponType.Club, 0.5f, 60f, 34f, wetAway);
             if (powder) return;
             if (dist < 480f) Offer(WeaponType.Tesla, 36f + (foe.Hp <= 36 ? 40f : 0f), angle, 1f, tx, ty);
@@ -293,13 +297,13 @@ namespace Krotoboom.Core
                     Offer(WeaponType.Homing, (sky < 25f ? 30f : 13f) + (foe.Hp <= 34 && sky < 25f ? 20f : 0f), angle, 0.7f, tx, ty); break;
                 }
             if (away < 220f) return;
-            float mates = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team && Math.Abs(m.X - tx) < 170f) mates += 20f;
+            float mates = 0, fuel = Fuel(foe); foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team && Math.Abs(m.X - tx) < 170f) mates += 20f;
             if (foe.Iron) Offer(WeaponType.AcidRain, (sky < 25f ? 62f : 40f) - mates, 0, 1f, tx, ty);
             if (sky < 25f)
             {
-                Offer(WeaponType.Airstrike, 46f - sky - mates, 0, 1f, tx, ty);
-                Offer(WeaponType.Barrage, 38f - sky * 0.6f - mates, 0, 1f, tx, ty);
-                Offer(WeaponType.Napalm, 34f - sky * 0.4f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Airstrike, 46f + fuel - sky - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Barrage, 38f + fuel - sky * 0.6f - mates, 0, 1f, tx, ty);
+                Offer(WeaponType.Napalm, 34f + fuel - sky * 0.4f - mates, 0, 1f, tx, ty);
                 Offer(WeaponType.AcidRain, 32f - mates, 0, 1f, tx, ty);
             }
             else if (sky < 158f)
@@ -309,7 +313,7 @@ namespace Krotoboom.Core
                 Offer(WeaponType.Barrage, 20f - mates, 0, 1f, tx, ty);
                 Offer(WeaponType.Airstrike, 19f - mates, 0, 1f, tx, ty);
             }
-            if (sky < 140f) Offer(WeaponType.Orbital, 48f - mates + (foe.Hp <= 60 ? 30f : 0f), 0, 1f, tx, ty);
+            if (sky < 140f) Offer(WeaponType.Orbital, 48f + fuel - mates + (foe.Hp <= 60 ? 30f : 0f), 0, 1f, tx, ty);
         }
 
         /// <summary>A bullet into the powder.</summary>
@@ -362,7 +366,7 @@ namespace Krotoboom.Core
         static float OnIron(WeaponType t) => t switch { WeaponType.Acid => World.AcidOnIron, WeaponType.Gas => 0f, WeaponType.Molotov => 0.5f, _ => 1f };
 
         /// <summary>Damage to enemies minus harm to its own side, plus a pull towards the enemy.</summary>
-        float Score(float x, float y, int radius, int damage, float iron = 1f)
+        float Score(float x, float y, int radius, int damage, float iron = 1f, bool hot = true)
         {
             float score = 0, nearest = float.MaxValue, reach = radius + 10f;
             foreach (var m in _w.Moles)
@@ -382,15 +386,16 @@ namespace Krotoboom.Core
             float rope = 0;
             foreach (var (link, worth) in _ropes) if (worth > rope) rope = Math.Max(rope, worth * World.Share(link, x, y, radius, damage));
             score += rope;
+            if (hot) score += Burning(Lit(x, y, radius), true);
             // Blasting the way through to the enemy is worth a bit even without a hit.
             if (nearest < 1200f) score += 10f * (1f - nearest / 1200f) + (nearest < 220f ? 4f * (1f - nearest / 220f) : 0f);
-            return score - Harm(x, y, radius, damage);
+            return score - Harm(x, y, radius, damage, hot);
         }
 
         /// <summary>What a blast costs its own side: moles hurt, powder beside them that goes up, the walls and the roof round them.</summary>
-        float Harm(float x, float y, int radius, int damage)
+        float Harm(float x, float y, int radius, int damage, bool hot = true)
         {
-            float harm = 0, reach = radius + 10f; bool? house = null, rock = null;
+            float harm = hot ? -Burning(Lit(x, y, radius), false) : 0f, reach = radius + 10f; bool? house = null, rock = null;
             foreach (var m in _w.Moles)
             {
                 if (!m.Alive || m.Team != _me.Team) continue;

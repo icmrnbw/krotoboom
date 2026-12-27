@@ -42,6 +42,24 @@ namespace Krotoboom.Tests
             }
         }
 
+        /// <summary>How far it is from a pocket to the air outside: 0 when it leaks.</summary>
+        static int Walls(TerrainMask m, OilPocket o)
+        {
+            var inside = new HashSet<(int x, int y)>(); var open = new Stack<(int x, int y)>(); open.Push(((int)o.X, (int)o.Y)); inside.Add(((int)o.X, (int)o.Y));
+            var sides = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            while (open.Count > 0)
+            {
+                var (x, y) = open.Pop();
+                if (Math.Abs(x - o.X) > o.RX * 1.5f || Math.Abs(y - o.Y) > o.RY * 1.5f) return 0;
+                foreach (var (dx, dy) in sides) if (!m.Solid(x + dx, y + dy) && inside.Add((x + dx, y + dy))) open.Push((x + dx, y + dy));
+            }
+            var rim = inside.Where(c => sides.Any(s => m.Solid(c.x + s.Item1, c.y + s.Item2))).ToList();
+            for (int r = 1; r < 30; r++)
+                foreach (var (x, y) in rim)
+                    for (int a = 0; a < 24; a++) { int px = x + (int)Math.Round(r * Math.Cos(a * Math.PI / 12)), py = y + (int)Math.Round(r * Math.Sin(a * Math.PI / 12)); if (!m.Solid(px, py) && !inside.Contains((px, py))) return r; }
+            return 30;
+        }
+
         [Test]
         public void PocketsStayClosedUntilSomebodyOpensThem([ValueSource(nameof(OilDays))] int day)
         {
@@ -50,6 +68,7 @@ namespace Krotoboom.Tests
                 var l = Campaign.Days[day - 1]; var map = l.Build(seed, l); var w = Phys.Attach(map.Open());
                 Assert.That(w.Wells.Count, Is.EqualTo(map.Oil.Count).And.GreaterThan(0));
                 int n = w.DropCount; Assert.That(n, Is.GreaterThan(40 * w.Wells.Count), "there is something in them");
+                foreach (var o in map.Oil) Assert.That(Walls(w.Mask, o), Is.GreaterThanOrEqualTo(8), $"seed {seed}: how thick the walls of the pocket at {o.X:0},{o.Y:0} are");
                 Assert.That(n, Is.LessThan(World.MostDrops - 40), "and room for acid too");
                 foreach (var o in map.Oil)
                 {
@@ -146,6 +165,65 @@ namespace Krotoboom.Tests
             Sound(w);
             TestContext.Out.WriteLine($"{World.MostDrops} drops at once: {sw.Elapsed.TotalMilliseconds / steps:0.00} ms a tick, worst {worst:0.0}");
             Assert.That(sw.Elapsed.TotalMilliseconds / steps, Is.LessThan(5));
+        }
+
+        // ---------------- what the computer makes of oil ----------------
+
+        /// <summary>The computer in the middle of a field, an enemy as far away on either side.</summary>
+        static World Between(out Mole me, out Mole left, out Mole right, bool pocket = false)
+        {
+            var t = new TerrainMask(2400, 900);
+            for (int y = 0; y < 300; y++) for (int x = 0; x < 2400; x++) t.Set(x, y, Mat.Dirt);
+            if (pocket) for (int y = 200; y < 270; y++) for (int x = 700; x < 860; x++) if ((x - 780f) * (x - 780f) / 4900 + (y - 235f) * (y - 235f) / 484 < 1) t.Set(x, y, Mat.Air);
+            var w = Phys.Attach(new World(t, 0)); w.Wind = 0;
+            me = w.AddMole(1, "me", 1200, 300); left = w.AddMole(0, "l", 800, 300); right = w.AddMole(0, "r", 1600, 300);
+            if (pocket) w.FillPocket(780, 235, 70, 22);
+            Go(w, .3f);
+            return w;
+        }
+
+        /// <summary>How many of twelve shots go to the left.</summary>
+        static int ToTheLeft(Func<int, (World w, Mole me)> make)
+        {
+            int n = 0;
+            for (int seed = 0; seed < 12; seed++) { var (w, me) = make(seed); var p = Bot.Plan(w, me, new Random(seed), .01f, false, null, 6); if (p.HitX < me.X) n++; }
+            return n;
+        }
+
+        [Test]
+        public void TheComputerGoesForWhoeverIsBlackWithOil([Values(-1, 1)] int side)
+        {
+            int left = ToTheLeft(_ => { var w = Between(out var me, out var l, out var r); (side < 0 ? l : r).Oil = 1; return (w, me); });
+            Assert.That(side < 0 ? left : 12 - left, Is.GreaterThanOrEqualTo(10));
+        }
+
+        [Test]
+        public void TheComputerLikesAPocketUnderTheEnemy()
+        {
+            int left = ToTheLeft(_ => { var w = Between(out var me, out var l, out var _, pocket: true); Assert.That(w.Wells[0].Gush, Is.LessThan(0)); return (w, me); });
+            Assert.That(left, Is.GreaterThanOrEqualTo(9));
+        }
+
+        [Test]
+        public void TheComputerDoesNotLightAPoolItsOwnMoleStandsIn()
+        {
+            (World, Mole) Make(bool oil)
+            {
+                var w = Between(out var me, out _, out _); w.AddMole(1, "mate", 985, 300);
+                if (oil) for (int i = 0; i < 90; i++) w.Pour(Liquid.Oil, 760 + i * 3, 306 + i % 3 * 6, 0, 0);
+                Go(w, 3); return (w, me);
+            }
+            int dry = ToTheLeft(_ => Make(false)), wet = ToTheLeft(_ => Make(true));
+            TestContext.WriteLine($"to the left: {dry} of 12 without oil, {wet} with it");
+            Assert.That(wet, Is.LessThanOrEqualTo(3), "the mate would burn as well");
+        }
+
+        [Test]
+        public void WhoeverIsBlackWithOilKnowsWhereToSpray()
+        {
+            var w = Field(false, out var m); Assert.That(w.Smeared(m, out _), Is.False);
+            m.Oil = .8f; Assert.That(w.Smeared(m, out float a), Is.True); Assert.That(Math.Sin(a), Is.LessThan(0), "at the floor before its feet");
+            w.Fire(m, WeaponType.Soda, a, 1, 3); Go(w, 2); Assert.That(m.Oil, Is.Zero, "washed");
         }
     }
 }

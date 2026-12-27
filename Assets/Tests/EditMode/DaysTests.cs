@@ -38,6 +38,7 @@ namespace Krotoboom.Tests
             Assert.That(TwoTowersMap.FloorCount, Is.EqualTo(6), Campaign.Days[7].Story);
             var high = Map(13).Mask; Assert.That(high.Links.Count(k => high.BlockSpecs[k.A].Pic == "cable" && high.BlockSpecs[k.B].Pic == "arm"), Is.EqualTo(8), Campaign.Days[12].Story);
             Assert.That(high.BlockSpecs.Count(s => s.Rooted), Is.EqualTo(2), Campaign.Days[12].Story);
+            foreach (var l in Campaign.Days) if (l.Story.Contains("нефт")) Assert.That(Map(l.Day).Oil, Is.Not.Empty, l.Story);
             var moon = Map(14).Open(); var rng = new Random(1);
             for (int i = 0; i < 40; i++) { moon.NextTurnWeather(rng); Assert.That(moon.Wind, Is.EqualTo(0), Campaign.Days[13].Story); }
         }

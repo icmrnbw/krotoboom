@@ -10,7 +10,7 @@ namespace Krotoboom.Core
         {
             new LevelDef
             {
-                Day = 1, Title = "Соседи", Story = "Сосед поставил мельницу и бочки с порохом прямо у забора. Сам напросился.",
+                Day = 1, Title = "Соседи", Story = "Сосед поставил у забора мельницу, качает нефть и копит порох. Сам напросился.",
                 Won = "Мельница больше не мелет. Соседи тоже.",
                 Build = Maps.Neighbours, Look = "City", Reds = 2, Blues = 2, BlueHp = 60, Turns = 4, BotError = .075f, Hour = .12f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear },
@@ -24,21 +24,21 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 3, Title = "Голые холмы", Story = "Ни стен, ни крыш. Зато под ногами мины, а с неба идёт гуманитарная помощь: порох.",
+                Day = 3, Title = "Голые холмы", Story = "Ни стен, ни крыш. Зато под ногами мины и нефть, а с неба идёт гуманитарная помощь: порох.",
                 Won = "Холмы стали ещё голее.",
                 Build = Maps.BareHills, Look = "Hills", BlueHp = 70, Turns = 8, BotError = .075f, Hour = .42f, HourStep = .05f, Event = DayEvent.Kegs,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain }, Music = "carnival",
             },
             new LevelDef
             {
-                Day = 4, Title = "Пороховой завод", Story = "Двадцать две бочки, две трубы и табличка «С огнём не входить». Нюх не умеет читать.",
+                Day = 4, Title = "Пороховой завод", Story = "Двадцать две бочки, две трубы, нефть под полом и табличка «С огнём не входить». Нюх не умеет читать.",
                 Won = "Завод выполнил годовой план. За один вечер.",
                 Build = Maps.PowderWorks, Look = "Powder", BlueHp = 80, Turns = 7, BotError = .06f, Hour = .3f, HourStep = .06f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy },
             },
             new LevelDef
             {
-                Day = 5, Title = "Болото", Story = "Болото булькает газом. Одна искра, и хутор поедет к соседям по воздуху.",
+                Day = 5, Title = "Болото", Story = "Болото булькает газом, под кочками нефть. Одна искра, и хутор поедет к соседям по воздуху.",
                 Won = "Болото довольно рыгнуло.",
                 Build = Maps.Swamp, Look = "Swamp", BlueHp = 85, Turns = 5, BotError = .055f, Hour = .45f, HourStep = .04f, Event = DayEvent.MarshGas,
                 Weather = new[] { WeatherKind.Fog, WeatherKind.Clear },
@@ -286,11 +286,11 @@ namespace Krotoboom.Core
         public static GameMap Swamp(int seed, LevelDef l)
         {
             var k = new MapKit(seed, 2600, 1500, 240);
-            k.Land(x => 150 + 150 * MapKit.Bump(x, 1300, 120) + 60 * MapKit.Bump(x, 640, 60) + 60 * MapKit.Bump(x, 1960, 60) + Rim(x, k.W, 170, 150), 40, 16);
+            k.Land(x => 150 + 150 * MapKit.Bump(x, 1300, 150) + 60 * MapKit.Bump(x, 640, 60) + 60 * MapKit.Bump(x, 1960, 60) + Rim(x, k.W, 170, 150), 40, 16);
             int isle = k.Flat(1240, 1360, 306, 40);
             foreach (float x in new[] { 340f, 850f, 1750f, 2260f }) k.Flat(x - 150, x + 150, 252, 40);   // mud just above the water: whoever falls off gets dirty, not drowned
             k.Paint(30);
-            k.Oil(1300, isle - 62, 74, 24);
+            k.Oil(1300, isle - 39, 59, 17);                     // above the water, and a thin roof over it
             int Stilts(float cx, int top)
             {
                 foreach (float x in new[] { cx - 146, cx, cx + 146 }) k.Pole(Wood, x - 10, k.Floor(x), x + 10, top - 22);

@@ -19,15 +19,25 @@ namespace Krotoboom.Core
         /// <summary>How long a mole black with oil burns, and what it costs every half a second.</summary>
         const float TorchSeconds = 7f; const int TorchHurts = 2;
 
+        /// <summary>The hollow round a point as pairs of pixels: what air there is within a box that hangs together with the point.</summary>
+        static HashSet<(int x, int y)> Hollow(TerrainMask mask, float x, float y, float rx, float ry)
+        {
+            var hollow = new HashSet<(int x, int y)>(); var open = new Stack<(int x, int y)>(); int x0 = (int)(x / 2), y0 = (int)(y / 2);
+            void Look(int cx, int cy) { if (Math.Abs(cx - x0) <= rx * 0.7f && Math.Abs(cy - y0) <= ry * 0.7f && !mask.Solid(cx * 2, cy * 2) && hollow.Add((cx, cy))) open.Push((cx, cy)); }
+            Look(x0, y0);
+            while (open.Count > 0) { var (cx, cy) = open.Pop(); Look(cx + 1, cy); Look(cx - 1, cy); Look(cx, cy + 1); Look(cx, cy - 1); }
+            return hollow;
+        }
+
         /// <summary>Fills a hollow in the ground with oil, up to its ceiling.</summary>
         public void FillPocket(float x, float y, float rx, float ry)
         {
             const float step = 7.4f;
-            int row = 0, first = DropCount;
+            int row = 0, first = DropCount; var hollow = Hollow(Mask, x, y, rx, ry);
             for (float py = y - ry * 1.4f; py <= y + ry * 1.4f; py += step * 0.866f, row++)
                 for (float px = x - rx * 1.4f + (row & 1) * step * 0.5f; px <= x + rx * 1.4f; px += step)
                 {
-                    if (DropCount >= MostDrops - 60 || Mask.Solid((int)px, (int)py) || Bank(px, py, out float deep, out _, out _) && deep > 0.8f) continue;
+                    if (DropCount >= MostDrops - 60 || !hollow.Contains(((int)px / 2, (int)py / 2)) || Mask.Solid((int)px, (int)py) || Bank(px, py, out float deep, out _, out _) && deep > 0.8f) continue;
                     Drops[Pour(Liquid.Oil, px, py, 0, 0)].Still = RestTicks + 1;
                 }
             // What lies on what: only the surface shines and burns.
@@ -187,6 +197,9 @@ namespace Krotoboom.Core
             m.Blaze = 2.5f + (TorchSeconds - 2.5f) * m.Oil;
             Torches.Add(m);
         }
+
+        /// <summary>So black with oil that a spark would be a misfortune? Gives the angle to spray at: the floor before its feet.</summary>
+        public bool Smeared(Mole m, out float angle) { angle = (float)Math.Atan2(-HandY, 34f * m.Facing); return m.Oil > 0.35f; }
 
         /// <summary>Washes a mole: no oil on it, no fire.</summary>
         public void Wash(Mole m) { m.Oil = m.Blaze = 0; }

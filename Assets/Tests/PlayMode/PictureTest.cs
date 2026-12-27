@@ -188,7 +188,7 @@ namespace Krotoboom.Tests
             int[] mask = { 7, 7, 3, 5, 1, 7 };
             for (int i = 0; i < mask.Length; i++) Progress.Set(i + 1, mask[i]);
             _gm.MenuView.ShowDays(); yield return Wait(.25f); Shot("page_pop"); yield return Wait(1.5f); Shot("page_half");
-            foreach (int d in new[] { 1, 7, 13, 14, 15 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Wait(.5f); Shot($"page_card{d:00}"); }
+            foreach (int d in new[] { 1, 3, 4, 5, 6, 7, 10, 11, 13, 14, 15, 16 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Real(.6f); Shot($"page_card{d:00}"); }
             foreach (int d in new[] { 15, 2 })
             {
                 _gm.DebugMatch(Campaign.Days[d - 1], true, 3); yield return Wait(.2f); Shot($"page_intro{d}a"); yield return Wait(.9f); Shot($"page_intro{d}b"); yield return Wait(1.7f); Shot($"page_intro{d}c");
@@ -698,7 +698,7 @@ namespace Krotoboom.Tests
                 string n = $"card{l.Day:00}_";
                 _gm.DebugMatch(l, false, 7); _gm.DebugEndIntro(); _gm.HudCanvas.enabled = false;
                 _gm.DebugWeather(l.Day == 5 ? WeatherKind.Fog : l.Day == 9 ? WeatherKind.Snow : l.Day == 12 ? WeatherKind.Rain : WeatherKind.Clear);
-                float W = _gm.Map.Mask.Width, size = W * .5f / _gm.Cam.aspect, g = _gm.Map.Ground;
+                float W = _gm.Map.Mask.Width, size = (W * .5f - (l.Day == 13 ? 0 : _gm.Map.Side)) / _gm.Cam.aspect, g = _gm.Map.Ground;
                 _gm.DebugZoom(size, new Vector3(W * .5f, l.Day == 8 ? 1290 : l.Day == 6 ? 700 : g + size * .38f)); yield return Wait(1.6f); Shot(n + "w");
                 var v = views[l.Day - 1]; var w = _gm.SimWorld; int S = _gm.Map.Side;   // (the numbers count from the left end of the place itself)
                 _gm.DebugZoom(v.h, new Vector3(S + v.x, v.y)); yield return Wait(.3f); Shot(n + "0");
