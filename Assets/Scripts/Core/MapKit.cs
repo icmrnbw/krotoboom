@@ -153,8 +153,8 @@ namespace Krotoboom.Core
         }
         public int Crate(float x, float y, float size = 36f, byte mat = Mat.Wood) { int i = Box(mat, x - size / 2, y, x + size / 2, y + size); if (mat == Mat.Wood) Spec(i).Pic = "box"; return i; }
 
-        /// <summary>Bolts one piece to another; if that one breaks, this one comes off with everything bolted to it.</summary>
-        public int Bolt(int piece, int to) { var s = Spec(piece); s.JointTo = to; s.JointX = s.X; s.JointY = s.Y; return piece; }
+        /// <summary>Bolts one piece to another; if that one breaks, this one comes off with everything bolted to it, unless it is bolted to something else as well.</summary>
+        public int Bolt(int piece, int to, params int[] also) { var s = Spec(piece); s.JointTo = to; s.JointX = s.X; s.JointY = s.Y; if (also.Length > 0) s.Also = also; return piece; }
         public int Loose(int piece, float density = 0, float hp = 0) { var s = Spec(piece); s.Loose = true; if (density > 0) s.Density = density; if (hp > 0) s.Hp = hp; return piece; }
         /// <summary>A hinge between two pieces, or a piece and the ground (b = -1).</summary>
         public void Pin(int a, int b, float x, float y, float strength = 0) => M.Links.Add(new LinkSpec { A = a, B = b, X = x, Y = y, Strength = strength });

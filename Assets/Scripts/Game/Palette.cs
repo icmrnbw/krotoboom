@@ -40,6 +40,8 @@ namespace Krotoboom.Game
         public static readonly Palette Iron = Make("9c8a78", "443a38", "e8dcc0", "716257", "3a3230", "171314", "d8d2cc");
         /// <summary>Snow and steel.</summary>
         public static readonly Palette Frost = Make("9fb2bd", "44586a", "f3eedd", "6f8593", "384856", "141b23", "e6ecf2", "d8e8f4");
+        /// <summary>Above the clouds: a cold blue sky with the sunrise under it. City0 is the colour of the clouds.</summary>
+        public static readonly Palette Heights = Make("f2b26c", "36587c", "fff1c4", "d9a288", "8d6a78", "3a2c38", "efe7dd", "fff3e4", .24f);
         /// <summary>The last day.</summary>
         public static readonly Palette Blood = Make("d23a22", "4d0d12", "ffd16e", "8f2018", "430f10", "160a0b", "f0dcd2", "ffd2c8", .27f);
 

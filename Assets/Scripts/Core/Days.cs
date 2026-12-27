@@ -93,21 +93,28 @@ namespace Krotoboom.Core
             },
             new LevelDef
             {
-                Day = 13, Title = "Лунная ночь", Story = "Притяжения почти нет, ветра нет совсем, совести тоже. Снаряды летят вдвое дальше, кроты за ними.",
+                Day = 13, Title = "Высотные работы", Story = "Два крана, восемь тросов и ни одной страховки. Прораб велел вниз не смотреть.",
+                Won = "Стройка сдана. В облака.", Key = "day_high",
+                Build = Maps.Scaffolds, Look = "High", BlueHp = 95, Turns = 8, BotError = .046f, Hour = .3f, HourStep = .045f,
+                Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Windy }, MayLoseOne = true,
+            },
+            new LevelDef
+            {
+                Day = 14, Key = "day13", Title = "Лунная ночь", Story = "Притяжения почти нет, ветра нет совсем, совести тоже. Снаряды летят вдвое дальше, кроты за ними.",
                 Won = "Маленький шаг для крота, большой бабах для Луны.",
                 Build = Maps.Moon, Look = "Moon", BlueHp = 95, Turns = 10, BotError = .046f, Hour = .25f, HourStep = 0f, Music = "night", Event = DayEvent.Meteors,
                 Weather = new[] { WeatherKind.Clear }, MayLoseOne = true,
             },
             new LevelDef
             {
-                Day = 14, Title = "Крепость и фрегат", Story = "Лопух украл военный корабль. У нас каменные стены и плохое настроение.",
+                Day = 15, Key = "day14", Title = "Крепость и фрегат", Story = "Лопух украл военный корабль. У нас каменные стены и плохое настроение.",
                 Won = "Фрегат переведён в подводный флот.",
                 Build = Maps.Siege, Look = "Sea", BlueHp = 135, Turns = 6, BotError = .024f, Hour = .5f, HourStep = .05f,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy, WeatherKind.Rain, WeatherKind.Storm }, MayLoseOne = true,
             },
             new LevelDef
             {
-                Day = 15, Title = "Вулкан", Story = "Хвост построил замок на вулкане. Вулкан против. Мы за вулкан.",
+                Day = 16, Key = "day15", Title = "Вулкан", Story = "Хвост построил замок на вулкане. Вулкан против. Мы за вулкан.",
                 Won = "Карнавал окончен. Завтра начнём сначала.",
                 Build = Maps.Volcano, Look = "Blood", RedHp = 135, BlueHp = 85, BossHp = 140, Turns = 10, BotError = .055f, Hour = .52f, HourStep = .04f, Event = DayEvent.Eruption,
                 Weather = new[] { WeatherKind.Clear, WeatherKind.Windy }, MayLoseOne = true,
@@ -535,7 +542,7 @@ namespace Krotoboom.Core
             return k.Map.Widen();
         }
 
-        // ---------------- 13. the moon ----------------
+        // ---------------- 14. the moon ----------------
 
         public static GameMap Moon(int seed, LevelDef l)
         {
@@ -569,7 +576,7 @@ namespace Krotoboom.Core
             return k.Map.Widen();
         }
 
-        // ---------------- 14. the fortress and the frigate ----------------
+        // ---------------- 15. the fortress and the frigate ----------------
 
         public static GameMap Siege(int seed, LevelDef l)
         {
@@ -622,7 +629,7 @@ namespace Krotoboom.Core
             k.Trim(hull, 160);
         }
 
-        // ---------------- 15. the volcano ----------------
+        // ---------------- 16. the volcano ----------------
 
         public static GameMap Volcano(int seed, LevelDef l)
         {

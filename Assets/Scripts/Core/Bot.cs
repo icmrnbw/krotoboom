@@ -80,6 +80,7 @@ namespace Krotoboom.Core
         sealed class Pile { public readonly List<Block> Kegs = new List<Block>(); public float Worth; }
         readonly List<Pile> _piles = new List<Pile>();
         readonly List<Block> _hulls = new List<Block>();   // of the ships and floes the other side stands on
+        readonly List<(Block link, float worth)> _ropes = new List<(Block, float)>(); // cables that the other side hangs on
         readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
         float _worth = float.MinValue;                     // the best that any shot from here would do, likes aside
 
@@ -97,7 +98,7 @@ namespace Krotoboom.Core
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
             _drowns = new bool[w.Moles.Count, 2];
             foreach (var m in w.Moles) if (m.Alive) for (int s = 0; s < 2; s++) _drowns[m.Id, s] = w.WaterBeside(m, s == 0 ? -1 : 1);
-            FindPiles(); FindHulls();
+            FindPiles(); FindHulls(); FindRopes();
             if (day < 3) foreach (var p in _piles) p.Worth = Math.Min(p.Worth, 0f); // only keeps away from its own powder, has not thought of ours yet
         }
 
@@ -348,6 +349,9 @@ namespace Krotoboom.Core
                     if ((k.X - x) * (k.X - x) + (k.Y - y) * (k.Y - y) < radius * radius * 0.55f) { score += p.Worth; break; }
             foreach (var b in _hulls)
                 if ((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < (b.Radius * 0.7f + radius * 0.5f) * (b.Radius * 0.7f + radius * 0.5f)) { score += 11f; break; }
+            float rope = 0;
+            foreach (var (link, worth) in _ropes) if (worth > rope) rope = Math.Max(rope, worth * World.Share(link, x, y, radius, damage));
+            score += rope;
             // Blasting the way through to the enemy is worth a bit even without a hit.
             if (nearest < 1200f) score += 10f * (1f - nearest / 1200f) + (nearest < 220f ? 4f * (1f - nearest / 220f) : 0f);
             return score - Harm(x, y, radius, damage);
@@ -429,6 +433,19 @@ namespace Krotoboom.Core
                 bool foe = false, friend = false;
                 foreach (var m in _w.Moles) if (m.Alive && Math.Abs(m.X - b.X) < 380f && m.Y > b.Y) { if (m.Team == _me.Team) friend = true; else foe = true; }
                 if (foe && !friend) _hulls.Add(b);
+            }
+        }
+
+        /// <summary>The more a cable has to carry already, the sooner everything comes down with it.</summary>
+        void FindRopes()
+        {
+            foreach (var b in _w.Cables)
+            {
+                if (b.Broken) continue;
+                bool foe = false, friend = false;
+                foreach (var m in _w.Moles) if (m.Alive && Math.Abs(m.X - b.X) < 430f && m.Y < b.Y + 40f) { if (m.Team == _me.Team) friend = true; else foe = true; }
+                float strained = b.Pull / b.Holds;
+                if (foe && !friend) _ropes.Add((b, 12f + 62f * Math.Min(1f, strained * strained)));
             }
         }
 

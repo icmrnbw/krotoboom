@@ -62,6 +62,7 @@ namespace Krotoboom.Tests
                     case "edges": yield return Edges(parts.Length > 1 ? parts[1] : ""); break;
                     case "wet": yield return Wet(parts.Length > 1 ? parts[1] : ""); break;
                     case "posters": yield return Posters(); break;
+                    case "high": yield return High(parts.Length > 1 ? parts[1] : ""); break;
                     case "numbers": yield return Numbers(); break;
                     case "store": yield return Store(parts.Length > 1 ? parts[1] : ""); break;
                     case "postcards": yield return Postcards(parts.Length > 1 ? parts[1] : ""); break;
@@ -89,8 +90,8 @@ namespace Krotoboom.Tests
                 _rt = new RenderTexture(w, h, 24); _gm.Cam.targetTexture = _rt; Hud.TestInsets = new Vector2(hole, 0);
                 string n = $"shape{w}_";
                 _gm.DebugMenu(); yield return Real(.8f); Shot(n + "menu");
-                _gm.MenuView.ShowDays(); yield return Real(1.4f); Shot(n + "days"); _gm.MenuView.ShowCard(Campaign.Days[13]); yield return Real(.6f); Shot(n + "card");
-                _gm.DebugMatch(Campaign.Days[13], true, 3); yield return Real(1); Shot(n + "intro"); _gm.DebugEndIntro(); yield return Real(.7f); Shot(n + "turn");
+                _gm.MenuView.ShowDays(); yield return Real(1.4f); Shot(n + "days"); _gm.MenuView.ShowCard(Campaign.Days[14]); yield return Real(.6f); Shot(n + "card");
+                _gm.DebugMatch(Campaign.Days[14], true, 3); yield return Real(1); Shot(n + "intro"); _gm.DebugEndIntro(); yield return Real(.7f); Shot(n + "turn");
                 _gm.DebugDismissCurtain(); yield return Real(.8f); Shot(n + "play"); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Real(.3f); Shot(n + "arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
                 _gm.DebugPause(true); yield return Real(.1f); Shot(n + "pause"); _gm.DebugSettings(true); yield return Real(.1f); Shot(n + "settings"); _gm.DebugSettings(false); _gm.DebugPause(false);
                 var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5 }; r.Star[0] = r.Star[1] = true;
@@ -123,30 +124,30 @@ namespace Krotoboom.Tests
         IEnumerator Page()
         {
             var kept = new Dictionary<int, int>();
-            foreach (var l in Campaign.Days) { kept[l.Day] = Progress.Mask(l.Day); PlayerPrefs.DeleteKey("day" + l.Day); }
+            foreach (var l in Campaign.Days) { kept[l.Day] = Progress.Mask(l.Day); Progress.Forget(l.Day); }
             _gm.DebugMenu(); yield return Wait(.3f);
             _gm.MenuView.ShowDays(); yield return Wait(1.6f); Shot("page_new");
             int[] mask = { 7, 7, 3, 5, 1, 7 };
-            for (int i = 0; i < mask.Length; i++) PlayerPrefs.SetInt("day" + (i + 1), mask[i]);
+            for (int i = 0; i < mask.Length; i++) Progress.Set(i + 1, mask[i]);
             _gm.MenuView.ShowDays(); yield return Wait(.25f); Shot("page_pop"); yield return Wait(1.5f); Shot("page_half");
-            foreach (int d in new[] { 1, 7, 13, 14 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Wait(.5f); Shot($"page_card{d:00}"); }
-            foreach (int d in new[] { 14, 2 })
+            foreach (int d in new[] { 1, 7, 13, 14, 15 }) { _gm.MenuView.ShowCard(Campaign.Days[d - 1]); yield return Wait(.5f); Shot($"page_card{d:00}"); }
+            foreach (int d in new[] { 15, 2 })
             {
                 _gm.DebugMatch(Campaign.Days[d - 1], true, 3); yield return Wait(.2f); Shot($"page_intro{d}a"); yield return Wait(.9f); Shot($"page_intro{d}b"); yield return Wait(1.7f); Shot($"page_intro{d}c");
                 _gm.DebugEndIntro(); yield return Wait(.12f); Shot($"page_intro{d}d"); yield return Wait(.7f); Shot($"page_intro{d}e");
             }
             _gm.DebugDismissCurtain(); yield return Wait(.3f); _gm.DebugWeapon(WeaponType.Rocket, true); yield return Wait(.2f); Shot("page_arsenal"); _gm.DebugWeapon(WeaponType.Rocket, false);
             var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 5, First = true }; r.Star[0] = r.Star[2] = true;
-            PlayerPrefs.SetInt("day7", 5);
+            Progress.Set(7, 5);
             _gm.DebugResult(r); yield return Real(1.1f); Shot("page_result0"); yield return Real(1.6f); Shot("page_result1");
             _gm.MenuView.ShowNext(8);
             foreach (float t in new[] { .8f, .25f, .15f, .5f, .9f }) { yield return Real(t); Shot($"page_next{(int)(t * 100)}"); }
             _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[6], Turns = 5 }); yield return Real(2f); Shot("page_lost");
-            var e = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[14], Turns = 9 }; e.Star[0] = e.Star[1] = e.Star[2] = true;
+            var e = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[15], Turns = 9 }; e.Star[0] = e.Star[1] = e.Star[2] = true;
             _gm.DebugResult(e); yield return Real(2.4f); Shot("page_final");
             _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Turns = 7 }); yield return Real(1.4f); Shot("page_two");
             _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 7 }); yield return Real(1.4f); Shot("page_bot");
-            foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+            foreach (var k in kept) Progress.Set(k.Key, k.Value);
             _gm.DebugMenu(); yield return null;
         }
 
@@ -185,7 +186,7 @@ namespace Krotoboom.Tests
                 yield return Wait(.7f); Shot(n + "brought"); _gm.DebugDismissCurtain(); yield return Wait(.3f);
                 var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[8], Turns = 6 }; r.Star[0] = r.Star[1] = r.Star[2] = true;
                 _gm.DebugResult(r); yield return Real(2.4f); Shot(n + "won");
-                _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[14], Turns = 9 }); yield return Real(2f); Shot(n + "lost");
+                _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Level = Campaign.Days[15], Turns = 9 }); yield return Real(2f); Shot(n + "lost");
                 _gm.DebugResult(new MatchResult { Winner = 0, VsBot = false, Place = Campaign.Days[6], Turns = 6 }); yield return Real(2f); Shot(n + "free");
             }
             Settings.BotNerve = nerve; _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
@@ -294,7 +295,7 @@ namespace Krotoboom.Tests
                 _gm.SimWorld.Call(_gm.ActiveMole, WeaponType.AcidRain, foe.X);
                 yield return Watch("rain", foe.X, top - 60, 300, 1.6f, 2f, 2.4f, 3f, 4f, 7f, 12f);
             }
-            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 14 })
+            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 15 })
             {
                 if (!Want("oil") && !Want("oil" + d)) continue;
                 yield return Fresh(Campaign.Days[d - 1], false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; var o = _gm.Map.Oil[0];
@@ -303,7 +304,7 @@ namespace Krotoboom.Tests
                 w.Explode(o.X + 14, up, 50, 45, 1f, 2f);
                 yield return Watch($"oil{d:00}_", o.X, up + 60, 240, .1f, .3f, .6f, 1f, 1.6f, 2.4f, 4f, 8f);
             }
-            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 14 })
+            foreach (int d in new[] { 1, 3, 4, 5, 6, 10, 11, 15 })
             {
                 if (!Want("dig") && !Want("dig" + d)) continue;
                 yield return Fresh(Campaign.Days[d - 1], false, 4); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; var o = _gm.Map.Oil[0];
@@ -317,6 +318,47 @@ namespace Krotoboom.Tests
                 for (int i = 0; i < 12; i++) w.Pour(Liquid.Oil, m.X - 20 + i * 4, m.Y + 70 + i * 3, 0, 0);
                 yield return Watch("coat", m.X, m.Y + 40, 110, .1f, .3f, .6f, 1.2f); w.SetAlight(m); yield return Watch("torch", m.X, m.Y + 40, 110, .1f, .3f, .6f, 1.2f, 2f);
                 w.Fire(m, WeaponType.Soda, -.4f, 1, 0); yield return Watch("soda", m.X, m.Y + 40, 110, .2f, .6f, 1.4f);
+            }
+        }
+
+        /// <summary>The scaffolds above the clouds: by day, at dusk and at night, a cable cut, a scaffold and a crane coming down.</summary>
+        IEnumerator High(string only)
+        {
+            bool Want(string n) => only == "" || System.Array.IndexOf(only.Split('+'), n) >= 0;
+            var l = Campaign.Days[12];
+            if (Want("look"))
+            {
+                _gm.DebugMatch(l, false, 7); yield return Wait(.8f); Shot("high_intro"); yield return Fresh(l, false, 7); _gm.DebugFreezeTimer();
+                float W = _gm.Map.Mask.Width; int i = 0;
+                foreach (var hour in new[] { .3f, .52f, .75f })
+                {
+                    _gm.DebugDayTime(hour); yield return Wait(1.2f);
+                    foreach (var (n, x, y, h) in new[] { ("a", 1080f, 900f, 230f), ("b", 700f, 560f, 330f), ("c", 1250f, 330f, 300f), ("d", W * .5f, 800f, 780f), ("e", 900f, 1250f, 260f) }) { _gm.DebugZoom(h, new Vector3(x, y)); yield return Wait(.12f); Shot($"high_{i}{n}"); }
+                    i++;
+                }
+            }
+            IEnumerator Watch(string name, float x, float y, float size, params float[] at)
+            {
+                float t = 0;
+                foreach (float s in at)
+                {
+                    while (t < s) { yield return null; t += 1 / 60f; }
+                    _gm.DebugZoom(size, new Vector3(x, y)); Shot($"high_{name}{Mathf.RoundToInt(s * 100):0000}"); yield return null; t += 1 / 60f;
+                }
+            }
+            void Hit(World w, string pic, float x, float y) { Block best = null; float d = 1e9f; foreach (var b in w.Blocks) if (b.Pic == pic && !b.Broken) { float q = Mathf.Abs(b.X - x) + Mathf.Abs(b.Y - y); if (q < d) { d = q; best = b; } } if (best != null) w.Explode(best.X, best.Y, 60, 50, 1f, 2.2f); }
+            if (Want("cable"))
+            {
+                yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(); var w = _gm.SimWorld;
+                for (int n = 0; n < 3; n++) { Hit(w, "cable", 900, 1200); yield return Watch("cut" + n + "_", 1080, 1040, 330, .1f, .35f); yield return Wait(.6f); }
+                for (int n = 0; n < 3; n++) { Hit(w, "cable", 1026, 1200); yield return Wait(.4f); }
+                yield return Watch("fall", 1100, 700, 620, .1f, .8f, 1.6f, 2.6f, 3.6f, 5f, 7f, 9f);
+            }
+            if (Want("crane"))
+            {
+                yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(); var w = _gm.SimWorld;
+                for (int n = 0; n < 5; n++) { Hit(w, "mast", 580, 900); yield return Wait(.25f); }
+                yield return Watch("crane", 1000, 800, 720, .1f, .8f, 1.6f, 2.6f, 3.6f, 5f, 7f);
             }
         }
 
@@ -471,7 +513,7 @@ namespace Krotoboom.Tests
             {
                 (1100, 560, 270, 1010, 392, 46), (1200, 450, 340, 1160, 575, 50), (830, 505, 250, 0, 0, 0), (1150, 670, 370, 1300, 430, 50), (1020, 430, 280, 0, 0, 0),
                 (1200, 640, 380, 1200, 790, 50), (620, 560, 330, 745, 505, 50), (555, 1290, 560, 735, 1450, 85), (520, 440, 240, 670, 420, 46), (930, 500, 290, 718, 560, 60),
-                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
+                (1300, 610, 330, 0, 0, 0), (1950, 560, 420, 0, 0, 0), (1010, 960, 330, 1040, 1046, 50), (1445, 670, 300, 0, 0, 0), (2050, 640, 390, 1960, 485, 50), (1500, 720, 330, 0, 0, 0),
             };
             foreach (var l in Campaign.Days)
             {
@@ -488,7 +530,7 @@ namespace Krotoboom.Tests
                 else if (l.Event != DayEvent.None) w.Happen(l.Event, _gm.Map, 4);
                 else if (v.r > 0) w.Explode(S + v.bx, v.by, v.r, 50, 1f, 3f);
                 if (l.Day == 5) { yield return Wait(2.6f); w.Explode(S + 1075, 330, 40, 20, 1f, 2f); }
-                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 13 => 90, 15 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 13 => 14, 15 => 14, _ => 5 };
+                int first = l.Day switch { 3 => 60, 10 => 40, 11 => 30, 14 => 90, 16 => 60, _ => 4 }, step = l.Day switch { 3 => 12, 10 => 14, 11 => 30, 14 => 14, 16 => 14, _ => 5 };
                 for (int f = 0, i = 1; i <= 15; f++) { if (f == first + step * (i - 1)) Shot(n + i++); yield return null; }
                 _gm.HudCanvas.enabled = true;
             }
@@ -528,10 +570,10 @@ namespace Krotoboom.Tests
             }
             void Put(World w, int team, int n, float x, float y) { foreach (var m in w.Moles) if (m.Team == team && n-- == 0) { m.X = x; m.Y = y; m.VX = m.VY = 0; return; } }
             yield return Scene("towers", 8, .2f, new Vector3(S + 690, 1470, 300), w => { Put(w, 0, 0, S + 690, 1420); Put(w, 0, 1, S + 560, 1600); }, w => { w.Explode(S + 745, 1400, 85, 40, 1f, 6f); w.Explode(S + 700, 1290, 60, 40, 1f, 6f); }, 5, 5, 14);
-            yield return Scene("volcano", 15, .52f, new Vector3(S + 1500, 860, 330), w => { Put(w, 0, 0, S + 1300, 900); Put(w, 1, 0, S + 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
+            yield return Scene("volcano", 16, .52f, new Vector3(S + 1500, 860, 330), w => { Put(w, 0, 0, S + 1300, 900); Put(w, 1, 0, S + 1700, 900); }, w => w.Happen(DayEvent.Eruption, _gm.Map, 6), 60, 14, 14);
             yield return Scene("fair", 11, .74f, new Vector3(S + 1330, 620, 300), w => { Put(w, 0, 0, S + 1240, 380); Put(w, 1, 0, S + 1440, 380); }, w => w.Explode(S + 1500, 420, 60, 40, 1f, 5f), 4, 8, 20);
-            yield return Scene("moon", 13, .25f, new Vector3(S + 1445, 660, 320), w => { Put(w, 0, 0, S + 1200, 640); Put(w, 1, 0, S + 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, S + 1000, 1500, S + 1445, 760, 1.7f, .6f); }, 50, 8, 20);
-            yield return Scene("frigate", 14, .3f, new Vector3(S + 2010, 665, 330), null, w => { w.Explode(S + 1960, 485, 60, 40, 1f, 4f); w.Explode(S + 2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
+            yield return Scene("moon", 14, .25f, new Vector3(S + 1445, 660, 320), w => { Put(w, 0, 0, S + 1200, 640); Put(w, 1, 0, S + 1690, 640); }, w => { w.Happen(DayEvent.Meteors, _gm.Map, 4); w.Lob(WeaponType.Meteor, S + 1000, 1500, S + 1445, 760, 1.7f, .6f); }, 50, 8, 20);
+            yield return Scene("frigate", 15, .3f, new Vector3(S + 2010, 665, 330), null, w => { w.Explode(S + 1960, 485, 60, 40, 1f, 4f); w.Explode(S + 2160, 520, 50, 40, 1f, 4f); }, 4, 6, 12);
             yield return Scene("powder", 4, .45f, new Vector3(S + 1430, 620, 320), w => { Put(w, 0, 0, S + 1290, 700); Put(w, 1, 0, S + 1590, 400); }, w => w.Explode(S + 1300, 430, 50, 40, 1f, 3f), 4, 6, 14);
             if (Want("salvo"))
                 foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
@@ -555,11 +597,11 @@ namespace Krotoboom.Tests
                 var kept = new Dictionary<int, int>();
                 foreach (var l in Campaign.Days) kept[l.Day] = Progress.Mask(l.Day);
                 int[] mask = { 7, 7, 7, 3, 7, 5, 7, 7, 3 };
-                for (int i = 0; i < 15; i++) if (i < mask.Length) PlayerPrefs.SetInt("day" + (i + 1), mask[i]); else PlayerPrefs.DeleteKey("day" + (i + 1));
+                for (int i = 0; i < Campaign.Days.Length; i++) Progress.Set(i + 1, i < mask.Length ? mask[i] : 0);
                 _gm.DebugMenu(); yield return Real(.3f); _gm.MenuView.ShowDays(); yield return Real(2f); Shot("store_page0");
                 var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[8], Turns = 5, First = true }; r.Star[0] = r.Star[1] = r.Star[2] = true;
                 _gm.DebugResult(r); yield return Real(2.6f); Shot("store_result0");
-                foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+                foreach (var k in kept) Progress.Set(k.Key, k.Value);
             }
             _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
         }

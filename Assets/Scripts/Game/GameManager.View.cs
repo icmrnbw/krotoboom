@@ -25,16 +25,16 @@ namespace Krotoboom.Game
 
         static readonly Dictionary<string, Palette> Looks = new Dictionary<string, Palette>
         {
-            ["City"] = Palette.City, ["Powder"] = Palette.Powder, ["Sea"] = Palette.Sea, ["Swamp"] = Palette.Swamp, ["Hills"] = Palette.Hills, ["Iron"] = Palette.Iron, ["Frost"] = Palette.Frost, ["Blood"] = Palette.Blood, ["Moon"] = Palette.Lunar,
+            ["City"] = Palette.City, ["Powder"] = Palette.Powder, ["Sea"] = Palette.Sea, ["Swamp"] = Palette.Swamp, ["Hills"] = Palette.Hills, ["Iron"] = Palette.Iron, ["Frost"] = Palette.Frost, ["Blood"] = Palette.Blood, ["Moon"] = Palette.Lunar, ["High"] = Palette.Heights,
         };
 
         void BuildViews()
         {
             var look = Looks[Level?.Look ?? "City"];
             _scenery = new Scenery(_world, _root, _map, look, _setup.Seed);
-            _blocks = new BlocksView(_root);
+            _blocks = new BlocksView(_root) { Middle = _map.Mask.Width * .5f };
             foreach (var b in _world.Blocks) _blocks.Add(b);
-            _ground = new GroundView(_map.Mask, _root, _map.Water, look.Mud);
+            _ground = _map.Sky ? new GroundView(_map.Mask, _root, _map.Water - 130, look.Mud, "sheet_facade") : new GroundView(_map.Mask, _root, _map.Water, look.Mud);
             if (_map.Back != null) _ground.CaveWalls(_map.Back);
             _world.Dirty = DirtyRect.Empty;
             _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water, Lava = _map.Lava };
@@ -121,7 +121,7 @@ namespace Krotoboom.Game
                     v.Die();
                     if (m.Drowned) { Say(SunkWords(m), 3.4f); Seen(m.X, _world.WaterLevel + 46); if (_phase == Phase.Settle) _followUser = false; } // nobody is lost unseen
                 }
-                v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel);
+                v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel, _map.Sky);
                 return;
             }
             bool bye = _leaving.Contains(m), turn = active && !bye && (_phase == Phase.Play || _phase == Phase.Retreat || _phase == Phase.Settle && Time.time - _shotAt < 1.4f);
@@ -286,6 +286,7 @@ namespace Krotoboom.Game
             float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
             foreach (var s in _map.Mask.BlockSpecs) { x0 = Mathf.Min(x0, s.X); x1 = Mathf.Max(x1, s.X); if (s.Y > _map.Water - 40) y0 = Mathf.Min(y0, s.Y); y1 = Mathf.Max(y1, s.Y); }
             foreach (var m in _world.Moles) { x0 = Mathf.Min(x0, m.X); x1 = Mathf.Max(x1, m.X); y0 = Mathf.Min(y0, m.Y); y1 = Mathf.Max(y1, m.Y + 60); }
+            if (_map.Sky) y0 = Mathf.Min(y0, _map.Water);          // how high up it is
             float size = Mathf.Max((x1 - x0 + 420) * .5f / _cam.aspect, (y1 - y0) * .5f + 190);
             _cam.orthographicSize = size * (1.04f - .05f * Mathf.SmoothStep(0, 1, _introT / IntroTime));
             _at = new Vector2((x0 + x1) * .5f, (y0 + y1) * .5f + size * .02f);
@@ -513,7 +514,8 @@ namespace Krotoboom.Game
             foreach (var p in _world.Projectiles) if (p.Type is WeaponType.Dynamite or WeaponType.Grenade or WeaponType.Rat or WeaponType.Molotov) { fuse = true; break; }
             Sound.I.FuseLevel = fuse ? 1f : 0f;
             float wet = _menu.Open ? 0 : OpenWater();
-            Sound.I.WavesLevel = _map.Lava ? 0 : wet; Sound.I.LavaLevel = _map.Lava ? wet : 0;
+            Sound.I.WavesLevel = _map.Lava || _map.Sky ? 0 : wet; Sound.I.LavaLevel = _map.Lava ? wet : 0;
+            if (_map.Sky && !_menu.Open) Sound.I.WindLevel = Mathf.Max(Sound.I.WindLevel, .42f);
             int sec = Mathf.CeilToInt(_timer);
             if (_phase == Phase.Play && !BotTurn && sec <= 5 && sec > 0 && sec != _lastTickSecond) Sound.Ui("tick", .8f);
             _lastTickSecond = sec;

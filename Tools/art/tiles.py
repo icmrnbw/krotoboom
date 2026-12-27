@@ -135,6 +135,63 @@ def ground():
     return t.sheet(.52, .46)
 
 
+def facade():
+    """The wall of a skyscraper: rows of windows, some lit, some knocked in, some boarded up. 1024 x 512, a storey is 64 high."""
+    t = Tile(1024, 512, 13, cell=40)
+    t.base('#a08d7c', '#84705f', .75)
+    r = random.Random(17)
+    CW, CH = 64, 64
+    for j in range(8):          # ledges between the storeys
+        y = j * CH
+        t.shift(P((0, y + 1), (1024, y + 1), (1024, y + 5), (0, y + 5)), .17)
+        t.shift(P((0, y - 5 + (512 if j == 0 else 0)), (1024, y - 5 + (512 if j == 0 else 0)), (1024, y - .5 + (512 if j == 0 else 0)), (0, y - .5 + (512 if j == 0 else 0))), -.26)
+        t.ink_line(1.5, (0, y), (1024, y))
+    for i in range(16):         # pillars
+        x = i * CW
+        t.shift(P((x - 4.5, 0), (x - 1, 0), (x - 1, 512), (x - 4.5, 512)), .12)
+        t.shift(P((x + 1.5, 0), (x + 6, 0), (x + 6, 512), (x + 1.5, 512)), -.2)
+        for a in (x, 1024) if i == 0 else (x,):
+            t.ink_line(1.1, (a, 0), (a, 512))
+    for j in range(8):
+        for i in range(16):
+            x, y = i * CW + 13, j * CH + 13
+            w, h = 39, 38
+            k = r.random()
+            lit = k < .13
+            t.part(P((x - 2.6, y - 2.6), (x + w + 2.6, y - 2.6), (x + w + 2.6, y + h + 2.6), (x - 2.6, y + h + 2.6)), '#c3b199', 1.6, ow=1.2, tex=.7)
+            t.part(P((x, y), (x + w, y), (x + w, y + h), (x, y + h)), '#ffc85e' if lit else r.choice(('#46535c', '#3b464f', '#55626a')), 3, ow=1.1, tex=.45, bump=.5, bias=.22 if lit else 0)
+            if not lit:
+                a = r.uniform(3, 15)
+                for q, z in ((0, 5.5), (9.5, 2.2)):
+                    t.flat(P((x + a + q, y + 2), (x + a + q + z, y + 2), (x + a + q + z + 14, y + h - 2), (x + a + q + 14, y + h - 2)), '#8fa2a6', .5)
+            for q in (1, 2):
+                t.ink_line(1.7, (x + w * q / 3, y), (x + w * q / 3, y + h))
+            t.ink_line(1.5, (x, y + h * .62), (x + w, y + h * .62))
+            if lit and r.random() < .6:     # somebody is still in the office
+                m = x + r.uniform(12, 27)
+                t.flat(SM((m - 7, y + .5), (m - 6.4, y + 10), (m - 4, y + 13), (m - 4, y + 19), (m, y + 22), (m + 4, y + 19), (m + 4, y + 13), (m + 6.4, y + 10), (m + 7, y + .5)), INK)
+            elif .13 <= k < .27:            # knocked in
+                m, n = x + r.uniform(12, 26), y + r.uniform(12, 25)
+                t.flat(P(*[(max(x + 1, min(x + w - 1, m + q * math.cos(a * .5236))), max(y + 1, min(y + h - 1, n + q * math.sin(a * .5236)))) for a, q in ((a, r.uniform(5, 9) if a % 2 else r.uniform(11, 17)) for a in range(12))]), INK)
+            elif .27 <= k < .35:            # boarded up
+                for a, b in (((x - 3, y + 6), (x + w + 3, y + 14)), ((x - 3, y + 30), (x + w + 3, y + 22))):
+                    t.part(LN(7, a, b), '#a8835c', 1.8, ow=1.2, tex=1)
+                    for c in (.06, .94):
+                        t.flat(EL(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c, 1.1, 1.1), INK)
+            t.part(P((x - 5, y - 5.6), (x + w + 5, y - 5.6), (x + w + 5, y - 2.2), (x - 5, y - 2.2)), '#d8c6ac', 1.2, ow=1.1, tex=.6)
+            if r.random() < .3:             # rain and soot run down from the sill
+                for q in range(r.randint(1, 3)):
+                    a = x + r.uniform(2, w - 2)
+                    t.shift(P((a - 1.6, y - 6), (a + 1.6, y - 6), (a + .5, max(j * CH + 1, y - r.uniform(9, 13))), (a - .5, max(j * CH + 1, y - 12))), -.3)
+    for i in range(70):         # chips and hairlines
+        x, y = r.uniform(0, 1024), r.uniform(0, 512)
+        p = [(0, 0)]
+        for k in range(r.randint(2, 3)):
+            p.append((p[-1][0] + r.uniform(-4, 4), p[-1][1] - r.uniform(2, 5)))
+        t.wrapped(lambda: t.ink_line(.8, *p), x, y, 24)
+    return t.sheet(.4, .36)
+
+
 def masonry():
     """Rough stone blocks: the hill's rocks and the towers' foundations."""
     t = Tile(256, 256, 11)
@@ -317,4 +374,4 @@ def marks(path):
     Image.fromarray((np.clip(np.dstack([crack, g, b, a]), 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(path, optimize=True)
 
 
-ALL = dict(ground=ground, masonry=masonry, brick=brick, wood=wood, concrete=lambda: concrete(0), rconcrete=lambda: concrete(1), steel=steel, straw=straw, glass=glass, ice=ice)
+ALL = dict(ground=ground, facade=facade, masonry=masonry, brick=brick, wood=wood, concrete=lambda: concrete(0), rconcrete=lambda: concrete(1), steel=steel, straw=straw, glass=glass, ice=ice)

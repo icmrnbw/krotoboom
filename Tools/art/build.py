@@ -134,7 +134,7 @@ def render(job):
     elif what == 'place':
         # world pixels; the origin is the middle of the block it covers (or of the thing itself)
         fn, q = props.PLACES[a[0]]
-        r = drawn(fn, (-q, -q, q, q), 1 / WORLD, {'lava': 1.3, 'meteor': 1.3, 'wheel': 1.3, 'earth': 4, 'boulder': 3, 'sail0': 3, 'sail1': 3, 'chute': 3}.get(a[0], 4))
+        r = drawn(fn, (-q, -q, q, q), 1 / WORLD, {'lava': 1.3, 'meteor': 1.3, 'wheel': 1.3, 'earth': 4, 'boulder': 3, 'sail0': 3, 'sail1': 3, 'chute': 3, 'mast': 3, 'arm': 3, 'net0': 3, 'net1': 3, 'wisp0': 2, 'wisp1': 2}.get(a[0], 4))
     elif what == 'grass':
         r = drawn(lambda cv: props.grass(cv, *a), (-20, -4, 20, 18), 1 / WORLD, 4)
     elif what == 'shade':
@@ -272,6 +272,15 @@ def tile(n):
 def backdrop(n):
     k = 1.6
     G, L = '#a8a8a8', '#d8d8d8'
+    if n == 'front_sky':
+        a, w = bg.sky(2560, 420, k, 11)
+        save(a, n)
+        cnt, lab = cv2.connectedComponents((w > 90).astype(np.uint8))
+        keep = np.random.default_rng(6).random(cnt) < .5
+        keep[0] = False
+        w = np.where(cv2.dilate(keep[lab].astype(np.uint8), np.ones((3, 3))) > 0, w, 0)
+        save(np.dstack([np.full(w.shape + (3,), 255, np.uint8), w]), n + '_lit')
+        return n
     if n == 'city0':
         f = bg.city(2560, 420, k, 3, 120, (60, 190), (60, 150), .35, (24, 30))
     elif n == 'city1':
@@ -347,6 +356,34 @@ def lava():
     save(cv.out(4), 'water_lava')
 
 
+def clouds():
+    """A strip of the sea of clouds seen from close by, 512 x 128 units: banks of bubbles one before the other. Tiles sideways."""
+    a = tiles.Tile(512, 128, 23, cell=34)
+    t = Cv(1536, 128, a.S)                          # three copies side by side: the middle one has no seams
+    t.n, t.f, t.dot = (np.tile(q, (1, 3)) for q in (a.n, a.f, a.dot))
+    r = np.random.default_rng(31)
+    for base, amp, lo, hi, col, bias in ((74, 9, 15, 25, '#d9cdbf', -.10), (47, 7, 18, 29, '#eadfce', -.02), (17, 5, 20, 32, '#f6ecdc', .05)):
+        ph = r.uniform(0, 6.28, 2)
+        y = lambda x: base + amp * math.sin(x / 512 * 6.2832 * 2 + ph[0]) + amp * .6 * math.sin(x / 512 * 6.2832 * 5 + ph[1])
+        x, bank = 0., []
+        while x < 500:
+            q = r.uniform(lo, hi)
+            bank.append((x, y(x), q * 1.14, q))
+            if r.random() < .4:
+                bank.append((x + r.uniform(-.6, .6) * q, y(x) + q * .8, q * .62, q * .58))
+            x += q * r.uniform(1.05, 1.5)
+        body = [EL(a + d, b, u, v) for a, b, u, v in bank for d in (0, 512, 1024, 1536)] + [P((-30, -30), (1566, -30), (1566, base - 4), (-30, base - 4))]
+        t.part(body, col, 11, tex=.55, ow=2.2, bias=bias, bump=1.15)
+        for a, b, u, v in bank:                 # the pen goes round some of the bubbles inside
+            if r.random() < .6:
+                t0, n = r.uniform(-.1, .5), r.uniform(.5, 1.0)
+                for d in (0, 512, 1024):
+                    t.flat(LN(1.7, *[(a + d + u * .8 * math.cos(t0 + n * i / 7), b - 1 + v * .8 * math.sin(t0 + n * i / 7)) for i in range(8)]), INK, .85)
+    a = t.out(2)[:, 1024:2048]
+    a[-6:] = (246, 236, 220, 255)                    # plain below: the game fills the rest of the picture with it
+    save(a, 'water_sky')
+
+
 def sky():
     """Paper specks over the sky, 512 x 512 units, tileable; and the disc's craters."""
     r = np.random.default_rng(12)
@@ -371,8 +408,8 @@ def main():
         if not only or 'tiles' in only:
             list(ex.map(tile, tiles.ALL))
         if not only or 'bg' in only:
-            list(ex.map(backdrop, ('city0', 'city1', 'front', 'front_moon', 'front_fair', 'airship')))
-            water(); lava(); sky(); tiles.marks(os.path.join(OUT, 'marks.png'))
+            list(ex.map(backdrop, ('city0', 'city1', 'front', 'front_moon', 'front_fair', 'front_sky', 'airship')))
+            water(); lava(); clouds(); sky(); tiles.marks(os.path.join(OUT, 'marks.png'))
     for at in sorted({q[0] for q in done}):
         A, sp = pack([q for q in done if q[0] == at], WIDTH[at])
         Image.fromarray(A, 'RGBA').save(os.path.join(OUT, at + '.png'), optimize=True)

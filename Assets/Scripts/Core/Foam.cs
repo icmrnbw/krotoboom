@@ -48,7 +48,7 @@ namespace Krotoboom.Core
                 float d = Distance(hit, x, y, out nx, out ny);
                 x += nx * (r * 0.5f - d); y += ny * (r * 0.5f - d);
             }
-            else if (y <= WaterLevel + 2) { nx = 0; ny = 1; y = WaterLevel + r * 0.7f; }
+            else if (y <= WaterLevel + 2 && !Abyss) { nx = 0; ny = 1; y = WaterLevel + r * 0.7f; }
             else
             {
                 Mask.Normal(x, y, 6, out nx, out ny);
@@ -262,7 +262,7 @@ namespace Krotoboom.Core
                 // The weight comes on softly, or a mole bobbing on a springy bridge would shake it to pieces.
                 b.Bearing += (b.Standing - b.Bearing) * 0.12f;
                 float lift = 0, deep = WaterLevel - (b.Y - b.Radius);
-                if (deep > 0) { float f = Math.Min(1f, deep / (2f * b.Radius)); lift = b.Area * f * f * (3f - 2f * f); }
+                if (deep > 0 && !Abyss) { float f = Math.Min(1f, deep / (2f * b.Radius)); lift = b.Area * f * f * (3f - 2f * f); }
                 b.Load = b.Bearing - lift;
                 if (Math.Abs(b.Load - b.LoadSent) < 3f) continue;
                 b.LoadSent = b.Load;

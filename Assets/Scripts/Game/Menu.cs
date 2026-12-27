@@ -22,11 +22,15 @@ namespace Krotoboom.Game
     /// <summary>Stars earned in the campaign, kept between launches. Every star is a goal of its own and stays once it is won.</summary>
     public static class Progress
     {
-        static string Key(int day) => "day" + day;
+        static string Key(int day) => Campaign.Days[day - 1].Key ?? "day" + day;
         public static int Mask(int day) => PlayerPrefs.GetInt(Key(day), 0);
         public static int Stars(int day) { int m = Mask(day); return (m & 1) + (m >> 1 & 1) + (m >> 2 & 1); }
         public static bool Won(int day) => (Mask(day) & 1) != 0;
-        public static bool Open(int day) => day <= 1 || Won(day - 1);
+        /// <summary>A day opens with the victory on the one before. One that has been won stays open, whatever has been put in front of it since.</summary>
+        public static bool Open(int day) => day <= 1 || Won(day - 1) || Won(day);
+        public static void Forget(int day) => PlayerPrefs.DeleteKey(Key(day));
+        /// <summary>For tests and pictures: the stars of a day just so.</summary>
+        public static void Set(int day, int mask) { if (mask == 0) Forget(day); else PlayerPrefs.SetInt(Key(day), mask); }
         public static int Total { get { int n = 0; foreach (var l in Campaign.Days) n += Stars(l.Day); return n; } }
 
         public static int Save(int day, bool[] star)
@@ -40,7 +44,7 @@ namespace Krotoboom.Game
         /// <summary>Forgets every star and lets the hand show again how to play.</summary>
         public static void Reset()
         {
-            foreach (var l in Campaign.Days) PlayerPrefs.DeleteKey(Key(l.Day));
+            foreach (var l in Campaign.Days) Forget(l.Day);
             Coach.Forget(); PlayerPrefs.Save();
         }
     }

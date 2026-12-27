@@ -30,6 +30,8 @@ namespace Krotoboom.Core
             Mat.Steel => 1.6f, Mat.Concrete => 2.4f, Mat.RConcrete => 3.0f, Mat.Stone => 2.0f, Mat.Dirt => 0.5f, _ => 1f,
         };
 
+        const float CableResist = 3f;
+
         // ---------------- blaster ----------------
 
         /// <summary>Hand blaster: a straight beam that burns through until its energy runs out.</summary>
@@ -46,7 +48,7 @@ namespace Krotoboom.Core
         public void OrbitalStrike(Mole caller, float targetX)
         {
             float top = Mask.Height + 60;
-            float end = Beam(targetX, top, 0, -1, 150f, top - WaterLevel + 20, 9, 14f, 60f, -1);
+            float end = Beam(targetX, top, 0, -1, 150f, top - WaterLevel + 20, 9, 14f, 60f, -1, clear: 0);
             float ey = top - end;
             Beams.Add(new BeamEvent { X0 = targetX, Y0 = top, X1 = targetX, Y1 = ey, Width = 3f, Type = WeaponType.Orbital });
             Explode(targetX, Math.Max(ey, WaterLevel - 4), 45, 30, 0.8f, 2f);
@@ -57,7 +59,7 @@ namespace Krotoboom.Core
         /// returns the length it reached.
         /// </summary>
         float Beam(float x0, float y0, float dx, float dy, float energy, float maxLen, int carveR, float blockDmg, float moleDmg, int ownerId,
-                   float knock = 160f, float shove = 60f, bool burns = true)
+                   float knock = 160f, float shove = 60f, bool burns = true, float clear = Clear)
         {
             float e = energy;
             var hitMoles = new HashSet<int>();
@@ -81,12 +83,13 @@ namespace Krotoboom.Core
                         Dirty.Add(c); GroundDirty.Add(c);
                     }
                 }
-                var b = BlockAt(x, y, 0);
+                var b = BlockAt(x, y, 0, d > clear);
                 if (b != null)
                 {
-                    e -= BeamResist(b.Mat);
+                    bool cable = b.Holds > 0;                          // twisted steel: tough, and it eats up the bullet
+                    e -= BeamResist(b.Mat) * (cable ? CableResist : 1f);
                     hitBlocks.TryGetValue(b, out float acc);
-                    hitBlocks[b] = acc + blockDmg * k;
+                    hitBlocks[b] = acc + blockDmg * k * (cable ? 0.75f : 1f);
                 }
                 foreach (var m in Moles)
                 {

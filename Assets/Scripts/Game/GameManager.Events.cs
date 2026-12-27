@@ -25,7 +25,7 @@ namespace Krotoboom.Game
         Color DirtAt(float x, float y)
         {
             byte t = Mat.Type(_world.Mask.Get((int)x, (int)y));
-            if (t == Mat.Dirt) return Color.Lerp(Comic.Mud, Color.white, .12f) * _scenery.Now.Mud;
+            if (t == Mat.Dirt) return _map.Sky ? Comic.Hex("a08d7c") : Color.Lerp(Comic.Mud, Color.white, .12f) * _scenery.Now.Mud;
             if (t == Mat.Stone) return Comic.Hex("8d867a");
             Block near = null; float best = 60 * 60;
             foreach (var b in _world.Blocks)
@@ -68,6 +68,7 @@ namespace Krotoboom.Game
 
             foreach (var s in w.Splashes)
             {
+                if (_map.Sky) { _vfx.IntoTheClouds(s.X, s.Size); if (s.Size >= 1) Sound.At("falling", new Vector2(s.X, w.WaterLevel), .55f + .1f * s.Size, .1f, .5f); continue; }
                 _vfx.Splash(s.X, s.Size); Sound.At("splash", new Vector2(s.X, w.WaterLevel), .5f + .4f * s.Size, .1f, .06f);
                 if (s.Size >= 1) _vfx.Word("plyuh", s.X, w.WaterLevel + 60 + 20 * s.Size, 26 + 8 * s.Size, s.Size >= 2 ? 2 : 1);
             }
@@ -86,6 +87,8 @@ namespace Krotoboom.Game
 
             foreach (var b in w.Breaks) Broken(b);
             w.Breaks.Clear();
+            foreach (var f in w.Frays) { _vfx.Sparks(f.X, f.Y, 3, 210, 10); Sound.At("fray", new Vector2(f.X, f.Y), .5f, .18f, .16f); }
+            w.Frays.Clear();
 
             foreach (var l in w.Lightnings)
             {
@@ -224,6 +227,12 @@ namespace Krotoboom.Game
         void Broken(BreakEvent b)
         {
             var at = new Vector2(b.X, b.Y); var c = BlocksView.Bits(b.Mat); float r = Mathf.Sqrt(b.Size);
+            if (b.Pic == "cable")
+            {
+                Seen(b.X, b.Y - 120); _vfx.Sparks(b.X, b.Y, 18, 420, 17); _vfx.Splinters(b.X, b.Y, 4, c, 260, 16); _vfx.Word("tren", b.X, b.Y + 44, 46, 3);
+                _light.Flash(at, 210, new Color(1f, .8f, .45f), .25f, 1.3f); _vfx.Shake = Mathf.Max(_vfx.Shake, .4f); Sound.At("snap", at, 1f, .08f, .1f); Sound.Vibrate(60, .6f);
+                return;
+            }
             string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Ice => "break_ice", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
             if (b.Size > 900) Noticed(b.X, b.Y);

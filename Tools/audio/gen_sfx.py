@@ -507,6 +507,29 @@ def _(i):
     y = tv(r.n(s), np.interp(t, [0, .06, .3, s], [300, 2600, 900, 400]), .8) * e * 1.8 + crackle(r, s, 60, 900, 7000) * .5 * np.interp(t, [0, .1, .3, s], [0, .3, 1, .1])
     return cut(sat(norm(mix(y, (sat(sine(125 - 14 * i, 48, .5, .5) * dec(.5, .12, .02), 2.4), 0, .9)), 1), 1.8) * .92)
 
+# ------------------------------------------------------------------ above the clouds
+
+@sound('snap', 'snap_2')
+def _(i):
+    """A steel cable parts: a crack, a deep twang, and the end whips away."""
+    r = R(901 + i); s = 1.25; t = T(s); f0 = (74, 61)[i]
+    tw = sum(np.sin(TAU * f0 * k * t * (1 + .05 * np.exp(-t / .06)) + k) * np.exp(-t / (.42 / k ** .75)) / k ** .8 for k in range(1, 18)) * (1 + .5 * np.sin(TAU * (19 + 4 * i) * t) * np.exp(-t / .3))
+    whip = tv(r.n(.5), np.interp(T(.5), [0, .16, .5], [900, 5200, 700]), 3, 'band') * bell(.5, .36, .2)
+    return cut(hills(norm(sat(mix((hp(r.n(.05), 1500) * dec(.05, .006, .0001), 0, 1.7), (sat(sine(240, 70, .2, .4) * dec(.2, .045), 2.5), 0, .8), (tw, .004, .42), (whip, .05, 1.2), (iron(.9, 520 + 90 * i, .16, 902 + i, 1.0), .01, .3)), 1.7), .92), ((.2, .16, 1500), (.44, .08, 900)), .3))
+@sound('fray', 'fray_2', 'fray_3')
+def _(i):
+    """One strand of it gives way: a ping and a groan."""
+    r = R(911 + i); s = .5; f = np.interp(T(s), [0, .12, s], [310 + 40 * i, 420 + 50 * i, 250]) * (1 + .09 * np.clip(lp(r.n(s), 36) / .05, -1.5, 1.5))
+    gr = tv(sat(np.sin(TAU * np.cumsum(f) / SR), 7), np.interp(T(s), [0, .2, s], [1100, 2500, 900]), 3.2, 'band') * swell(s, .03, .3)
+    return cut(norm(mix((modes(.4, [(2100 + 370 * i, .07, 1), (3460 + 500 * i, .05, .7), (5900, .03, .5)]), 0, .7), (hp(r.n(.02), 3000) * dec(.02, .003, .0001), 0, .9), (gr, .02, .5)), .7))
+@sound('falling')
+def _(i):
+    """Somebody goes down through the clouds: a whistle that gets smaller, and very far below a thud."""
+    r = R(921); s = 1.7; t = T(s); f = np.interp(t, [0, .12, s], [1250, 1500, 300]) * (1 + .012 * np.sin(TAU * 7 * t))
+    w = (np.sin(TAU * np.cumsum(f) / SR) + .25 * np.sin(TAU * np.cumsum(2 * f) / SR) + tv(r.n(s), f, 9, 'band') * .8) * np.interp(t, [0, .1, .5, s], [0, 1, .7, .05])
+    th = lp(blast(922, .7, 60, 1500, .12, 10, .2, 2.4, .8), 900)
+    return cut(norm(mix((lp(w, 4200), 0, .8), (th, 1.95, .5), (lp(grains(r, .5, 22, 300, 1500, .01), 1400), 2.05, .16)), .8), .002)
+
 LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):
     f, i = BANK[name]; x = np.asarray(f(i), float); assert np.isfinite(x).all(), name

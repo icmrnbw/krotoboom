@@ -280,7 +280,7 @@ namespace Krotoboom.Core
                 float into = dx * nx + dy * ny;
                 if (into < 0) { dx -= into * nx; dy -= into * ny; }
             }
-            if (y < WaterLevel + 2f && d.Kind == Liquid.Oil) { y += Math.Min(1.5f, (WaterLevel + 2f - y) * 0.25f); if (on == InAir) { on = OnWater; nx = 0; ny = 1; } }
+            if (y < WaterLevel + 2f && d.Kind == Liquid.Oil && !Abyss) { y += Math.Min(1.5f, (WaterLevel + 2f - y) * 0.25f); if (on == InAir) { on = OnWater; nx = 0; ny = 1; } }
             float vx = x - x0, vy = y - y0;
             if (on != InAir && on != OnWater)
             {

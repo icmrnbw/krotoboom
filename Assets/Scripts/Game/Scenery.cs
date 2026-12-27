@@ -16,7 +16,7 @@ namespace Krotoboom.Game
         readonly Transform _root;
         readonly Material _skyMat;
         readonly Transform _sky;
-        readonly SpriteMesh _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs;
+        readonly SpriteMesh _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs, _wisps;
         readonly Spr _disc = Comic.Get("disc"), _ember = Comic.Get("ember");
         readonly float _ground;
         Vector2 _drift;
@@ -42,22 +42,26 @@ namespace Krotoboom.Game
             _skyMat = Comic.NewMaterial("ComicSky");
             _sky = ScreenQuad("Sky", _root, _skyMat, Order.Sky);
             _stars = New("Stars", "fx", Order.Sky + 1);
-            _city0 = New("City far", "city0", Order.City0); _lit0 = New("Windows far", "city0_lit", Order.City0 + 0);
+            string far = map.Sky ? map.Horizon : "city0";
+            _city0 = New("City far", far, Order.City0); _lit0 = New("Windows far", far + "_lit", Order.City0 + 0);
             _smoke = New("Smoke columns", "fx", Order.Smoke);
             _ship = New("Airship", "airship", Order.Airship);
             _city1 = New("City near", "city1", Order.City1); _lit1 = New("Windows near", "city1_lit", Order.City1 + 0);
             _front = New("Horizon", map.Horizon, Order.Front);
-            if (Fair) _litFront = New("Bulbs far", "front_fair_lit", Order.Front + 0);
+            if (Fair || map.Sky) _litFront = New("Lights far", map.Horizon + "_lit", Order.Front + 0);
+            if (map.Sky) _wisps = New("Wisps", "world", Order.Shade - 1);
             _globe = New("Earth", "world", Order.Sky + 2); _bulbs = New("Bulbs", "fx", Order.Things + 0);
             _specks = New("Ash", "specks", Order.Specks);
-            string sea = map.Lava ? "water_lava" : "water";
+            string sea = map.Lava ? "water_lava" : map.Sky ? "water_sky" : "water";
             _waterBack = New("Water back", sea, Order.Shade - 2); _waterFront = New("Water front", sea, Order.Water);
             _shade = New("Shade", "world", Order.Shade); _back = New("Furniture", "world", Order.PropsBack); _grass = New("Grass", "world", Order.Grass); _fore = New("Things in front", "world", Order.PropsFront);
+            foreach (var lit in new[] { _lit0, _lit1, _litFront }) if (lit != null) lit.Go.transform.localPosition = new Vector3(0, 0, -.01f);    // same order as its walls: a hair nearer
             _rnd = new System.Random(seed);
             for (int i = 0; i < 90; i++) _starAt.Add(new Vector3((float)_rnd.NextDouble(), Mathf.Sqrt((float)_rnd.NextDouble()), (float)_rnd.NextDouble()));
             Plant();
             Furnish();
             if (Fair) HangBulbs();
+            if (map.Sky) Beacons();
         }
 
         SpriteMesh New(string name, string tex, int order) => new SpriteMesh(name, _root, Comic.Mat(tex), order);
@@ -85,7 +89,7 @@ namespace Krotoboom.Game
 
         public void Destroy()
         {
-            foreach (var m in new[] { _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs }) m?.Destroy();
+            foreach (var m in new[] { _city0, _city1, _front, _lit0, _lit1, _smoke, _ship, _specks, _stars, _waterBack, _waterFront, _shade, _back, _grass, _fore, _litFront, _globe, _bulbs, _wisps }) m?.Destroy();
             UnityEngine.Object.Destroy(_skyMat);
         }
 
@@ -128,7 +132,12 @@ namespace Krotoboom.Game
                 Band(_city0, _lit0, at, ay, .86f, 12, s, 120, Now.City0);
                 Band(_city1, _lit1, at, ay, .72f, -10, s * .97f, 110, Now.City1);
             }
-            Band(_front, _litFront, at, ay, .58f, -26, sf, 70, Now.Front);
+            if (_map.Sky)
+            {   // the same towers twice: small ones in the haze, big ones before them
+                Band(_city0, _lit0, at, ay, .84f, 30, s * .62f, 120, Color.Lerp(Now.City0, Now.Low, .5f), .847f);
+                Band(_front, _litFront, at, ay, .66f, -58, sf * 1.1f, 70, Now.City0, .847f);
+            }
+            else Band(_front, _litFront, at, ay, .58f, -26, sf, 70, Now.Front);
             _city0.Flush(); _city1.Flush(); _lit0.Flush(); _lit1.Flush(); _front.Flush(); _litFront?.Flush();
             Smoke(at, ay, t, s);
             Globe(at, ay, w, h, t);
@@ -142,22 +151,22 @@ namespace Krotoboom.Game
             if (!_map.Space) _specks.Rect(_view.xMin, _view.yMin, _view.xMax, _view.yMax, u0, v0, u0 + _view.width / grain, v0 + _view.height / grain, Color.Lerp(new Color(1, 1, 1, _noCity ? .7f : 1), new Color(.62f, .68f, .92f, _noCity ? .5f : .75f), Night));
             _specks.Flush();
 
-            Water(t);
+            if (_map.Sky) Clouds(dt, t, at, ay); else Water(t);
             Ground(dt, t);
             Rooms(dt, t);
-            Bulbs(t);
+            if (_map.Sky) Blink(t); else Bulbs(t);
         }
 
         /// <summary>Where a layer of the panorama begins that moves along with a part k of the camera.</summary>
         float Far(Vector2 at, float k) => (at.x - _map.Side) * k + _map.Side + 311;
 
-        /// <summary>One layer of the panorama: repeats sideways, solid below.</summary>
-        void Band(SpriteMesh m, SpriteMesh lit, Vector2 at, float ay, float k, float d, float s, float line, Color c)
+        /// <summary>One layer of the panorama: repeats sideways, solid below. c: what the plain part of the picture, drawn in this shade of white, looks like.</summary>
+        void Band(SpriteMesh m, SpriteMesh lit, Vector2 at, float ay, float k, float d, float s, float line, Color c, float white = .66f)
         {
             const float period = 2560f, tall = 420f;
             float baseY = _ground + d + ay * k, y0 = baseY - line * s, y1 = y0 + tall * s, off = Far(at, k);
             if (y0 > _view.yMax) y1 = y0;
-            Color32 tint = new Color(Mathf.Min(1, c.r / .66f), Mathf.Min(1, c.g / .66f), Mathf.Min(1, c.b / .66f), 1);
+            Color32 tint = new Color(Mathf.Min(1, c.r / white), Mathf.Min(1, c.g / white), Mathf.Min(1, c.b / white), 1);
             float u0 = (_view.xMin - off) / (period * s), u1 = (_view.xMax - off) / (period * s);
             m.Rect(_view.xMin, y0, _view.xMax, y1, u0, 0, u1, Comic.BandV, tint);
             if (y0 > _view.yMin) m.Rect(_view.xMin, _view.yMin - 10, _view.xMax, y0 + .5f, 0, .004f, 0, .004f, tint);
@@ -316,7 +325,7 @@ namespace Krotoboom.Game
         void Airship(Vector2 at, float ay, float t, float s)
         {
             _ship.Clear();
-            if (!_noCity || Fair)
+            if (!_noCity || Fair || _map.Sky)
             {
                 const float k = .9f;
                 float lap = 5200 * s, x = at.x * k + _w.Mask.Width * (1 - k) * .5f + ((t * 9 * s + 900) % lap) - lap * .5f, y = _ground + 330 * s + ay * k + Mathf.Sin(t * .3f) * 8;
@@ -349,6 +358,85 @@ namespace Krotoboom.Game
             if (_map.Lava && Night + Dusk > .05f && L > _view.yMin - 200)
                 for (float x = Mathf.Floor(x0 / 190) * 190; x < x1 + 190; x += 190) Glows.Add(new Glow { At = new Vector2(x, L - 10), R = 250, C = LavaHot, I = .8f + .1f * Mathf.Sin(t * 2 + x) });
             _waterBack.Flush(); _waterFront.Flush();
+        }
+
+        // ---------------- above the clouds ----------------
+
+        /// <summary>One bank of the sea of clouds: its crest at this height, solid below. k: how much of the camera's way it goes along with.</summary>
+        void Bank(SpriteMesh m, Vector2 at, float crest, float s, float k, float drift, Color c)
+        {
+            float wide = 512 * s, y0 = crest - 100 * s, off = Far(at, k) + drift;
+            if (crest + 28 * s < _view.yMin) { m.Rect(_view.xMin, _view.yMin - 10, _view.xMax, Mathf.Max(_view.yMin - 10, y0), 0, .01f, 0, .01f, c); return; }
+            if (y0 > _view.yMax) return;
+            m.Rect(_view.xMin, y0, _view.xMax, y0 + 128 * s, (_view.xMin - off) / wide, 0, (_view.xMax - off) / wide, 1, c);
+            if (y0 > _view.yMin) m.Rect(_view.xMin, _view.yMin - 10, _view.xMax, y0 + .5f, 0, .01f, 0, .01f, c);
+        }
+
+        readonly Spr[] _wisp = new Spr[2];
+        /// <summary>Clouds from the horizon to right before our eyes, and small ones that the wind carries past the cranes.</summary>
+        void Clouds(float dt, float t, Vector2 at, float ay)
+        {
+            _waterBack.Clear(); _waterFront.Clear(); _wisps.Clear();
+            _blown += dt * (9 + _w.Wind * 11);
+            float L = _w.WaterLevel;
+            Color near = Color.Lerp(Now.Water, Now.Low, .16f + .3f * Dusk), far = Color.Lerp(near, Now.City0, .75f);
+            near.a = far.a = 1;
+            Bank(_waterBack, at, L + 150 + ay * .30f, .72f, .36f, _blown * .5f + 90, Color.Lerp(far, near, .1f));
+            Bank(_waterBack, at, L + 92 + ay * .12f + 3 * Mathf.Sin(t * .31f), 1.05f, .16f, _blown * .8f + 400, Color.Lerp(far, near, .5f));
+            Bank(_waterFront, at, L + 46 + 4 * Mathf.Sin(t * .37f + 1), 1.35f, 0, _blown * 1.1f, Color.Lerp(far, near, .85f));
+            Bank(_waterFront, at, L - 34 - ay * .06f + 5 * Mathf.Sin(t * .29f + 2), 1.8f, -.12f, _blown * 1.6f + 700, near);
+            _waterBack.Flush(); _waterFront.Flush();
+            for (int i = 0; i < 7; i++)
+            {
+                float k = .55f - i % 3 * .16f, z = (.62f + i % 3 * .24f) * (1 + .13f * Mathf.Sin(i * 5)), span = _w.Mask.Width + 1400;
+                float x = Far(at, k) + Mathf.Repeat(i * 733 + _blown * (1.2f + i % 3 * .5f), span) - 900, y = _ground + 190 + i * 397 % 900 + ay * k * .5f + 5 * Mathf.Sin(t * .4f + i);
+                if (x < _view.xMin - 140 || x > _view.xMax + 140 || y < _view.yMin - 60 || y > _view.yMax + 60) continue;
+                _wisps.Add(_wisp[i % 2] ??= Comic.Get("wisp" + i % 2), x, y, 0, i % 4 < 2 ? z : -z, z, Color.Lerp(far, near, .2f + i % 3 * .3f));
+            }
+            _wisps.Flush();
+        }
+        float _blown;
+
+        /// <summary>Red lamps on the tips of the cranes, so that no airship runs into them.</summary>
+        void Beacons()
+        {
+            foreach (var hub in _w.Blocks)
+            {
+                if (hub.Pic != "slew") continue;
+                Block top = null, left = null, right = null;
+                foreach (var b in _w.Blocks)
+                {
+                    if (Mathf.Abs(b.X - hub.X) > 1000 || b.Sway > 0) continue;
+                    if (b.Pic == null && b.Mat == Mat.Steel && Mathf.Abs(b.X - hub.X) < 40 && (top == null || b.Y > top.Y)) top = b;
+                    if (b.Pic != "arm") continue;
+                    if (left == null || b.X < left.X) left = b;
+                    if (right == null || b.X > right.X) right = b;
+                }
+                foreach (var b in new[] { top, left, right })
+                {
+                    if (b == null) continue;
+                    int at = 0; float best = float.MinValue;
+                    for (int i = 0; i < b.Verts.Length; i++) { b.World(i, out float x, out float y); float q = y + (b == left ? -x * .1f : b == right ? x * .1f : 0); if (q > best) { best = q; at = i; } }
+                    _bulbAt.Add(new Bulb { B = b, X = b.Verts[at].x, Y = b.Verts[at].y + (b == top ? 1 : 3), N = _bulbAt.Count });
+                }
+            }
+        }
+
+        void Blink(float t)
+        {
+            _bulbs.Clear();
+            for (int i = _bulbAt.Count - 1; i >= 0; i--)
+            {
+                var q = _bulbAt[i]; var b = q.B;
+                if (b.Broken) { _bulbAt.RemoveAt(i); continue; }
+                float x = b.X + q.X * b.C - q.Y * b.S, y = b.Y + q.X * b.S + q.Y * b.C;
+                bool on = Mathf.Repeat(t * .62f + q.N * .37f, 1) < .3f;
+                if (on) Glows.Add(new Glow { At = new Vector2(x, y), R = 130, C = Comic.Red, I = 1f });
+                if (x < _view.xMin || x > _view.xMax || y < _view.yMin || y > _view.yMax) continue;
+                _bulbs.Add(_disc, x, y, 0, 12, 12, Comic.Ink); _bulbs.Add(_disc, x, y, 0, 8.6f, 8.6f, on ? Comic.Hex("ff5a42") : Comic.Hex("6d1c18"));
+                if (on) _bulbs.Add(_disc, x - 1, y + 1.2f, 0, 3.6f, 3.6f, Comic.Cream);
+            }
+            _bulbs.Flush();
         }
 
         // ---------------- on the ground ----------------
@@ -445,7 +533,7 @@ namespace Krotoboom.Game
 
         void Furnish()
         {
-            string[] floor = { "prop_table", "prop_stool", "prop_bunk", "prop_stove", "prop_shelf", "prop_radioset", "prop_crate", "prop_ammo", "prop_barrel", "prop_crate" };
+            string[] floor = { "prop_table", "prop_stool", "prop_bunk", "prop_stove", "prop_shelf", "prop_radioset", "prop_crate", "prop_ammo", "prop_barrel", "prop_crate" }, site = { "prop_bucket", "prop_tools", "prop_cone", "prop_helmet", "prop_crate", "prop_bucket", "prop_tools" };
             var used = new Dictionary<string, int>();
             // Each team flies its flag on the highest thing around it.
             Block[] roof = new Block[2]; float[] home = new float[2]; var many = new int[2];
@@ -458,15 +546,15 @@ namespace Krotoboom.Game
                 float w = x1 - x0, h = y1 - y0;
                 if (Fair && b.Loose) continue;       // the big wheel
                 int side = Mathf.Abs(b.X - home[0]) < Mathf.Abs(b.X - home[1]) ? 0 : 1;
-                if ((!b.Background || b.Loose) && b.Verts.Length <= 4 && Mathf.Abs(b.X - home[side]) < 480 && (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f)) roof[side] = b;
+                if ((!b.Background || b.Loose || _map.Sky) && b.Holds == 0 && b.Verts.Length <= 4 && Mathf.Abs(b.X - home[side]) < (_map.Sky ? 700 : 480) && (roof[side] == null || y1 > roof[side].Y + roof[side].Radius * .5f)) roof[side] = b;
                 if (!b.Background && h >= 90 && w <= 44 && b.Verts.Length == 4) Wedge(b, x0, y0, x1, y1);
                 if (b.Layer != BlockLayer.Beam || w < h * 3 || w < 80 || b.Verts.Length != 4) continue;
-                bool attic = !Covered(b.X, y1 + 60);
-                int n = attic ? 0 : w > 220 ? 1 + _rnd.Next(3) : 1 + _rnd.Next(2);
+                bool attic = !Covered(b.X, y1 + 60), hung = b.Sway > 0;         // on a scaffold lies what builders leave behind
+                int n = hung ? 1 + _rnd.Next(2) : attic ? 0 : w > 220 ? 1 + _rnd.Next(3) : 1 + _rnd.Next(2);
                 float px = x0 + 26;
                 for (int i = 0; i < n; i++)
                 {
-                    string name = floor[_rnd.Next(floor.Length)];
+                    string name = hung ? site[_rnd.Next(site.Length)] : floor[_rnd.Next(floor.Length)];
                     used.TryGetValue(name, out int c); if (c > 2) continue; used[name] = c + 1;
                     var s = Comic.Get(name);
                     float x = Rnd(px, Mathf.Min(x1 - 26, px + (w - 50) / n * 1.1f)); px = x + s.W * .7f + 8;
@@ -484,7 +572,7 @@ namespace Krotoboom.Game
                 // The flag stands on the highest corner.
                 float bx = b.X, by = float.MinValue;
                 for (int j = 0; j < b.Verts.Length; j++) { b.World(j, out float vx, out float vy); if (vy > by + .5f) { by = vy; bx = vx; } }
-                if (b.Verts.Length == 4) bx = b.X;
+                if (b.Verts.Length == 4 && !_map.Sky) bx = b.X;
                 _items.Add(new Item { S = Comic.Get("prop_pole"), B = b, X = bx - b.X, Y = by - b.Y - 8, Pole = true });
                 _items.Add(new Item { S = Comic.Get("red_flag0"), Frames = Comic.Set(i == 0 ? "red_flag" : "blue_flag", 3), B = b, X = bx - b.X, Y = by - b.Y + 44, KX = 1, Flag = true, Phase = i * 1.7f });
             }

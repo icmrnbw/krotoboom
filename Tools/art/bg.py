@@ -237,6 +237,91 @@ def fair(W, Hh, px, seed, base):
     return f
 
 
+def puffs(f, r, base, amp, rad, step, k=(1, 2, 4)):
+    """A bank of cloud: bubbles strung along a wavy line, solid below."""
+    ph = [r.uniform(0, 6.28) for _ in k]
+    y = lambda x: base + amp * sum(math.sin(q * x / f.W * 6.2832 + p) / (i + 1) for i, (q, p) in enumerate(zip(k, ph)))
+    f.solid((0, -5), *[(f.W * i / 160, y(f.W * i / 160)) for i in range(161)], (f.W, -5))
+    x = 0
+    while x < f.W:
+        q = r.uniform(*rad)
+        f.solid(*[(x + q * 1.12 * math.cos(t), y(x) + q * .25 + q * math.sin(t)) for t in np.linspace(0, 6.283, 28)])
+        if r.random() < .3:             # a bubble on the bubble
+            z = q * r.uniform(.5, .75)
+            a = x + r.uniform(-.5, .5) * q
+            f.solid(*[(a + z * math.cos(t), y(x) + q * .95 + z * math.sin(t)) for t in np.linspace(0, 6.283, 22)])
+        x += q * r.uniform(*step)
+
+
+def sky(W, Hh, px, seed):
+    """High above the city: the tops of skyscrapers and of their cranes stick out of a sea of clouds. Returns the picture and its lit windows."""
+    f = Flat(W, Hh, px)
+    r = random.Random(seed)
+    def panes(x0, y0, x1, y1, cw=9, ch=13, some=.6):
+        n, m = int((x1 - x0 - 6) / cw), int((y1 - y0 - 6) / ch)
+        ox = x0 + (x1 - x0 - n * cw) / 2
+        for i in range(n):
+            for j in range(m):
+                if r.random() < some:
+                    a, b = ox + i * cw + 2, y1 - 8 - (j + 1) * ch
+                    f.window((a, b), (a + cw - 4, b), (a + cw - 4, b + ch - 6), (a, b + ch - 6))
+    def block(x, w, h, some=.6):
+        f.solid((x, 0), (x + w, 0), (x + w, h), (x, h)); panes(x, 100, x + w, h, some=some)
+    def crane(x, y, h, arm, back, s):
+        f.line(6, (x, y), (x, y + h)); f.line(2, (x - 6, y), (x - 6, y + h)); f.line(2, (x + 6, y), (x + 6, y + h))
+        f.line(5, (x - s * back, y + h), (x + s * arm, y + h)); f.line(2, (x + s * 4, y + h + 9), (x + s * arm * .96, y + h + 5))
+        for i in range(int(arm // 12)):
+            f.line(1.6, (x + s * i * 12, y + h), (x + s * (i * 12 + 6), y + h + 8)); f.line(1.6, (x + s * (i * 12 + 6), y + h + 8), (x + s * (i * 12 + 12), y + h))
+        f.line(3, (x, y + h), (x, y + h + 30)); f.line(1.6, (x, y + h + 29), (x + s * arm * .7, y + h + 6)); f.line(1.6, (x, y + h + 29), (x - s * back * .9, y + h + 2))
+        f.solid((x - s * back - 9, y + h - 15), (x - s * back + 9, y + h - 15), (x - s * back + 9, y + h + 2), (x - s * back - 9, y + h + 2))
+        a = x + s * arm * r.uniform(.5, .85)
+        f.line(1.6, (a, y + h), (a, y + h - r.uniform(26, 50)))
+    def mast(x, y, h):
+        f.line(4, (x, y), (x, y + h * .55)); f.line(2, (x, y + h * .5), (x, y + h))
+        for q in (.3, .5):
+            f.line(1.8, (x - 8, y + h * q), (x + 8, y + h * q))
+    # a stepped tower with a spire
+    block(130, 118, 236); block(146, 86, 276); block(160, 58, 306); f.solid((166, 304), (212, 304), (192, 340), (186, 340)); mast(189, 334, 76)
+    # a shell still being built, with its crane
+    block(520, 104, 214, .2)
+    for i in range(5):
+        f.line(4, (522 + i * 25, 210), (522 + i * 25, 272 - 14 * (i % 2)))
+    for q in (232, 254):
+        f.line(4, (520, q), (624, q))
+    crane(604, 212, 128, 150, 52, -1)
+    # a slab with a tank on its roof
+    block(880, 150, 198); f.line(3, (906, 196), (906, 222)); f.line(3, (938, 196), (938, 222)); f.solid((900, 220), (944, 220), (944, 248), (922, 262), (900, 248)); mast(1000, 196, 96); block(960, 28, 214, 0)
+    # twins with a bridge between them
+    block(1300, 62, 300); block(1412, 62, 284); f.line(9, (1360, 236), (1414, 236)); f.solid((1300, 298), (1362, 298), (1331, 330)); f.solid((1412, 282), (1474, 282), (1443, 314)); mast(1331, 326, 50)
+    # a tower with its corner shot away
+    f.solid((1770, 0), (1888, 0), (1888, 196), (1874, 204), (1868, 226), (1850, 222), (1842, 250), (1822, 246), (1816, 268), (1770, 268)); panes(1770, 100, 1866, 232, some=.5); mast(1788, 266, 44)
+    f.cut((1800, 178), (1812, 190), (1826, 184), (1836, 170), (1826, 158), (1808, 160))
+    # a needle, and another crane
+    block(2190, 76, 252); f.solid((2196, 250), (2260, 250), (2240, 288), (2216, 288)); mast(2228, 286, 110)
+    block(2350, 120, 178, .4); crane(2392, 176, 112, 128, 44, 1)
+    far = Flat(W, Hh, px); puffs(far, r, 126, 17, (15, 34), (1.0, 1.5))
+    near = Flat(W, Hh, px); puffs(near, r, 66, 13, (22, 44), (1.0, 1.4))
+    def rim(m, d):
+        """Light from the upper left: what sticks out when the shape is moved down and to the right."""
+        a, b = int(d * f.k * .55), int(d * f.k)
+        q = np.roll(m, a, 1)
+        q = np.vstack([np.zeros((b, m.shape[1]), np.uint8), q[:-b]])
+        return cv2.subtract(m, q)
+    size = (int(round(W * px)), int(round(Hh * px)))
+    g = lambda m: (cv2.resize(m, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255)[..., None]
+    rgb, al = np.zeros(size[::-1] + (3,), np.float32), np.zeros(size[::-1] + (1,), np.float32)
+    def lay(m, col):
+        nonlocal rgb, al
+        a = g(m); rgb = rgb * (1 - a) + H(col) * a; al = al * (1 - a) + a
+    win = cv2.min(f.win, f.al)
+    lay(f.al, '#4a464d'); lay(win, '#716c75')
+    lay(far.al, '#bcbcbc'); lay(rim(far.al, 7), '#e4e4e4')
+    lay(near.al, '#d8d8d8'); lay(rim(near.al, 9), '#ffffff')
+    pic = np.dstack([np.where(al > 1 / 512, rgb / np.maximum(al, 1e-4), H('#4a464d')), al])
+    keep = cv2.subtract(cv2.subtract(win, far.al), near.al)
+    return (np.clip(pic, 0, 1) * 255 + .5).astype(np.uint8), (g(keep)[..., 0] * 255 + .5).astype(np.uint8)
+
+
 def airship(px):
     """Sharp-nosed patrol airship heading left; pivot in the middle."""
     f = Flat(230, 90, px)

@@ -71,7 +71,7 @@ namespace Krotoboom.Tests
                 float end = Time.unscaledTime + 1.6f; while (Time.unscaledTime < end) yield return null;
                 if (draw) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_end.png"));
             }
-            foreach (var k in kept) if (k.Value == 0) PlayerPrefs.DeleteKey("day" + k.Key); else PlayerPrefs.SetInt("day" + k.Key, k.Value);
+            foreach (var k in kept) Progress.Set(k.Key, k.Value);
             Application.logMessageReceived -= log;
             foreach (var w in warnings) TestContext.WriteLine($"warning x{w.Value}: {w.Key}");
             Time.captureFramerate = 0; Coach.Off = false; gm.Cam.targetTexture = null; gm.Cam.enabled = true; canvas.renderMode = RenderMode.ScreenSpaceOverlay;

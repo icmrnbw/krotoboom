@@ -26,6 +26,7 @@ namespace Krotoboom.Game
         readonly Mesh _quad;
         readonly Material _proto;
         readonly Color _mud;
+        readonly string _sheet;
 
         /// <summary>One square. Deep in the ground it has no map of its own: it shares one that says "solid".</summary>
         sealed class Chunk { public Texture2D Field; public Material Mat; public MeshRenderer Sr; }
@@ -47,9 +48,10 @@ namespace Krotoboom.Game
         /// <summary>Is the whole picture up to date?</summary>
         public bool Ready => _queue.Count == 0 && _busy.Count == 0;
 
-        public GroundView(TerrainMask mask, Transform parent, float waterLevel, Color mud)
+        /// <param name="sheet">What the soft part of the ground looks like: mud, or the wall of a skyscraper.</param>
+        public GroundView(TerrainMask mask, Transform parent, float waterLevel, Color mud, string sheet = "sheet_ground")
         {
-            _mask = mask; _mud = mud;
+            _mask = mask; _mud = mud; _sheet = sheet;
             _root = new GameObject("Ground").transform;
             _root.SetParent(parent, false);
             _cx = (mask.Width + Size - 1) / Size; _cy = (mask.Height + Size - 1) / Size;
@@ -92,10 +94,10 @@ namespace Krotoboom.Game
         }
         readonly List<(Texture2D, Material, Mesh)> _beyond = new List<(Texture2D, Material, Mesh)>();
 
-        static Material NewMaterial(float water, Color mud)
+        Material NewMaterial(float water, Color mud)
         {
             var m = Comic.NewMaterial("ComicGround");
-            m.mainTexture = Comic.Tex("sheet_ground");
+            m.mainTexture = Comic.Tex(_sheet);
             m.SetTexture("_Stone", Comic.Tex("sheet_masonry"));
             m.SetTexture("_Marks", Comic.Tex("marks"));
             m.SetVector("_Water", new Vector4(water, 1, 1, 1));

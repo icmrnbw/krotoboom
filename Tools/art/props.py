@@ -545,6 +545,174 @@ def earth(cv):
         cv.flat(EL(x, y, 1.6, 1.6), '#ffe9a8')
 
 
+# ---------------- the building site above the clouds ----------------
+
+CRANE = '#e0a02c'
+
+
+def girder(cv, x0, y0, x1, y1, w=4.6):
+    """One bar of a crane's lattice."""
+    cv.part(LN(w, (x0, y0), (x1, y1)), CRANE, 1.5, tex=.9, ow=1.5, rust=C['rust'])
+
+
+def mast(cv):
+    """A section of a crane's mast, 56 x 157."""
+    w, h = 25.4, 78.4
+    for a, b in ((-h + 5, -26), (-26, 26), (26, h - 5)):        # crosses
+        girder(cv, -w + 3, a, w - 3, b, 3.6)
+        girder(cv, -w + 3, b, w - 3, a, 3.6)
+    for y in (-26, 26):
+        girder(cv, -w, y, w, y, 4)
+    for x in (-w, w):
+        girder(cv, x, -h, x, h, 5.6)
+    for y in (-h + 3, h - 3):
+        cv.part(P((-28, y - 3.4), (28, y - 3.4), (28, y + 3.4), (-28, y + 3.4)), CRANE, 2, tex=.8, ow=1.5, rust=C['rust'])
+        for x in (-20, -7, 7, 20):
+            cv.flat(EL(x, y, 1.2, 1.2), INK)
+
+
+def arm(cv):
+    """A section of a crane's arm, 166 x 36: a thick chord below, a thin one above, a zigzag between them."""
+    w, h, n = 83, 18, 5
+    for i in range(n):
+        a = -w + 2 + (2 * w - 4) * i / n
+        b = a + (2 * w - 4) / n
+        m = (a + b) / 2
+        girder(cv, a, -h + 5, m, h - 4, 3.2)
+        girder(cv, m, h - 4, b, -h + 5, 3.2)
+    girder(cv, -w, h - 3.4, w, h - 3.4, 4.6)
+    cv.part(P((-w, -h), (w, -h), (w, -h + 8), (-w, -h + 8)), CRANE, 2.4, tex=.9, ow=1.6, rust=C['rust'])
+    for i in range(n + 1):
+        cv.flat(EL(-w + 5 + (2 * w - 10) * i / n, -h + 4, 1.3, 1.3), INK)
+    for x in (-w + 2.6, w - 2.6):
+        girder(cv, x, -h + 2, x, h - 2, 4)
+
+
+def slew(cv):
+    """Where the arm turns on the mast: a housing with a ring under it, 72 x 42."""
+    cv.part(P((-34, -21), (34, -21), (34, -12), (-34, -12)), C['steel'], 2.6, tex=1, ow=1.6, rust=C['rust'])
+    for i in range(9):
+        cv.flat(LN(1.6, (-30 + i * 7.5, -20), (-30 + i * 7.5, -13)), INK, .9)
+    cv.part(P((-36, -12), (36, -12), (31, 21), (-31, 21)), CRANE, 5, tex=1, ow=1.8, rust=C['rust'])
+    for x in (-26, 26):
+        cv.flat(EL(x, 14, 1.5, 1.5), INK); cv.flat(EL(x * 1.06, -6, 1.5, 1.5), INK)
+    cv.part(P((-17, -5), (17, -5), (15, 14), (-15, 14)), C['near'], 1.6, tex=.6, ow=1.2)
+    skull(cv, 0, 3.4, .52)
+
+
+def crane_cab(cv):
+    """The driver's cabin, 58 x 60: a big window, a door, nobody inside."""
+    cv.part(P((-27, -29), (20, -29), (28, -8), (28, 29), (-27, 29)), CRANE, 6, tex=1, ow=1.9, rust=C['rust'])
+    cv.part(P((-1, -17), (16, -17), (22.5, -5), (22.5, 21), (-1, 21)), '#55656c', 3, tex=.5, ow=1.5, bump=.6)
+    cv.flat(P((5, -15), (9, -15), (19, 18), (14, 18)), '#a9bcbe', .65)
+    cv.flat(LN(1.8, (9, -17), (12, 21)), INK)
+    cv.part(P((-22, -24), (-6, -24), (-6, 21), (-22, 21)), '#c98a24', 2.4, tex=1, ow=1.3)
+    cv.part(P((-19, 0), (-9, 0), (-9, 17), (-19, 17)), '#46535c', 1.6, tex=.4, ow=1.1)
+    cv.flat(LN(2, (-9.6, -7), (-9.6, -12)), INK)
+    cv.part(P((-30, 27), (30, 27), (28, 32), (-28, 32)), C['steel'], 1.6, tex=.9, ow=1.4, rust=C['rust'])
+
+
+def net(cv, k):
+    """Netting on a scaffold, 114 x 124: green, dusty, torn, tied to the tubes at its corners."""
+    r = random.Random(40 + k)
+    w, h = 56, 61
+    n = 7
+    L = [(-w + 3.4 * math.sin(i * 1.7 + k), h - 2 * h * i / n) for i in range(n + 1)]
+    R = [(w + 3.4 * math.sin(i * 1.9 + 2 * k), h - 2 * h * i / n) for i in range(n + 1)]
+    B = [(-w + 2 * w * i / 8, -h + 7 * abs(math.sin(math.pi * i / 4)) + r.uniform(-1.5, 2)) for i in range(1, 8)]
+    T = [(w - 2 * w * i / 8, h - 5 * abs(math.sin(math.pi * i / 4))) for i in range(1, 8)]
+    cv.part(('p', np.array(L + B + R[::-1] + T)), '#6f8a4e' if k == 0 else '#c9702e', 9, tex=1.0, ow=1.9, bump=.62)
+    for i in range(1, 12):              # the mesh
+        x = -w + 2 * w * i / 12
+        cv.flat(LN(.8, *[(x + 3.4 * math.sin(j * 1.8 + k), h - 2 * h * j / n) for j in range(n + 1)]), INK, .42, clip=True)
+    for j in range(1, 13):
+        y = h - 2 * h * j / 13
+        cv.flat(LN(.8, *[(-w + 2 * w * i / 8, y + 2.6 * math.sin(i * 1.3 + j)) for i in range(9)]), INK, .42, clip=True)
+    if k == 0:
+        for x, y, q in ((-20, -14, 11), (27, 22, 8)):
+            cv.flat(P(*[(x + q * r.uniform(.6, 1.35) * math.cos(a * .7), y + q * r.uniform(.6, 1.35) * math.sin(a * .7)) for a in range(9)]), INK, .93, clip=True)
+    else:
+        with cv.push(move(0, 0) @ rot(-7)):
+            cv.part(P((-33, -13), (33, -13), (33, 14), (-33, 14)), C['bone'], 2, tex=.7, ow=1.6)
+            for q in range(5):
+                a = -33 + q * 15
+                cv.flat(P((a, -13), (a + 7, -13), (a + 13, -8), (a + 6, -8)), INK, clip=True)
+            skull(cv, -20, 3.4, .5, INK)
+            cv.flat(LN(3.4, (-6, 7.5), (27, 7.5)), INK); cv.flat(LN(3.4, (-6, 1), (18, 1)), INK)
+    for x in (-w + 2, w - 2):
+        for y in (h - 3, -h + 5):
+            cv.part(EL(x, y, 2.6, 2.6), C['cloth'], .8, ow=1.1)
+
+
+def cable(cv, k):
+    """A piece of steel rope, 8 x 66: whole, frayed (1), hanging by a few strands (2)."""
+    r = random.Random(70 + k)
+    h, w = 34, (6.6, 5.2, 3.0)[k]
+    n = 12
+    m = lambda t: 1 if k == 0 else 1 - (.35 if k == 1 else .5) * math.exp(-((t - .5) / .16) ** 2)
+    pts = [(-w / 2 * m(i / n), -h + 2 * h * i / n) for i in range(n + 1)] + [(w / 2 * m(i / n), -h + 2 * h * i / n) for i in range(n, -1, -1)]
+    if k:                               # broken strands curl away
+        for i in range(5 if k == 1 else 9):
+            y, s = r.uniform(-15, 15), r.choice((-1, 1))
+            q = r.uniform(5, 10)
+            z = 1 if r.random() < .5 else -1
+            c = [(s * (w * .3 + q * t), y + z * q * (1.7 * t - 1.5 * t ** 3)) for t in np.linspace(0, 1.1, 8)]
+            cv.flat(LN(2.4, *c), INK); cv.flat(LN(1.1, *c), '#c9c2b4')
+    cv.part(('p', np.array(pts)), '#aaa396', 2.4, tex=.7, ow=1.5, bump=1.2, rust=C['rust'] if k else None)
+    for i in range(17):
+        y = -h + 2 * h * i / 16
+        cv.flat(LN(1.1, (-w * .5, y - 1.6), (w * .5, y + 2.2)), INK, .85, clip=True)
+
+
+def wisp(cv, k):
+    """A small cloud that drifts past, about 230 x 70."""
+    r = random.Random(90 + k)
+    n = 7
+    b = [EL(-88 + 176 * i / (n - 1), 4 + 6 * r.random(), 24 + 8 * r.random(), (13, 21, 27, 31, 26, 20, 13)[(i + k) % 7 if k else i] * r.uniform(.85, 1.1)) for i in range(n)]
+    cv.part(b + [EL(0, -6, 112, 12)], '#f3e8d8', 11, tex=.5, ow=2.4, bias=.03, bump=1.1)
+    for i in range(1, n - 1):
+        if r.random() < .75:
+            x, y, u, v = -88 + 176 * i / (n - 1), 7, 20, 17
+            t0 = r.uniform(-.1, .5)
+            cv.flat(LN(1.8, *[(x + u * math.cos(t0 + .14 * j), y + v * math.sin(t0 + .14 * j)) for j in range(7)]), INK, .85, clip=True)
+
+
+def bucket(cv):
+    """A bucket of mortar with a trowel in it."""
+    cv.part(LN(3, (4, 20), (13, 36)), '#a8835c', 1, ow=1.2)
+    cv.part(P((-11, 0), (11, 0), (14, 24), (-14, 24)), C['steel'], 5, tex=1, ow=1.6, rust=C['rust'])
+    cv.part(EL(0, 24, 14, 4), '#bdb4a2', 1.4, tex=1, ow=1.4)
+    cv.part(SM((-13, 24), (-9, 14), (-6, 22), (-3, 17), (0, 24)), '#bdb4a2', 1.2, tex=.9, ow=1)
+    cv.flat(LN(1.6, *[(-14 * math.cos(t), 24 + 15 * math.sin(t)) for t in np.linspace(.35, 2.2, 9)]), INK)
+
+
+def tools(cv):
+    """A box of tools: a hammer and a spanner look out."""
+    cv.part(LN(3, (-9, 12), (-15, 33)), '#a8835c', 1, ow=1.2)
+    cv.part(P((-23, 30), (-8, 34), (-9, 40), (-24, 36)), C['steel'], 1.6, ow=1.4, rust=C['rust'])
+    cv.part(LN(4, (8, 12), (15, 32)), C['steel'], 1.2, ow=1.2)
+    cv.part(SM((11, 32), (10, 40), (14, 37), (17, 37), (21, 40), (20, 31)), C['steel'], 1.4, ow=1.3)
+    cv.part(P((-26, 0), (26, 0), (26, 19), (-26, 19)), C['red'], 4, tex=1, ow=1.7, rust=C['rust'])
+    cv.part(P((-28, 16), (28, 16), (28, 21), (-28, 21)), C['red'], 1.6, tex=.8, ow=1.4)
+    cv.part(P((-5, 9), (5, 9), (5, 17), (-5, 17)), C['steel'], 1.2, ow=1.1)
+
+
+def cone(cv):
+    """A road cone."""
+    cv.part(P((-13, 0), (13, 0), (12, 4), (-12, 4)), '#d9662a', 1.6, tex=.8, ow=1.5)
+    cv.part(P((-9.5, 4), (9.5, 4), (2.4, 34), (-2.4, 34)), '#d9662a', 4, tex=.8, ow=1.6)
+    for a, b in ((11, 17), (22, 27)):
+        q = lambda y: 9.5 - 7.1 * (y - 4) / 30
+        cv.part(P((-q(a), a), (q(a), a), (q(b), b), (-q(b), b)), C['bone'], 1.4, tex=.5, ow=.8)
+
+
+def helmet(cv):
+    """A helmet somebody forgot."""
+    cv.part(SM((-13, 3), (-12, 11), (-6, 17), (2, 18), (9, 13), (12, 4)), '#e8b13a', 4, tex=.7, ow=1.6)
+    cv.part(SM((-15, 1), (-13, 4), (4, 4.6), (18, 2.4), (17, .4), (0, 1)), '#e8b13a', 1.4, tex=.6, ow=1.4)
+    cv.flat(LN(1.5, (-3, 5), (-2, 17)), INK, .8, clip=True)
+
+
 def crack(cv, k):
     """Cracks over a picture that has been hit, radius 50: a few, then many."""
     r = random.Random(61 + k)
@@ -564,10 +732,12 @@ def crack(cv, k):
 
 
 PLACES = dict(crack0=(lambda c: crack(c, 0), 56), crack1=(lambda c: crack(c, 1), 60), wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
-              box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112))
+              box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112),
+              mast=(mast, 84), arm=(arm, 88), slew=(slew, 42), crane_cab=(crane_cab, 38), net0=(lambda c: net(c, 0), 68), net1=(lambda c: net(c, 1), 68), cable0=(lambda c: cable(c, 0), 38), cable1=(lambda c: cable(c, 1), 38), cable2=(lambda c: cable(c, 2), 38),
+              wisp0=(lambda c: wisp(c, 0), 124), wisp1=(lambda c: wisp(c, 1), 124))
 
 
 ALL = dict(bags1=lambda c: sandbags(c, 3, 2), bags2=lambda c: sandbags(c, 4, 3), wire=wire, coil=coil, hedgehog=hedgehog,
            tree1=lambda c: deadtree(c, 2), tree2=lambda c: deadtree(c, 7), tree3=lambda c: deadtree(c, 12), crate=crate, ammo=ammo, barrel=barrel,
            barrel_red=lambda c: barrel(c, True), sign=sign, bomb=bomb, table=table, stool=stool, bunk=bunk, stove=stove, shelf=shelf,
-           radioset=radio, lamp=lamp, poster0=lambda c: poster(c, 0), poster1=lambda c: poster(c, 1), pole=pole)
+           radioset=radio, lamp=lamp, poster0=lambda c: poster(c, 0), poster1=lambda c: poster(c, 1), pole=pole, bucket=bucket, tools=tools, cone=cone, helmet=helmet)

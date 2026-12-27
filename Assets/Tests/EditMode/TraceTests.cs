@@ -11,7 +11,7 @@ namespace Krotoboom.Tests
     /// </summary>
     public class TraceTests
     {
-        [TestCase(1), TestCase(2), TestCase(4), TestCase(6), TestCase(8), TestCase(14)]
+        [TestCase(1), TestCase(2), TestCase(4), TestCase(6), TestCase(8), TestCase(13), TestCase(15)]
         public void NothingFliesOffLikeARocket(int day)
         {
             var bad = new List<string>(); float top = 0;

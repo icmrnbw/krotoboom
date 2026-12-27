@@ -58,6 +58,9 @@ namespace Krotoboom.Game
         readonly Spr _white = Comic.Get("white");
         readonly Spr[] _crack = Comic.Set("crack", 2);
         readonly Spr _chute = Comic.Get("chute");
+        readonly Spr[] _cable = Comic.Set("cable", 3);
+        /// <summary>Middle of the place: what stands to the right of it looks to the left.</summary>
+        public float Middle = float.MaxValue;
         sealed class Silk { public float X, Y, A, T, Vx; }
         readonly List<Silk> _silk = new List<Silk>();
         readonly HashSet<Block> _hanging = new HashSet<Block>();
@@ -205,6 +208,12 @@ namespace Krotoboom.Game
                 case "sail": it.Pic = Comic.Get("sail" + n % 2); it.KX = w / 150f; it.KY = h / 70f; return true;
                 case "box": it.Pic = Comic.Get("box" + n % 2); it.KX = w / 36f; it.KY = h / 36f; return true;
                 case "bale": it.Pic = Comic.Get("bale"); it.KX = w / 52f; it.KY = h / 36f; return true;
+                case "mast": it.Pic = Comic.Get("mast"); it.KX = w / 56f; it.KY = h / 157f; return true;
+                case "arm": it.Pic = Comic.Get("arm"); it.KX = w / 166f; it.KY = h / 36f; return true;
+                case "slew": it.Pic = Comic.Get("slew"); it.KX = w / 72f; it.KY = h / 42f; return true;
+                case "crane_cab": it.Pic = Comic.Get("crane_cab"); it.KX = w / 56f * (b.HomeX > Middle ? -1 : 1); it.KY = h / 60f; return true;
+                case "net": it.Pic = Comic.Get("net" + n / 2 % 2); it.KX = w / 113f; it.KY = h / 123f; return true;
+                case "cable": it.Pic = _cable[0]; it.KY = (h + 5) / 67f; return true;
                 case "plank": _planks.Add(it); return false;     // a plank of a rope bridge: wood like any other, with ropes on it
                 default: return false;
             }
@@ -252,8 +261,15 @@ namespace Krotoboom.Game
                 if (b.Acid > .05f) c = Color.Lerp(c, new Color(.66f * k, .95f * k, .36f * k), Mathf.Clamp01(b.Acid) * .85f);
                 if (b.Foam > 0) c = Color.Lerp(c, new Color(.96f, 1f, 1f), Mathf.Clamp01(b.Foam / 6f) * .5f);
                 var m = b.Background ? _thingsBack : _thingsFront;
+                if (b.Holds > 0)            // a cable: strand after strand gives way, red-hot when it carries more than it can
+                {
+                    float over = b.Pull / Mathf.Max(1, World.Holds(b));
+                    if (over > 1) c = Color.Lerp(c, new Color(1f, .42f, .3f), .55f + .45f * Mathf.Sin(t * 22 + b.Id));
+                    m.Add(_cable[b.Damage01 > .55f ? 2 : b.Damage01 > .12f ? 1 : 0], x, y, a, b.Id % 2 == 0 ? 1 : -1, it.KY, c);
+                    continue;
+                }
                 m.Add(it.Pic, x, y, a, it.KX, it.KY, c);
-                if (b.Damage01 > .25f && b.Pic != "sail")
+                if (b.Damage01 > .25f && b.Pic is not ("sail" or "net"))
                 {
                     float q = Mathf.Min(it.X1 - it.X0, it.Y1 - it.Y0) / 100f;
                     m.Add(_crack[b.Damage01 > .6f ? 1 : 0], b.X, b.Y, a + b.Id * 97, q, q, SpriteMesh.White);

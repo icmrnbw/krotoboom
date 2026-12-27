@@ -108,6 +108,7 @@ namespace Krotoboom.Core
                 ref var d = ref Drops[i];
                 if (d.Kind != Liquid.Oil) continue;
                 if (d.Foam > 0) d.Foam -= Dt;
+                if (Abyss && d.Y < WaterLevel - 10f) { RemoveDrop(i); continue; }
                 if ((!d.Asleep || (Tick + i) % 10 == 0) && Smears(ref d)) { RemoveDrop(i); continue; }
                 if (d.On == OnWater) { d.Left -= Dt / 90f; if (d.Left < 0.15f) { RemoveDrop(i); continue; } }
                 var b = d.On >= 0 ? Blocks[d.On] : null;

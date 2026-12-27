@@ -58,6 +58,15 @@ namespace Krotoboom.Core
         public bool Background => Layer == BlockLayer.Frame; // post in depth: holds things up, moles and shots pass it
         public int JointTo = -1;           // index of a spec this one is bolted to (stairs to the floor above); breaks off with it
         public float JointX, JointY;       // world point of the bolt
+        public int[] Also;                 // other specs it is bolted to; they hold it when the first one breaks
+        /// <summary>Set in the ground and stiff as a rock until it breaks or the ground under it is gone (the foot of a crane).</summary>
+        public bool Rooted;
+        /// <summary>A big thing that hangs: how soon it stops swinging. Moles may rely on it like on a floor. 0 = small or not hanging.</summary>
+        public float Sway;
+        /// <summary>A link of a cable: the pull it is made for, in weights of a wooden beam of 100 x 20 px. Under more it frays and snaps. 0 = holds anything.</summary>
+        public float Holds;
+        /// <summary>Hangs in depth like a post, but shots that have come a long way hit it (cables, cranes). Near ones fly past: nobody cuts the rope over his own head by mistake.</summary>
+        public bool Afar;
         public float Density, Hp;          // when not the usual ones of the material (hollow hulls)
         public string Pic;                 // drawn as this picture instead of a cut sheet of the material
         /// <summary>Not part of a building that has to stand still: it may swing, float and roll from the start.</summary>
@@ -113,6 +122,10 @@ namespace Krotoboom.Core
         public float Load, LoadSent, Standing, Bearing; // extra weight on building foam: moles, minus what the water carries
         public bool IsFoam;              // a bubble of building foam
         public bool Loose;               // swings, floats or rolls: not held in place
+        public bool Rooted;              // stands stiff in the ground
+        public float Sway;               // part of a big hanging thing, see BlockSpec
+        public float Holds, Pull;        // a link of a cable: what it can take, and what pulls at it now
+        public bool Afar;                // in depth, but shots from far away hit it
         public bool Chute;               // hangs on a parachute until it touches something
         public int Hanging;              // ticks it has not come down any further
         public float Density;
@@ -151,6 +164,8 @@ namespace Krotoboom.Core
         void Add(Block b);
         /// <summary>Bolts block a to block b at the given world point (breaks under load).</summary>
         void Joint(Block a, Block b, float x, float y);
+        /// <summary>One more bolt between two pieces of the same thing: it takes over when what one of them hangs on breaks.</summary>
+        void Brace(Block a, Block b);
         /// <summary>Glues a bubble of foam to a block, or to the ground when b is null, at a world point. Bends and tears under load.</summary>
         void Weld(Block a, Block b, float x, float y);
         /// <summary>Lets two blocks overlap without pushing each other apart.</summary>
@@ -173,7 +188,7 @@ namespace Krotoboom.Core
         void Press(Block b, float x, float y, float mass);
     }
 
-    public struct BreakEvent { public float X, Y, Size; public byte Mat; }
+    public struct BreakEvent { public float X, Y, Size; public byte Mat; public string Pic; }
 
     public sealed partial class World
     {
@@ -191,12 +206,13 @@ namespace Krotoboom.Core
             {
                 _physics = value;
                 if (value == null) return;
-                value.Water(WaterLevel);
+                value.Water(Abyss ? -1e6f : WaterLevel);
                 for (int i = 0; i < Blocks.Count; i++) value.Add(Blocks[i]);
                 for (int i = 0; i < Blocks.Count; i++)
                 {
                     var spec = Mask.BlockSpecs[i];
                     if (spec.JointTo >= 0) value.Joint(Blocks[i], Blocks[spec.JointTo], spec.JointX, spec.JointY);
+                    if (spec.Also != null) foreach (int o in spec.Also) value.Brace(Blocks[i], Blocks[o]);
                 }
                 foreach (var l in Mask.Links) value.Hinge(Blocks[l.A], l.B < 0 ? null : Blocks[l.B], l.X, l.Y, l.Strength);
                 value.GroundChanged(new DirtyRect { XMin = 0, YMin = 0, XMax = Mask.Width, YMax = Mask.Height });
@@ -229,6 +245,7 @@ namespace Krotoboom.Core
             {
                 Id = Blocks.Count, Mat = s.Mat, Hp = s.Hp > 0 ? s.Hp : Materials.Hp(s.Mat), X = s.X, Y = s.Y, Density = s.Density > 0 ? s.Density : Materials.Density(s.Mat),
                 Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs, Loose = s.Loose, Pic = s.Pic,
+                Rooted = s.Rooted, Sway = s.Sway, Holds = s.Holds, Afar = s.Afar,
             };
             b.MaxHp = b.Hp;
             double a = 0; float r2 = 0;
@@ -243,6 +260,7 @@ namespace Krotoboom.Core
             b.Radius = (float)Math.Sqrt(r2);
             Blocks.Add(b);
             if (b.Mat == Mat.Keg) _kegs.Add(b);
+            if (b.Holds > 0) _cables.Add(b);
             return b;
         }
 
@@ -321,7 +339,7 @@ namespace Krotoboom.Core
         {
             if (b.Broken) return;
             b.Broken = true; b.Burning = false;
-            Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area });
+            Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area, Pic = b.Pic });
             _physics?.Remove(b);
             if (b.Mat == Mat.Keg) LightKeg(b.X, b.Y);
         }
@@ -380,6 +398,7 @@ namespace Krotoboom.Core
                 }
             }
             if (moved) { RebuildGrid(); CarryMoles(); }
+            StepCables();
             StepFoam();
             // Hard knocks hurt.
             foreach (var b in Blocks)
@@ -400,7 +419,7 @@ namespace Krotoboom.Core
 
         public bool BlocksMoving(float faster = 12f)
         {
-            foreach (var b in Blocks) if (!b.Broken && b.Awake && b.Speed > faster) return true;
+            foreach (var b in Blocks) if (!b.Broken && b.Awake && b.Speed > (b.Holds > 0 ? 60f : faster)) return true; // (the stump of a cable may dangle)
             return false;
         }
 

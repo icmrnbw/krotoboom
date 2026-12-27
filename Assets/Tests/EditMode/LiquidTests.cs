@@ -10,7 +10,7 @@ namespace Krotoboom.Tests
     /// <summary>Acid that runs and oil that lies in the depths.</summary>
     public class LiquidTests
     {
-        static readonly int[] OilDays = { 1, 3, 4, 5, 6, 10, 11, 14 };
+        static readonly int[] OilDays = { 1, 3, 4, 5, 6, 10, 11, 15 };
 
         static void Go(World w, float seconds, Action each = null) { for (int i = 0; i < seconds * 60; i++) { w.Step(null, 0, false, false); each?.Invoke(); w.Splats.Clear(); w.AcidHits.Clear(); } }
 

@@ -128,12 +128,19 @@ namespace Krotoboom.Game
 
         public void Die() { if (Dead < 0) Dead = 0; }
 
-        /// <summary>The hat flies up, a cross shoots out of the ground and catches it. In the water only the hat stays.</summary>
-        public void UpdateDead(float dt, float x, float y, bool drowned, float water)
+        /// <summary>The hat flies up, a cross shoots out of the ground and catches it. In the water only the hat stays; after a fall through the clouds it comes sailing down last.</summary>
+        public void UpdateDead(float dt, float x, float y, bool drowned, float water, bool sky = false)
         {
             Dead += dt;
             float k = Unit, t = Dead;
             _mesh.Clear();
+            if (drowned && sky)
+            {
+                float down = water + 250 - (t - .3f) * 66, s = Mathf.Sin(t * 2.5f);
+                if (t > .3f && down > water - 60) { _mesh.Add(_hat, x + 46 * Mathf.Sin(t * 2.5f - 1.1f), down + 9 * s * s, s * 30, k, k, SpriteMesh.White); _mesh.Renderer.sortingOrder = Order.Water - 1; }
+                _mesh.Flush();
+                return;
+            }
             if (drowned)
             {
                 float b = Mathf.Sin(Time.time * 1.7f + x) * 2.2f;

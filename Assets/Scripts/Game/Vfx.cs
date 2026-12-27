@@ -223,6 +223,15 @@ namespace Krotoboom.Game
             Ring(x, y - 6, 30 * size, 150 * size, .5f, bone, Front);
         }
 
+        static readonly Color CloudC = Comic.Hex("f3e8d8");
+        /// <summary>Something falls through the clouds: they puff up where it went.</summary>
+        public void IntoTheClouds(float x, float size)
+        {
+            float y = WaterLevel + 40, q = Mathf.Sqrt(size);
+            for (int i = 0; i < 5 + 5 * size; i++) Puff(x + R(-26, 26) * q, y + R(-8, 14), R(26, 46) * q, CloudC, R(-110, 110) * q, R(50, 190) * q, R(.7f, 1.3f), Front, .5f);
+            Ring(x, y, 24 * q, 130 * q, .45f, CloudC, Front);
+        }
+
         public void Flames(float x, float y, int n, float size, float spread)
         {
             for (int i = 0; i < n; i++)

@@ -27,6 +27,8 @@ namespace Krotoboom.Core
         public float CraterX, CraterY, FloodStep;
         /// <summary>Lava instead of water.</summary>
         public bool Lava;
+        /// <summary>High above the city: clouds instead of water, the ground is the tops of skyscrapers.</summary>
+        public bool Sky;
         /// <summary>Pull of the place compared with the earth.</summary>
         public float Gravity = 1f;
         /// <summary>Height of the soil behind caves at every x, before anything was dug (null: caves show the sky).</summary>
@@ -37,7 +39,7 @@ namespace Krotoboom.Core
         /// <summary>The world of this place, with its mines; the blocks have no physics yet and there is nobody in it.</summary>
         public World Open()
         {
-            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space, Side = Side };
+            var w = new World(Mask, Water) { G = World.Gravity * Gravity, Rise = FloodStep, Airless = Space, Abyss = Sky, Side = Side };
             foreach (var (x, y) in Mines) w.Mines.Add(new LandMine { X = x, Y = y });
             foreach (var o in Oil) w.FillPocket(o.X, o.Y, o.RX, o.RY);
             return w;
@@ -98,6 +100,8 @@ namespace Krotoboom.Core
     public sealed class LevelDef
     {
         public int Day;
+        /// <summary>Name its stars are kept under, "day" and its number unless given: a day that moved on when a new one came in keeps its old name.</summary>
+        public string Key;
         public string Title, Story;
         /// <summary>What the paper writes after a victory.</summary>
         public string Won;

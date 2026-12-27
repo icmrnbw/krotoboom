@@ -301,10 +301,11 @@ namespace Krotoboom.Game
 
         static readonly string[] One = { "сдаёт лопату", "уходит в подполье", "отправляется к червям", "покидает карнавал", "теперь часть пейзажа", "роет уже на том свете", "больше не копает", "бабахнет в другой раз" },
             Many = { "сдают лопаты", "уходят в подполье", "отправляются к червям", "покидают карнавал", "теперь часть пейзажа" }, Wet = { "идёт ко дну", "пускает пузыри", "кормит рыб" },
-            Hot = { "принимает горячую ванну", "теперь с хрустящей корочкой", "идёт на переплавку" }, Void = { "выходит в открытый космос" };
+            Hot = { "принимает горячую ванну", "теперь с хрустящей корочкой", "идёт на переплавку" }, Void = { "выходит в открытый космос" },
+            High = { "изучает облака изнутри", "спускается без лифта", "сдаёт объект досрочно", "проверяет, есть ли парашют" };
         int _wordsAt = -1;
         int NextWords { get { if (_wordsAt < 0) _wordsAt = Random.Range(0, 100); return ++_wordsAt; } }
-        string SunkWords(Mole m) { var s = _map.Lava ? Hot : _map.Space ? Void : Wet; return m.Name + " " + s[NextWords % s.Length]; }
+        string SunkWords(Mole m) { var s = _map.Lava ? Hot : _map.Space ? Void : _map.Sky ? High : Wet; return m.Name + " " + s[NextWords % s.Length]; }
         string LastWords()
         {
             int at = NextWords;
