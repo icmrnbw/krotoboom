@@ -42,6 +42,7 @@ namespace Krotoboom.Game
             public int Calm; public bool Restless; // ticks it has lain still in the water; may not fall asleep yet
             public float Rust;                // how badly the hinges of this body turn
             public float Load, LoadX, LoadWas, LoadXWas; // moles standing on it: sum of weights, and weight times place
+            public float LoadV, Push;         // how fast the place they stand on moved at the last step, and how hard they pressed
         }
 
         /// <summary>Hinges, so that they can be cut before a block goes.</summary>
@@ -375,24 +376,42 @@ namespace Krotoboom.Game
         }
 
         readonly List<Handle> _loaded = new List<Handle>();
+        // No step of theirs may move a thing faster than this (m/s): it could lose its hold at that very moment, and what
+        // comes down on something at 1 m/s bounces (Physics2D.bounceThreshold); its ends move up to 1.5 times as fast.
+        const float Kick = .55f;
 
         public void Press(Block b, float x, float y, float mass)
         {
             if (!(b.View is Handle h) || h.Body == null || b.IsFoam) return;
+            h = Root(h);
             if (h.Load == 0 && h.LoadWas == 0) _loaded.Add(h);
             h.Load += mass; h.LoadX += mass * x;
         }
 
-        /// <summary>Moles are no bodies of this engine; on things that float or swing their weight counts all the same.</summary>
-        void PressDown()
+        /// <summary>
+        /// Moles are no bodies of this engine; on things that float, swing or tip their weight counts all the same. It
+        /// presses like something that has a mass: what gives way under a mole gets no more than keeps the two together.
+        /// (The whole weight as a bare force made a light board shoot away from under the paws and come back, for ever.)
+        /// </summary>
+        void PressDown(float dt)
         {
             for (int i = _loaded.Count - 1; i >= 0; i--)
             {
-                var h = _loaded[i];
-                if (h.Body == null || h.Load == 0) { if (h.Body != null && h.LoadWas > 0) h.Body.WakeUp(); h.Load = h.LoadX = h.LoadWas = 0; _loaded.RemoveAt(i); continue; }
+                var h = _loaded[i]; var body = h.Body;
+                if (body == null || h.Load == 0) { if (body != null && h.LoadWas > 0) body.WakeUp(); h.Load = h.LoadX = h.LoadWas = h.Push = 0; _loaded.RemoveAt(i); continue; }
                 float x = h.LoadX / h.Load;
-                if (!h.Body.IsAwake() && (Mathf.Abs(h.Load - h.LoadWas) > 1f || Mathf.Abs(x - h.LoadXWas) > 4f)) h.Body.WakeUp();
-                if (h.Body.IsAwake()) { h.LoadXWas = x; h.LoadWas = h.Load; h.Body.AddForceAtPosition(new Vector2(0, -h.Load * Scale * Scale * _g * Scale), new Vector2(x * Scale, h.Block.Y * Scale)); }
+                if (!body.IsAwake() && (Mathf.Abs(h.Load - h.LoadWas) > 1f || Mathf.Abs(x - h.LoadXWas) > 4f)) body.WakeUp();
+                if (body.IsAwake())
+                {
+                    float mass = h.Load * Scale * Scale, g = _g * Scale, arm = x * Scale - body.worldCenterOfMass.x;
+                    float v = body.linearVelocity.y + body.angularVelocity * Mathf.Deg2Rad * arm;
+                    float gives = 1f / Mathf.Max(1e-4f, body.mass) + (body.inertia > 0 ? arm * arm / body.inertia : 0);
+                    // What this place would do without them, out of what it did at the last step under what they pressed then.
+                    float free = (h.LoadWas > 0 ? (v - h.LoadV) / dt : 0) + gives * h.Push;
+                    h.Push = Mathf.Clamp(mass * (g + free) / (1f + mass * gives), 0, Mathf.Min(mass * g, Kick / (gives * dt)));
+                    h.LoadXWas = x; h.LoadWas = h.Load; h.LoadV = v;
+                    body.AddForceAtPosition(new Vector2(0, -h.Push), new Vector2(x * Scale, h.Block.Y * Scale));
+                }
                 h.Load = h.LoadX = 0;
             }
         }
@@ -514,7 +533,7 @@ namespace Krotoboom.Game
 
         public void Step(float dt)
         {
-            if (_loaded.Count > 0) PressDown();
+            if (_loaded.Count > 0) PressDown(dt);
             Buoyancy();
             foreach (var b in _lookup.Values)
             {

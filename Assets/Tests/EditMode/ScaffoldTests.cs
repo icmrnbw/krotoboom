@@ -84,17 +84,17 @@ namespace Krotoboom.Tests
                 for (int p = 30; p <= 100; p += 5)
                 {
                     if (!w.SimulateShot(me, WeaponType.Rocket, a * (float)Math.PI / 180f, p / 100f, 3, out float x, out float y)) continue;
-                    var b = w.BlockAt(x, y, 3, true); if (b == null) continue;
+                    var b = w.BlockAt(x, y, 3, World.Sky); if (b == null) continue;
                     if (b.Holds > 0) { if (b.X < w.Mask.Width * .5f) own++; else { theirs++; near.Add(b.Id); } }
                     if (b.Pic == "arm" && b.X > w.Mask.Width * .5f) arm++;
                 }
             TestContext.Out.WriteLine($"own cables hit {own} times, theirs {theirs} ({near.Count} links), their crane {arm}");
             Assert.That(own, Is.Zero); Assert.That(theirs, Is.GreaterThan(3)); Assert.That(arm, Is.GreaterThan(1));
-            // A heavy round, straight across: hurts the first cable badly, the second less, and does not get to the others.
+            // A heavy round, straight across: takes more than half of the first cable and stops in it.
             float at = w.Mask.Width - me.X; var row = _cables[1].Select(c => c[1]).ToList(); var hp = row.Select(b => b.Hp).ToList();
             var first = row.OrderBy(b => b.X).First(); w.Fire(me, WeaponType.AntiTank, (float)Math.Atan2(first.Y - me.Y - World.HandY, first.X - me.X), 1, 0); Go(w, 1);
             var lost = row.Select((b, i) => hp[i] - b.Hp).Reverse().ToList(); TestContext.Out.WriteLine("anti-tank rifle takes " + string.Join(" ", lost.Select(v => v.ToString("0"))));
-            Assert.That(lost[0], Is.InRange(50, 120)); Assert.That(lost[1], Is.InRange(30, 90)); Assert.That(lost[3], Is.Zero);
+            Assert.That(lost[0], Is.InRange(110, 150)); Assert.That(lost.Skip(1).Sum(), Is.Zero);
         }
 
         /// <summary>The computer would rather cut a cable that carries more already.</summary>

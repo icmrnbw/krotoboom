@@ -30,7 +30,7 @@ namespace Krotoboom.Core
             Mat.Steel => 1.6f, Mat.Concrete => 2.4f, Mat.RConcrete => 3.0f, Mat.Stone => 2.0f, Mat.Dirt => 0.5f, _ => 1f,
         };
 
-        const float CableResist = 3f;
+        const float CableResist = 6f;
 
         // ---------------- blaster ----------------
 
@@ -48,7 +48,7 @@ namespace Krotoboom.Core
         public void OrbitalStrike(Mole caller, float targetX)
         {
             float top = Mask.Height + 60;
-            float end = Beam(targetX, top, 0, -1, 150f, top - WaterLevel + 20, 9, 14f, 60f, -1, clear: 0);
+            float end = Beam(targetX, top, 0, -1, 150f, top - WaterLevel + 20, 9, 14f, 60f, -1);
             float ey = top - end;
             Beams.Add(new BeamEvent { X0 = targetX, Y0 = top, X1 = targetX, Y1 = ey, Width = 3f, Type = WeaponType.Orbital });
             Explode(targetX, Math.Max(ey, WaterLevel - 4), 45, 30, 0.8f, 2f);
@@ -59,9 +59,10 @@ namespace Krotoboom.Core
         /// returns the length it reached.
         /// </summary>
         float Beam(float x0, float y0, float dx, float dy, float energy, float maxLen, int carveR, float blockDmg, float moleDmg, int ownerId,
-                   float knock = 160f, float shove = 60f, bool burns = true, float clear = Clear)
+                   float knock = 160f, float shove = 60f, bool burns = true)
         {
-            float e = energy;
+            float e = energy; int team = ownerId < 0 ? Sky : By(Moles[ownerId]), by = Outside(x0, y0, 0, team);
+            _sawn.Clear();
             var hitMoles = new HashSet<int>();
             var hitBlocks = new Dictionary<Block, float>();
             float lastCarve = -100f;
@@ -83,13 +84,19 @@ namespace Krotoboom.Core
                         Dirty.Add(c); GroundDirty.Add(c);
                     }
                 }
-                var b = BlockAt(x, y, 0, d > clear);
-                if (b != null)
+                if (by == 0) by = Outside(x, y, 0, team);
+                if (_chains.Count > 0 && ChainAt(x, y, by) is { } link) Saw(link, moleDmg * e / energy, x, y);
+                var b = BlockAt(x, y, 0, by);
+                if (b?.Rope != null)
                 {
-                    bool cable = b.Holds > 0;                          // twisted steel: tough, and it eats up the bullet
-                    e -= BeamResist(b.Mat) * (cable ? CableResist : 1f);
+                    Saw(b, moleDmg * e / energy, x, y);                // twisted steel: it bites into it once, and that eats up most of a bullet
+                    e -= BeamResist(b.Mat) * CableResist;
+                }
+                else if (b != null)
+                {
+                    e -= BeamResist(b.Mat);
                     hitBlocks.TryGetValue(b, out float acc);
-                    hitBlocks[b] = acc + blockDmg * k * (cable ? 0.75f : 1f);
+                    hitBlocks[b] = acc + blockDmg * k;
                 }
                 foreach (var m in Moles)
                 {
@@ -115,10 +122,23 @@ namespace Krotoboom.Core
                     _physics?.Impulse(b, dx * push, dy * push, 0);
                 }
             }
-            if (hitBlocks.Count > 0 || hitMoles.Count > 0)
+            foreach (var (link, dmg, x, y) in _sawn)
+            {
+                _physics?.Impulse(link, dx * 90f, dy * 90f, 0);
+                Strike(link, dmg, x, y);
+            }
+            if (hitBlocks.Count > 0 || hitMoles.Count > 0 || _sawn.Count > 0)
                 foreach (var m in Moles) if (m.Grounded && !m.Drowned && !GroundBelow(m)) { m.Grounded = false; m.FallStartY = m.Y; }
             return d;
         }
+
+        /// <summary>A bullet or a beam goes into a cable or through a chain: once each, wherever it touches it first.</summary>
+        void Saw(Block link, float moleDmg, float x, float y)
+        {
+            foreach (var s in _sawn) if (s.link == link || link.Rope != null && s.link.Rope == link.Rope) return;
+            _sawn.Add((link, Bite * moleDmg, x, y));
+        }
+        readonly List<(Block link, float dmg, float x, float y)> _sawn = new List<(Block, float, float, float)>();
 
         // ---------------- cluster bomb ----------------
 
@@ -131,7 +151,7 @@ namespace Krotoboom.Core
                 Projectiles.Add(new Projectile
                 {
                     Type = WeaponType.Bomblet, X = p.X, Y = p.Y + 8, VX = (float)Math.Cos(a) * s, VY = (float)Math.Sin(a) * s,
-                    OwnerId = p.OwnerId, Age = 1f, Angle = a,
+                    OwnerId = p.OwnerId, Age = 1f, Angle = a, By = p.By,
                 });
             }
         }
@@ -200,12 +220,14 @@ namespace Krotoboom.Core
             p.Burrow -= Dt;
             var c = Mask.Carve((int)Math.Round(p.X), (int)Math.Round(p.Y), 10, 0.9f, 2);
             Dirty.Add(c); GroundDirty.Add(c);
+            Rope sawn = null;
             foreach (var b in Blocks)
             {
-                if (b.Broken || b.Background) continue;
+                if (b.Broken || b.Background && !Meets(b, p.By)) continue;
                 float ddx = b.X - p.X, ddy = b.Y - p.Y, rr = b.Radius + 10f;
                 if (ddx * ddx + ddy * ddy > rr * rr) continue;
-                if (Distance(b, p.X, p.Y, out _, out _) < 10f) DamageBlock(b, 15f);
+                if (Distance(b, p.X, p.Y, out _, out _) >= 10f || b.Rope != null && b.Rope == sawn) continue;
+                if (b.Rope != null) { sawn = b.Rope; Strike(b, 15f, p.X, p.Y); } else DamageBlock(b, 15f);
             }
             if (Tick % 4 == 0) Digs.Add(new DigEvent { X = p.X, Y = p.Y });
             if (p.Y < WaterLevel - 8 || p.X < -50 || p.X > Mask.Width + 50) p.Burrow = 0;

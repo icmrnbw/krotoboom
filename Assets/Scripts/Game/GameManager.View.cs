@@ -15,6 +15,7 @@ namespace Krotoboom.Game
         BlocksView _blocks;
         GroundView _ground;
         ShotView _shots;
+        WireView _wires;
         Scenery _scenery;
         Lighting _light;
         WeatherView _weather;
@@ -40,6 +41,7 @@ namespace Krotoboom.Game
             _world.Dirty = DirtyRect.Empty;
             _vfx = new Vfx(_root) { Solid = _world.SolidAt, WaterLevel = _map.Water, Lava = _map.Lava };
             _shots = new ShotView(_world, _vfx, _root) { MuzzleOf = MuzzleOf };
+            _wires = new WireView(_world, _vfx, _root) { MuzzleOf = MuzzleOf, Pale = _blocks.Pale };
             _light = new Lighting(_root);
             _weather = new WeatherView(_root, _map.Ground);
             _weather.Set(_world.Weather, true);
@@ -58,8 +60,8 @@ namespace Krotoboom.Game
             foreach (var v in _views.Values) v.Destroy();
             _views.Clear(); _walked.Clear(); _hpShown.Clear();
             _menu.Stage?.Clear(); _menu.Stage = null;
-            _shots?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy(); _nuke?.Destroy(); _talk?.Destroy();
-            _shots = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null; _nuke = null; _talk = null;
+            _shots?.Destroy(); _wires?.Destroy(); _vfx?.Destroy(); _blocks?.Destroy(); _ground?.Destroy(); _scenery?.Destroy(); _light?.Destroy(); _weather?.Destroy(); _nuke?.Destroy(); _talk?.Destroy();
+            _shots = null; _wires = null; _vfx = null; _blocks = null; _ground = null; _scenery = null; _light = null; _weather = null; _nuke = null; _talk = null;
         }
 
         Vector2? MuzzleOf(int mole)
@@ -76,6 +78,7 @@ namespace Krotoboom.Game
             UpdateAim();
             using (MoleTime.Auto()) foreach (var m in _world.Moles) UpdateMole(m, dt);
             DrawGhost(dt);
+            _blocks.Past = _aiming && !BotTurn && _active != null ? World.By(_active) : 0;
             using (BlockTime.Auto()) _blocks.Update();
             using (GroundTime.Auto()) { _ground.MoveLumps(_world.Islands); _ground.Update(); }
             UpdateCamera(dt);
@@ -92,7 +95,7 @@ namespace Krotoboom.Game
             _scenery.Night = _weather.Night = Mathf.Max(_night, dead * .92f); _scenery.Dusk = _light.Dusk = _dusk * (1 - dead);
             _scenery.Flash = Mathf.Clamp01(Mathf.Max(_weather.Flash * 1.6f - .3f, _nuke.White)); _light.Night = Mathf.Max(_night * (Level?.Darkness ?? 1f), dead * .92f) * (1 - _scenery.Flash * .8f);
             _scenery.Rain = _weather.Rain; _scenery.Fog = _weather.Fog; _scenery.Snow = _weather.Snow; _light.Gloom = _weather.Rain * .8f + _weather.Fog * .25f;
-            using (ShotTime.Auto()) _shots.Update(dt);
+            using (ShotTime.Auto()) { _shots.Update(dt); _wires.Update(dt); Fuses(dt); }
             UpdateDaylight(dt);
             using (FxTime.Auto()) _vfx.Update(dt);
             using (SceneTime.Auto()) { _scenery.Update(dt, _cam, _at); _weather.Update(dt, _cam); }
@@ -143,6 +146,11 @@ namespace Krotoboom.Game
             };
             if (active) { i.Aim = Mirror(_aimAngle * Mathf.Rad2Deg); i.Charge = _aimPower; }
             if (m.DigTime > 0) i.DigAngle = Mathf.Atan2(m.DigDY, m.DigDX * m.Facing) * Mathf.Rad2Deg;
+            if (m.Wire is HookLine l && !m.Knocked)
+            {
+                float up = l.Rise(m.WireAt) * l.Dir * i.Facing;
+                i.Wire = true; i.Dangling = m.WireUnder && !m.WireFirm; i.Rise = up / Mathf.Sqrt(Mathf.Max(.04f, 1 - up * up)); i.Over = -m.WireOff / v.Unit;
+            }
             Surroundings(m, ref i);
             v.Mesh.Renderer.sortingOrder = active ? Order.Active : Order.Moles + m.Id % 7;
             v.Oil = Mathf.MoveTowards(v.Oil, m.Oil, dt * 2.5f);
@@ -197,8 +205,9 @@ namespace Krotoboom.Game
         {
             _pred.Clear();
             bool on = _aiming && _active != null && _aimPower > .02f, straight = Weapons.Straight(_weapon);
-            _shots.AimStop = null;
-            if (on && Weapons.Upward(_weapon))
+            _shots.AimStop = null; _wires.Ghost = null;
+            if (on && _weapon == WeaponType.Grapnel) AimHook();
+            else if (on && Weapons.Upward(_weapon))
             {   // all the way up, or as far as the first ceiling
                 bool open = _world.SkyOpen(_active, _aimAngle, out float ex, out float ey, _pred); var e = new Vector2(ex, ey);
                 if (!open) _shots.AimStop = e;
@@ -260,7 +269,7 @@ namespace Krotoboom.Game
                 else if (d.Kind == Liquid.Acid && i % 9 == 0) _light.Add(new Vector2(d.X, d.Y + 4), 46f, AcidC, .4f);
             }
             foreach (var m in _world.Moles) if (m.Blaze > 0) _light.Add(new Vector2(m.X, m.Y + 30), 150f, FireC, 1.2f);
-            foreach (var p in _world.Projectiles) if (p.Type != WeaponType.FoamBlob && p.Type != WeaponType.Foam) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
+            foreach (var p in _world.Projectiles) if (!(p.Type is WeaponType.FoamBlob or WeaponType.Foam or WeaponType.Grapnel)) _light.Add(new Vector2(p.X, p.Y), p.Type == WeaponType.Flame ? 60 : 75f, FireC, .8f);
             foreach (var m in _world.Moles)
             {
                 if (!m.Alive || m.Drowned) continue;
@@ -336,9 +345,13 @@ namespace Krotoboom.Game
                 // What to watch, most exciting first: shots in the air, falling debris, moles
                 // sent flying, then the blast site until the turn is over, then the active mole.
                 Vector2 target = _at; Vector2? biggest = null; float bigMass = 0;
-                foreach (var f in _world.Islands) if (f.Island.Count > bigMass) { bigMass = f.Island.Count; biggest = new Vector2(f.X, f.Y); }
-                foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
-                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive);
+                bool cable = _cableHit > _turnStart;           // then it is the cable that matters, not what falls off a chain on the way
+                // Right after a hit only what happens around it counts: burnt stairs coming down at the other end of the place must not steal the picture.
+                bool hit = _shotFired && _lastBlastTime > _turnStart && Time.time - _lastBlastTime < (cable ? 1.9f : 1.2f);
+                bool Counts(float x, float y) => !hit || (new Vector2(x, y) - _lastBlast).sqrMagnitude < 560f * 560f;
+                foreach (var f in _world.Islands) if (f.Island.Count > bigMass && Counts(f.X, f.Y)) { bigMass = f.Island.Count; biggest = new Vector2(f.X, f.Y); }
+                foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass && !(cable && b.Radius < 45f) && Counts(b.X, b.Y)) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
+                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive && Counts(m.X, m.Y));
                 Projectile shot = null;
                 foreach (var p in _world.Projectiles)
                 {
@@ -348,8 +361,9 @@ namespace Krotoboom.Game
                 }
                 foreach (var v in _world.Vortices) Seen(v.X, v.Y);
                 var great = _world.Projectiles.Find(p => p.Type == WeaponType.Nuke);
+                var keg = _world.FlyingKeg;                    // somebody has hit it with a club
                 bool afterShot = _shotFired || _phase is Phase.Settle or Phase.GameOver;
-                _autoWide = shot != null || biggest != null || flying != null;
+                _autoWide = shot != null || keg != null || biggest != null || flying != null;
                 _wide = 360;
                 if (great != null || _nuke.T >= 0 && _nuke.T < 11 && (_nuke.T < 3.2f || _world.Raining))
                 {
@@ -371,6 +385,7 @@ namespace Krotoboom.Game
                     if (shot.Y > _map.Mask.Height - 200) target.y = Mathf.Min(target.y, _at.y + 260);
                     _wide = Mathf.Lerp(330, 430, v / 900f);
                 }
+                else if (keg != null) { target = new Vector2(keg.X + keg.VX * .16f, keg.Y + keg.VY * .08f); _wide = 390; }
                 else if (biggest != null) { target = biggest.Value; _wide = 400; }
                 else if (flying != null) target = new Vector2(flying.X, flying.Y);
                 else if (_phase == Phase.GameOver && _winner >= 0) { var m = _world.Moles.Find(q => q.Team == _winner && q.Alive); if (m != null) { target = new Vector2(m.X, m.Y + 50); want = 150; } }
@@ -391,7 +406,7 @@ namespace Krotoboom.Game
                     }
                 }
                 if (_autoWide) want = Mathf.Max(_zoom, _wide * Tall);
-                _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null ? 5.5f : 4f))); _glide = null;
+                _at = Vector2.Lerp(_at, target, 1f - Mathf.Exp(-dt * (shot != null || keg != null ? 5.5f : 4f))); _glide = null;
             }
             else if (_glide is Vector2 there) { _at = Vector2.Lerp(_at, there, 1f - Mathf.Exp(-dt * 6f)); _seeking = true; }
             _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, Mathf.Min(want, Widest), 1f - Mathf.Exp(-dt * (_autoWide ? 3f : 5f)));
@@ -475,6 +490,7 @@ namespace Krotoboom.Game
                 _hud.Popup("-" + h.Sum, new Vector3(m.X, m.Y + 74, 0), h.Sum >= 40 ? Comic.Hex("ff6a4a") : Comic.Yellow, h.Sum >= 40 ? 78 : h.Sum >= 20 ? 62 : 48);
                 Ouch(m, h.Sum, h.By); _hurt.Remove(m);
             }
+            CountTwangs();
             _hud.Tick(_cam, dt);
             UpdateAmbience();
         }
@@ -511,10 +527,11 @@ namespace Krotoboom.Game
             if (_menu.Open || _phase is Phase.Intro or Phase.Curtain or Phase.Settle or Phase.GameOver) return null;
             if (_phase == Phase.Retreat) return BotTurn || _active.Iron || _weapon is WeaponType.Teleport or WeaponType.Cyborg ? null : Weapons.Upward(_weapon) ? _nuke.T < 0 || _nuke.T > 14 ? "Прячьтесь под крышу!" : null : Bursting && _weapon is WeaponType.Flamethrower or WeaponType.FoamGun or WeaponType.MachineGun ? "Ведите пальцем, струя пойдёт следом" : "Отбегайте!";
             if (BotTurn) return null;
+            if (_aiming && _weapon == WeaponType.Grapnel) return _aimPower <= .02f || _hookEnd == HookEnd.Holds ? null : _hookEnd == HookEnd.Short ? "Слишком близко, трос не натянуть" : "Здесь не за что зацепиться";
             if (_aiming) return Weapons.Straight(_weapon) ? null : $"Сила {Mathf.RoundToInt(_aimPower * 100)}%";
             if (!Settings.Hints || _hud.WeaponMenuGo.activeSelf) return null;
             if (_ghostOn) return "Ещё раз туда же, и он останется здесь навсегда";
-            if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || Weapons.Upward(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda) return Weapons.Def(_weapon).Hint;
+            if (Weapons.Targeted(_weapon) || Weapons.Placed(_weapon) || Weapons.Upward(_weapon) || _weapon is WeaponType.Dig or WeaponType.Soda or WeaponType.Grapnel) return Weapons.Def(_weapon).Hint;
             if (_timer > TurnTime - 6f && !Coach.Skilled) return "Тяните от крота назад, чтобы прицелиться";
             return null;
         }
@@ -557,7 +574,7 @@ namespace Krotoboom.Game
             if (falling >= 5 && Time.time > _nextCreak && !_menu.Open) { _nextCreak = Time.time + Random.Range(1.1f, 2.2f); Sound.At("creak", new Vector2(heavy.X, heavy.Y), Mathf.Clamp(.35f + falling * .02f, .35f, .8f), .18f); }
             Sound.I.FireLevel = Mathf.Sqrt(Mathf.Clamp01(fires / 8)) * (_menu.Open ? .3f : 1f);
             Sound.I.RainLevel = _menu.Open ? 0 : _weather.Rain; Sound.I.WindLevel = _menu.Open ? .25f : Mathf.Clamp01(Mathf.Abs(_world.Wind) / 10f);
-            bool fuse = false;
+            bool fuse = _kegsLit;
             foreach (var p in _world.Projectiles) if (p.Type is WeaponType.Dynamite or WeaponType.Grenade or WeaponType.Rat or WeaponType.Molotov) { fuse = true; break; }
             Sound.I.FuseLevel = fuse ? 1f : 0f;
             float wet = _menu.Open ? 0 : OpenWater();

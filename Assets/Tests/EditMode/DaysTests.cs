@@ -195,7 +195,7 @@ namespace Krotoboom.Tests
                     calm = w.IsSettled(t / 60f) ? calm + 1 : 0;
                 }
                 longest = Math.Max(longest, t / 60.0); wait += t / 60.0;
-                if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}"))}>"; }
+                if (calm < 40) { stuck++; if (stuck < 3) used += $" <{w.Unrest()} " + string.Join(" ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Take(3).Select(b => $"#{b.Id} mat {b.Mat} at {b.X:0},{b.Y:0} v {b.Speed:0}")) + $" shots {w.Projectiles.Count} islands {w.Islands.Count} moles {string.Join(",", w.Moles.Where(m => !m.Drowned && (!m.Grounded || m.Knocked || m.Gliding)).Select(m => $"{m.X:0},{m.Y:0}{(m.Knocked ? " knocked" : "")}{(m.Gliding ? $" slides {m.Slide:0}" : "")}{(m.On != null ? $" on #{m.On.Id} mat {m.On.Mat} turned {m.On.Angle:0.00} at {m.On.X:0},{m.On.Y:0}" : "")}"))}>"; }
                 bool burst = false;
                 foreach (var m in w.Moles.ToList()) if (m.Alive && m.Hp <= 0) { m.Alive = false; if (m.Iron) { w.BurstBoiler(m); burst = true; } }
                 if (burst) Calm(max);
@@ -222,8 +222,8 @@ namespace Krotoboom.Tests
                     if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
                     else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
                 }
-                turns[team]++;
-                Calm(18);
+                turns[team]++; string Held() => string.Join("/", w.Ropes.Where(r => !r.Links[0].Thin).OrderBy(r => r.Links[0].HomeX).Select(r => (r.Left * 100).ToString("0"))); string held = Held();
+                Calm(18); if (Held() != held) used += $" (cables {Held()})";
                 if (crate > 0 && !came && turns[0] + turns[1] >= 2 * crate - 1 && 1 - team == first && !Beaten(0) && !Beaten(1) && w.DropCrate(1 - first)) { came = true; used += $" (a crate to {w.Crate.X:0})"; Calm(18); }
                 bool doom = turns[0] >= LevelDef.DoomAfter;
                 if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }
@@ -339,7 +339,7 @@ namespace Krotoboom.Tests
             {
                 var o = Fight(day, seed, n => .03f, 99, 1); irons += o.Irons;
                 TestContext.Out.WriteLine(o.Said);
-                if (!o.Crate) bad.Add($"seed {seed}: no crate has come");
+                if (!o.Crate && o.Turn > 3) bad.Add($"seed {seed}: no crate has come");       // (now and then the first two shots end it)
                 if (o.Turn >= 60) bad.Add($"seed {seed}: no end after 60 turns");
                 if (o.Stuck > 2) bad.Add($"seed {seed}: {o.Stuck} times not calm in time");
             }

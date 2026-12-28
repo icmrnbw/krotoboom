@@ -65,7 +65,7 @@ namespace Krotoboom.Game
                 bool on = n.Beep >= 0 ? (int)(t * 16) % 2 == 0 : n.Arm <= 0 && (t * .8f + n.X * .01f) % 1f < .12f;
                 if (on) { _fire.Add(_disc, n.X, n.Y + 11, 0, 8f, 8f, Ink); _fire.Add(_disc, n.X, n.Y + 11, 0, 5.5f, 5.5f, Comic.Red); }
             }
-            foreach (var p in _w.Projectiles) Projectile(p, dt, t);
+            foreach (var p in _w.Projectiles) if (p.Type != WeaponType.Grapnel) Projectile(p, dt, t);      // (hooks: see WireView)
             _gone.Clear();
             foreach (var kv in _shown) { if (!kv.Value.Seen) _gone.Add(kv.Key); kv.Value.Seen = false; }
             foreach (var p in _gone) _shown.Remove(p);

@@ -700,6 +700,14 @@ def cable(cv, k):
         cv.flat(LN(1.1, (-w * .5, y - 1.6), (w * .5, y + 2.2)), INK, .85, clip=True)
 
 
+def chain(cv):
+    """Two links of a chain, 24 px of it: one seen from the front, one from the side."""
+    cv.part(LN(3.6, (0, -13), (0, .5)), '#8d8577', 1.4, tex=.6, ow=1.4, rust=C['rust'])
+    ring = [(4.1 * math.cos(t), 6 + 7.6 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 22)]
+    cv.flat(LN(6.2, *ring), INK); cv.flat(LN(3.2, *ring), '#a49b8b')
+    cv.flat(LN(1.1, *[(3.4 * math.cos(t), 6.4 + 6.9 * math.sin(t)) for t in np.linspace(1.75, 3.6, 9)]), '#e4dccb')
+
+
 def wisp(cv, k):
     """A small cloud that drifts past, about 230 x 70."""
     r = random.Random(90 + k)
@@ -769,7 +777,7 @@ def crack(cv, k):
 
 PLACES = dict(crack0=(lambda c: crack(c, 0), 56), crack1=(lambda c: crack(c, 1), 60), wheel=(wheel, 54), boulder=(boulder, 54), cabin0=(lambda c: cabin(c, C['red']), 28), cabin1=(lambda c: cabin(c, '#e0a83c'), 28), sail0=(lambda c: sail(c, 0), 82), sail1=(lambda c: sail(c, 1), 82),
               box0=(lambda c: box(c, 0), 22), box1=(lambda c: box(c, 1), 22), bale=(bale, 34), lava=(lambda c: lava(c, 0), 58), meteor=(lambda c: lava(c, 1), 58), earth=(earth, 54), chute=(chute, 112), ironbox=(ironbox, 28),
-              mast=(mast, 84), arm=(arm, 88), slew=(slew, 42), crane_cab=(crane_cab, 38), net0=(lambda c: net(c, 0), 68), net1=(lambda c: net(c, 1), 68), cable0=(lambda c: cable(c, 0), 38), cable1=(lambda c: cable(c, 1), 38), cable2=(lambda c: cable(c, 2), 38),
+              mast=(mast, 84), arm=(arm, 88), slew=(slew, 42), crane_cab=(crane_cab, 38), net0=(lambda c: net(c, 0), 68), net1=(lambda c: net(c, 1), 68), cable0=(lambda c: cable(c, 0), 38), cable1=(lambda c: cable(c, 1), 38), cable2=(lambda c: cable(c, 2), 38), chain=(chain, 16),
               wisp0=(lambda c: wisp(c, 0), 124), wisp1=(lambda c: wisp(c, 1), 124))
 
 

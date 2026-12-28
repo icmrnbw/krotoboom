@@ -281,6 +281,92 @@ namespace Krotoboom.Tests
             Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(far, Is.GreaterThan(3));
         }
 
+        /// <summary>Are there kegs between two places that a hook could set off?</summary>
+        static bool Powder(World w, float a, float b, float y)
+        {
+            foreach (var k in w.Kegs) if (!k.Broken && k.X > Mathf.Min(a, b) - 130 && k.X < Mathf.Max(a, b) + 130 && Mathf.Abs(k.Y - y) < 200) return true;
+            return false;
+        }
+
+        /// <summary>Pulls the slingshot back with a finger and lets go.</summary>
+        IEnumerator Shoot(float angle)
+        {
+            var aim = -new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Screen.height * .3f; var at = OfMole(); int f = Down(at); yield return Frames(2);
+            for (int i = 1; i <= 10; i++) { Move(f, at + aim * i / 10f); yield return null; }
+            yield return Frames(3); Up(f, at + aim); yield return Frames(3);
+        }
+
+        /// <summary>The hook out of the arsenal, shot with the slingshot, over its cable with the arrow, off it with the jump button, and then a shot as ever: on every place, for both teams.</summary>
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator OverTheCableByFinger([Values(1.33f, 2.22f)] float wide)
+        {
+            yield return Open(); _gm.Cam.aspect = wide; var hud = _gm.HudView; int cell = System.Array.IndexOf(Hud.MenuWeapons, WeaponType.Grapnel);
+            var bad = new List<string>(); int places = 0, over = 0, off = 0;
+            foreach (var day in Campaign.Days) for (int team = 0; team < 2; team++)
+            {
+                _gm.DebugFree(day, false, 4); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.DebugTurn(team); yield return Frames(60);
+                var w = _gm.SimWorld; w.Wind = 0; Mole me = null; float angle = 0, best = 150; string who = $"day {day.Day}, {(team == 0 ? "red" : "blue")}: ";
+                foreach (var m in w.Moles)
+                    for (int i = -20; m.Team == team && i <= 40; i++) for (int side = 0; side < 2; side++)
+                    {
+                        float a = i * Mathf.Deg2Rad; if (side == 1) a = Mathf.PI - a;
+                        // (a finger is no protractor: a little higher or lower must do as well)
+                        if (w.HookPath(m, a, null, out float x, out float y) == HookEnd.Holds && w.HookPath(m, a - .035f, null, out _, out _) == HookEnd.Holds && w.HookPath(m, a + .035f, null, out _, out _) == HookEnd.Holds && Mathf.Abs(x - m.X) > best && Mathf.Abs(x - m.X) < 520 && !Powder(w, m.X, x, y)) { best = Mathf.Abs(x - m.X); angle = a; me = m; }
+                    }
+                if (me == null) continue;                  // nothing to hold on to in the open field
+                places++; _gm.DebugPick(me); _gm.DebugWeapon(WeaponType.Rocket, false); yield return Frames(60);
+                yield return Tap(Of(hud.BtnWeapon)); yield return Frames(20); yield return Tap(Of(hud.BtnWeapons[cell])); yield return Frames(60);
+                if (_gm.Weapon != WeaponType.Grapnel) { bad.Add(who + $"the arsenal does not give the hook, {_gm.Weapon}"); continue; }
+                int left = w.Left(team, WeaponType.Grapnel); yield return Shoot(angle);
+                for (int i = 0; i < 120 && w.Lines.Count == 0; i++) yield return null;
+                if (w.Lines.Count == 0) { bad.Add(who + $"no cable from {me.X:0},{me.Y:0} at {angle * Mathf.Rad2Deg:0.0} degrees, shot at {_gm.AimAngle * Mathf.Rad2Deg:0.0}, {w.Left(team, WeaponType.Grapnel)} of {left} hooks left"); continue; }
+                if (w.Left(team, WeaponType.Grapnel) != left - 1 || _gm.ShotFired || _gm.Weapon != WeaponType.Rocket) bad.Add(who + $"{left} hooks before and {w.Left(team, WeaponType.Grapnel)} now, turn over {_gm.ShotFired}, in the paws {_gm.Weapon}");
+                var line = w.Lines[w.Lines.Count - 1]; yield return Frames(70);
+                var arrow = Of(line.Dir > 0 ? hud.BtnRight : hud.BtnLeft); int walk = Down(arrow); bool on = false; float far = 0, x0 = me.X;
+                for (int i = 0; i < 1500 && me.Alive && !line.Cut && !(on && me.Wire == null) && far < line.Dist * .6f; i++) { on |= me.Wire == line; if (me.Wire == line) far = me.WireAt; yield return null; }
+                Up(walk, arrow); yield return Frames(4);
+                if (!on) { bad.Add(who + $"the arrow does not lead on to the cable: from {x0:0} to {me.X:0},{me.Y:0}, winch {line.TX:0},{line.TY:0}"); continue; }
+                if (far >= line.Dist * .6f) over++;
+                if (me.Wire != null && !me.WireFirm)
+                {
+                    Vector2 at = OfMole(); if (at.x < 0 || at.x > Screen.width || at.y < 0 || at.y > Screen.height) bad.Add(who + "the mole on the cable is out of the picture");
+                    yield return Tap(Of(hud.BtnJump)); yield return Frames(3);
+                    if (me.Wire != null) bad.Add(who + "the jump button does not get it off the cable"); else off++;
+                }
+                for (int i = 0; i < 300 && me.Alive && !(me.Grounded && !me.Knocked); i++) yield return null;
+                if (!me.Alive || _gm.PhaseName != "Play") continue;      // (into the water: its own fault)
+                yield return Frames(30); yield return Shoot(me.Team == 0 ? .9f : Mathf.PI - .9f);
+                if (!_gm.ShotFired) bad.Add(who + $"no shot after the way over: {_gm.PhaseName}, {_gm.Weapon}, at {me.X:0},{me.Y:0} {(me.Wire != null ? "on the cable" : "on the floor")}");
+            }
+            Debug.Log($"[fingers] hooks on {places} places, over the cable {over}, off it {off}");
+            Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(places, Is.GreaterThan(18)); Assert.That(over, Is.GreaterThan(places * .8f)); Assert.That(off, Is.GreaterThan(8));
+        }
+
+        /// <summary>A blow with the club by finger sends a keg off, and it goes up.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheClubKnocksKegsAway()
+        {
+            yield return Open(); int blows = 0; var bad = new List<string>(); var pile = new List<Block>();
+            foreach (var day in Campaign.Days)
+            {
+                _gm.DebugFree(day, false, 4); yield return Frames(4); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); yield return Frames(60);
+                var w = _gm.SimWorld; var me = _gm.ActiveMole; Block keg = null; float angle = 0;
+                foreach (var k in w.Kegs) foreach (int side in new[] { 1, -1 })
+                    for (int d = 22; keg == null && !k.Broken && d < 32; d++) for (int y = -20; keg == null && y < 24; y++)
+                    {
+                        bool room = w.SolidAt(k.X - side * d, k.Y + y - 1); for (int i = -8; room && i <= 8; i += 4) for (int j = 0; room && j <= 48; j += 4) room = !w.SolidAt(k.X - side * d + i, k.Y + y + j + .5f);
+                        if (!room) continue;
+                        me.X = k.X - side * d; me.Y = k.Y + y; angle = side > 0 ? .7f : Mathf.PI - .7f; w.KegsInReach(me, angle, pile); if (pile.Count > 0) keg = pile[0];
+                    }
+                if (keg == null) continue;
+                me.VX = me.VY = 0; _gm.DebugWeapon(WeaponType.Club, false); yield return Frames(60); w.KegsInReach(me, angle, pile); if (pile.Count == 0 || _gm.PhaseName != "Play") continue;
+                blows++; keg = pile[0]; float x0 = keg.X; yield return Shoot(angle); bool flew = false;
+                for (int i = 0; i < 260 && !keg.Broken; i++) { flew |= w.FlyingKeg != null; yield return null; }
+                if (!flew || !keg.Broken) bad.Add($"day {day.Day}: the keg has flown {flew}, {Mathf.Abs(keg.X - x0):0} px, has gone up {keg.Broken}; {_gm.PhaseName}, shot {_gm.ShotFired}");
+            }
+            Debug.Log($"[fingers] {blows} kegs knocked away"); Assert.That(bad, Is.Empty, string.Join("\n", bad)); Assert.That(blows, Is.GreaterThan(4));
+        }
+
         [UnityTest, Timeout(1200000)]
         public IEnumerator FingersAnywhere([Values(1, 2, 3, 4)] int seed)
         {

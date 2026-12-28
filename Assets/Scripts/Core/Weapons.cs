@@ -21,6 +21,8 @@ namespace Krotoboom.Core
         Nuke = 47, Cinder = 48,
         // One more fighter, made of iron: he comes in a crate, and only now and then.
         Cyborg = 49,
+        // A huge hook on a cable that moles can walk on. Does not end the turn, three charges per team.
+        Grapnel = 50,
     }
 
     /// <summary>How the player uses a weapon.</summary>
@@ -66,7 +68,7 @@ namespace Krotoboom.Core
 
         static WeaponDef[] Build()
         {
-            var d = new WeaponDef[50];
+            var d = new WeaponDef[51];
             void Set(WeaponType t, WeaponDef v) => d[(int)t] = v;
             const WeaponUse S = WeaponUse.Straight, P = WeaponUse.Place, T = WeaponUse.Target;
 
@@ -90,7 +92,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Flamethrower, new WeaponDef { Name = "Огнемёт", Hint = "Бьёт недалеко, поджигает дерево и солому", Use = S, Radius = 0, Damage = 2, Shots = 28, Interval = 0.04f, SpreadAngle = 0.09f, Reach = 210f });
             Set(WeaponType.Blaster, new WeaponDef { Name = "Бластер", Hint = "Луч легко прожигает дерево, бетон с трудом", Use = S, Radius = 0, Damage = 40 });
             Set(WeaponType.Tesla, new WeaponDef { Name = "Молниемёт", Hint = "Разряд проходит сквозь стены и прыгает по кротам", Use = S, Radius = 0, Damage = 36, Reach = 300f });
-            Set(WeaponType.Club, new WeaponDef { Name = "Окопная дубина", Hint = "Подойдите вплотную и отправьте врага в полёт", Use = S, Radius = 0, Damage = 34, Reach = 60f });
+            Set(WeaponType.Club, new WeaponDef { Name = "Окопная дубина", Hint = "Подойдите вплотную и отправьте в полёт врага или бочку с порохом", Use = S, Radius = 0, Damage = 34, Reach = 60f });
 
             // --- thrown ---
             Set(WeaponType.Grenade, new WeaponDef { Name = "Граната", Hint = "Скачет, взрывается по таймеру", Radius = 55, Damage = 45, Size = 4f });
@@ -119,6 +121,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Dig, new WeaponDef { Name = "Лопата", Hint = "Тяните от крота, куда копать. Ход не кончается", Use = S, Radius = 0, Damage = 0, Reach = 120f });
             Set(WeaponType.Teleport, new WeaponDef { Name = "Телепорт", Hint = "Нажмите на карту: крот окажется там, ход закончится", Use = T, Radius = 0, Damage = 0 });
             Set(WeaponType.Soda, new WeaponDef { Name = "Содомёт", Hint = "Пена гасит кислоту и огонь. Ход не кончается, но зарядов всего два", Use = S, Radius = 0, Damage = 0, Shots = 26, Interval = 0.045f, SpreadAngle = 0.13f, Reach = 190f });
+            Set(WeaponType.Grapnel, new WeaponDef { Name = "Крюк-кошка", Hint = "Вонзается в стену, и по тросу можно перейти. Ход не кончается", Use = S, Radius = 0, Damage = 15, Gravity = 0, Speed0 = World.HookSpeed, Speed1 = 0, Reach = World.HookReach, Size = 4f });
             Set(WeaponType.Cyborg, new WeaponDef { Name = "Киборг", Hint = "Нажмите, где ему стоять. Ход не кончится, но уйти он не сможет", Use = T, Radius = 0, Damage = 0 });
             Set(WeaponType.Skip, new WeaponDef { Name = "Пропустить", Use = P });
 

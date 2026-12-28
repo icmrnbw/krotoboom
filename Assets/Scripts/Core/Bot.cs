@@ -16,6 +16,8 @@ namespace Krotoboom.Core
         public int WalkDir;
         /// <summary>First of all to the crate, before somebody else gets there.</summary>
         public List<World.Leg> Way;
+        /// <summary>The weapon is of use from this place only: go there first. NaN = from where it stands.</summary>
+        public float StandX = float.NaN, StandY;
     }
 
     /// <summary>
@@ -56,6 +58,7 @@ namespace Krotoboom.Core
             WeaponType.Tesla or WeaponType.Blaster or WeaponType.Nuke => 8,
             WeaponType.MegaBomb => 9,
             WeaponType.Orbital => 10,
+            WeaponType.Grapnel => 3,
             _ => 1,
         };
 
@@ -72,8 +75,9 @@ namespace Krotoboom.Core
         /// <param name="recent">What it has used in its last turns: it likes a change.</param>
         /// <param name="day">Day of the campaign; the later, the more weapons it knows.</param>
         /// <param name="opening">The first turns of a free fight, where everything lies ready from the start: nobody wants to lose before he has had a shot.</param>
-        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99, bool opening = false)
-            => new Bot(w, me, rng, day, recent, aimError, opening).Think(aimError, allowWalk);
+        /// <param name="hook">There is time enough to go over a cable.</param>
+        public static BotPlan Plan(World w, Mole me, Random rng, float aimError = 0.025f, bool allowWalk = true, IEnumerable<WeaponType> recent = null, int day = 99, bool opening = false, bool hook = false)
+            => new Bot(w, me, rng, day, recent, aimError, opening).Think(aimError, allowWalk, hook);
 
         readonly World _w; readonly Mole _me; readonly Random _rng;
         readonly float _error;                             // how badly it aims: it knows that a rifle far away is a lottery
@@ -83,13 +87,14 @@ namespace Krotoboom.Core
         sealed class Pile { public readonly List<Block> Kegs = new List<Block>(); public float Worth; }
         readonly List<Pile> _piles = new List<Pile>();
         readonly List<Block> _hulls = new List<Block>();   // of the ships and floes the other side stands on
-        readonly List<(Block link, float worth)> _ropes = new List<(Block, float)>(); // cables that the other side hangs on
+        readonly List<(Block link, float worth, bool saw)> _ropes = new List<(Block, float, bool)>(); // cables that the other side hangs on or walks on (less than 0: we do), and whether its shots hit them
+        readonly bool _sly;                                // has thought of the powder and the oil of the others
         readonly bool[,] _drowns;                          // by mole and side: would it land in the water?
         float _worth = float.MinValue;                     // the best that any shot from here would do, likes aside
 
         Bot(World w, Mole me, Random rng, int day, IEnumerable<WeaponType> recent, float error, bool opening = false)
         {
-            _w = w; _me = me; _rng = rng; _error = error;
+            _w = w; _me = me; _rng = rng; _error = error; _sly = day >= 3;
             _best = new BotPlan { Score = float.MinValue, Weapon = WeaponType.Rocket, Angle = me.Facing > 0 ? 0.6f : (float)Math.PI - 0.6f, Power = 0.8f };
             bool wild = rng.NextDouble() < 0.22, great = rng.NextDouble() < 0.4;   // does not reach for the biggest things every time
             for (int i = 0; i < _taste.Length; i++)
@@ -102,25 +107,27 @@ namespace Krotoboom.Core
             if (recent != null) foreach (var t in recent) _taste[(int)t] *= 0.5f;
             _drowns = new bool[w.Moles.Count, 2];
             foreach (var m in w.Moles) if (m.Alive) for (int s = 0; s < 2; s++) _drowns[m.Id, s] = w.WaterBeside(m, s == 0 ? -1 : 1);
-            FindPiles(); FindHulls(); FindRopes(); FindOil();
-            if (day < 3)    // only keeps away from its own powder and oil, has not thought of ours yet
+            FindPiles(); FindHulls(); FindRopes(); FindWires(); FindOil();
+            if (!_sly)      // only keeps away from its own powder and oil, has not thought of ours yet
             {
                 foreach (var p in _piles) p.Worth = Math.Min(p.Worth, 0f);
                 for (int i = 0; i < _burns.Length; i++) _burns[i] = Math.Min(_burns[i], 0f);
             }
         }
 
-        void Offer(WeaponType weapon, float score, float angle, float power, float x, float y)
+        /// <summary>True when this is the best so far.</summary>
+        bool Offer(WeaponType weapon, float score, float angle, float power, float x, float y)
         {
             float like = _taste[(int)weapon];
-            if (like <= 0) return;
+            if (like <= 0) return false;
             _worth = Math.Max(_worth, score);
             if (score > 0) score *= like;
-            if (score <= _best.Score) return;
-            _best.Score = score; _best.Weapon = weapon; _best.Angle = angle; _best.Power = power; _best.HitX = x; _best.HitY = y; _best.TargetX = x;
+            if (score <= _best.Score) return false;
+            _best.Score = score; _best.Weapon = weapon; _best.Angle = angle; _best.Power = power; _best.HitX = x; _best.HitY = y; _best.TargetX = x; _best.StandX = float.NaN;
+            return true;
         }
 
-        BotPlan Think(float aimError, bool allowWalk)
+        BotPlan Think(float aimError, bool allowWalk, bool hook)
         {
             // The water comes before it is this mole's turn again: away from here.
             int friends = 0; foreach (var m in _w.Moles) if (m.Alive && m.Team == _me.Team) friends++;
@@ -134,7 +141,9 @@ namespace Krotoboom.Core
             Lobs(from, to);
             foreach (var foe in _w.Moles) if (foe.Alive && foe.Team != _me.Team) { Aim(foe); Sky(foe); }
             foreach (var p in _piles) if (p.Worth > 20f) Shoot(p);
-            Rats(); Great();
+            foreach (var (link, worth, saw) in _ropes) if (saw && worth > (link.Pic == "wire" ? 8f : 24f)) Saw(link, worth);
+            Bats(allowWalk); Rats(); Great();
+            if (hook && Swing(out var over)) return over;
 
             // Nothing useful from here: take a walk towards the enemy and think again.
             if (allowWalk && _best.Score < 9f && left + right > 0)
@@ -169,6 +178,11 @@ namespace Krotoboom.Core
         float Backfire(WeaponType t, float angle, float power)
         {
             if (Weapons.Upward(t)) return _w.SkyOpen(_me, angle, out _, out _) ? 0f : 200f;
+            if (t == WeaponType.Club)
+            {
+                var from = float.IsNaN(_best.StandX) ? _me : new Mole { Id = _me.Id, Team = _me.Team, X = _best.StandX, Y = _best.StandY };
+                if (_w.KegPath(from, angle, World.FuseSeconds, null, _pile, out float kx, out float ky)) return Harm(kx, ky, World.KegRadius, World.KegDamage);
+            }
             if (Weapons.Straight(t)) return PowderAhead(angle, 2600f, 0.01f) ? 100f : 0f;
             if (Weapons.Targeted(t) || t == WeaponType.Rat) return 0f;
             int radius = Weapons.Radius(t), damage = Weapons.Damage(t); float worst = 0, spread = Weapons.Def(t).SpreadAngle;
@@ -318,6 +332,18 @@ namespace Krotoboom.Core
             if (sky < 140f) Offer(WeaponType.Orbital, 48f + fuel - mates + (foe.Hp <= 60 ? 30f : 0f), 0, 1f, tx, ty);
         }
 
+        /// <summary>A bullet into a cable that carries more than its share: worth as much as it takes of what that still holds. Too high or too low hardly matters.</summary>
+        void Saw(Block link, float worth)
+        {
+            float cost = _w.LineCost(_me, link.X + (link.X > _me.X ? -9f : 9f), link.Y, 60f, out float angle, out float dist);
+            if (cost >= 60f || PowderAhead(angle, dist, 1.3f * _error)) return;
+            bool wire = link.Pic == "wire"; float across = Math.Abs((float)Math.Sin(angle - link.Angle - Math.PI / 2)), more = wire ? 1.45f : 1f;       // (thinner than what a scaffold hangs on)
+            float sure = .3f + .7f * Math.Min(1f, (wire ? 8f + 60f * across : 80f * Math.Abs((float)Math.Cos(angle))) / (1.3f * _error * dist + 1f));
+            void Gun(WeaponType t, float energy, float part) { if (cost < energy) Offer(t, worth * sure * Math.Min(1f, more * part * link.MaxHp / link.Hp), angle, 1f, link.X, link.Y); }
+            Gun(WeaponType.Rifle, 5f, .38f); Gun(WeaponType.AntiTank, 30f, .54f); Gun(WeaponType.Blaster, 40f, .45f);
+            if (dist < 1500f) Gun(WeaponType.MachineGun, 3f, .45f);
+        }
+
         /// <summary>A bullet into the powder.</summary>
         void Shoot(Pile p)
         {
@@ -386,7 +412,7 @@ namespace Krotoboom.Core
             foreach (var b in _hulls)
                 if ((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < (b.Radius * 0.7f + radius * 0.5f) * (b.Radius * 0.7f + radius * 0.5f)) { score += 11f; break; }
             float rope = 0;
-            foreach (var (link, worth) in _ropes) if (worth > rope) rope = Math.Max(rope, worth * World.Share(link, x, y, radius, damage));
+            foreach (var (link, worth, _) in _ropes) if (worth > rope) rope = Math.Max(rope, worth * World.Share(link, x, y, radius, damage));
             score += rope;
             if (hot) score += Burning(Lit(x, y, radius), true);
             // Blasting the way through to the enemy is worth a bit even without a hit.
@@ -417,7 +443,9 @@ namespace Krotoboom.Core
                 float calm = 1f; foreach (var k in p.Kegs) calm *= 1f - _w.Lights(k, x, y, radius, damage);
                 harm -= p.Worth * (1f - calm);
             }
-            return harm;
+            float road = 0;
+            foreach (var (link, worth, _) in _ropes) if (-worth > road) road = Math.Max(road, -worth * World.Share(link, x, y, radius, damage));
+            return harm + road;
         }
 
         /// <summary>Is its own powder in the line of fire?</summary>
@@ -478,11 +506,11 @@ namespace Krotoboom.Core
         {
             foreach (var b in _w.Cables)
             {
-                if (b.Broken) continue;
+                if (b.Broken || b.Rope.Cut || b.Pic == "wire") continue;
                 bool foe = false, friend = false;
                 foreach (var m in _w.Moles) if (m.Alive && Math.Abs(m.X - b.X) < 430f && m.Y < b.Y + 40f) { if (m.Team == _me.Team) friend = true; else foe = true; }
-                float strained = b.Pull / b.Holds;
-                if (foe && !friend) _ropes.Add((b, 12f + 62f * Math.Min(1f, strained * strained)));
+                float strained = b.Pull / World.Holds(b);
+                if (foe && !friend) _ropes.Add((b, 14f + 64f * Math.Min(1f, strained * strained), true));
             }
         }
 
@@ -518,13 +546,7 @@ namespace Krotoboom.Core
             spots.Sort((a, b) => b.s.CompareTo(a.s));
             for (int i = 0; i < Math.Min(iron ? 16 : 10, spots.Count); i++)
             {
-                // What could it do from there with something simple?
-                var there = new Mole { Id = _me.Id, Team = _me.Team, X = spots[i].x, Y = spots[i].y }; float hit = 0;
-                for (int a = 1; a <= 8; a++)
-                    for (int p = 4; p <= 10; p += 2)
-                        foreach (int side in new[] { 1, -1 })
-                            if (_w.SimulateShot(there, WeaponType.Rocket, side > 0 ? a * 0.17f : (float)Math.PI - a * 0.17f, p * 0.1f, 3, out float hx, out float hy))
-                                foreach (var m in _w.Moles) if (m.Alive && m.Team != _me.Team) hit = Math.Max(hit, 30f * (1f - World.BlastDistance(m, hx, hy) / 400f));
+                float hit = Prospect(spots[i].x, spots[i].y);
                 if ((iron || hit > 8f) && spots[i].s + hit > best) { best = spots[i].s + hit; x = spots[i].x; y = spots[i].y + Mole.H * 0.5f; }
             }
             return best > float.MinValue;

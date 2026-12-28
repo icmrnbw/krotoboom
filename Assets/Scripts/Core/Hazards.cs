@@ -53,13 +53,14 @@ namespace Krotoboom.Core
                 if (p.Sparks && _rng.NextDouble() < 0.4) SpillFire(p.X, p.Y, 3);
             }
             for (int i = _chutes.Count - 1; i >= 0; i--) if (StepChute(_chutes[i])) _chutes.RemoveAt(i);
+            StepFlights();
         }
 
         /// <summary>A keg that will blow up in a moment or is still in the air; null when there is none.</summary>
         string LitKeg()
         {
             if (_powder.Count > 0) return "powder";
-            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute)) return $"keg {(b.Burning ? "burning" : "on its parachute")} at {b.X:0},{b.Y:0}";
+            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute || b.Lit > 0)) return $"keg {(b.Chute ? "on its parachute" : "burning")} at {b.X:0},{b.Y:0}";
             return null;
         }
 
@@ -137,6 +138,7 @@ namespace Krotoboom.Core
         /// <summary>Can a mole walk on this way without falling into the water, off a cliff or on a mine?</summary>
         public bool SafeAhead(Mole m, int dir, float ahead = 26f)
         {
+            if (_lines.Length > 0 && WireAhead(m, dir, ahead)) return true;
             float x = m.X + dir * ahead;
             if (x < 14 || x > Mask.Width - 14) return false;
             foreach (var n in Mines) if (Math.Abs(n.X - x) < 34f && Math.Abs(n.Y - m.Y) < 40f) return false;
@@ -173,38 +175,15 @@ namespace Krotoboom.Core
             b.Wet = Abyss ? wet > 0.5f ? 0.51f : 0 : wet;          // (clouds carry nothing)
         }
 
-        // ---------------- cables ----------------
-
-        readonly List<Block> _cables = new List<Block>();
-        /// <summary>Places where a cable is just losing its strands.</summary>
-        public readonly List<DigEvent> Frays = new List<DigEvent>();
-
-        public IReadOnlyList<Block> Cables => _cables;
-
-        /// <summary>What a link can still carry: one that has been hit gives way sooner.</summary>
-        public static float Holds(Block link) => link.Holds * (0.5f + 0.5f * link.Hp / link.MaxHp);
-
-        /// <summary>A cable with more hanging on it than it can carry gives way strand by strand.</summary>
-        void StepCables()
-        {
-            foreach (var b in _cables)
-            {
-                if (b.Broken || b.Pull <= Holds(b)) continue;
-                DamageBlock(b, Math.Min(150f, 45f + 160f * (b.Pull / Holds(b) - 1f)) * Dt);
-                if ((Tick + b.Id * 5) % 14 == 0 && Frays.Count < 64) Frays.Add(new DigEvent { X = b.X, Y = b.Y });
-            }
-        }
-
-        /// <summary>Is a cable about to snap?</summary>
-        bool Fraying() { foreach (var b in _cables) if (!b.Broken && b.Pull > Holds(b)) return true; return false; }
-
         /// <summary>What part of what is left of a block a blast would take, 0..1 (for the bot).</summary>
         public static float Share(Block b, float x, float y, int radius, int damage, float power = 2.2f)
         {
             float dx = b.X - x, dy = b.Y - y, reach = radius + 15f;
             if (dx * dx + dy * dy > (reach + b.Radius) * (reach + b.Radius)) return 0f;
             float d = DistanceTo(b, x, y);
-            return d >= reach ? 0f : Math.Min(1f, damage * power * (1f - d / reach) / Math.Max(1f, b.Hp));
+            if (d >= reach) return 0f;
+            float dmg = damage * power * (1f - d / reach);
+            return Math.Min(1f, (b.Rope != null ? Torn(b, dmg) : dmg) / Math.Max(1f, b.Hp));
         }
 
         // ---------------- moles on moving things ----------------
@@ -252,7 +231,7 @@ namespace Krotoboom.Core
         {
             foreach (var m in Moles)
             {
-                m.On = m.Drowned || !m.Grounded || m.Knocked || m.DigTime > 0 ? null : Under(m);
+                m.On = m.Drowned || !m.Grounded || m.Knocked || m.DigTime > 0 || m.Wire != null ? null : Under(m);
                 if (m.On != null && (m.On.Loose || m.On.Wet > 0 || m.On.Density < 0.98f)) _physics?.Press(m.On, m.X, m.Y, MoleWeight);
             }
         }
@@ -261,6 +240,22 @@ namespace Krotoboom.Core
 
         bool _slippery;
 
+        /// <summary>How the side of a block that looks upwards leans, whichever of its sides that is by now: the sine of its slope, above 0 = down to the right.</summary>
+        static float Slope(Block b)
+        {
+            float most = 0, lean = 0; int n = b.Verts.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var p = b.Verts[i]; var q = b.Verts[(i + 1) % n];
+                float x = q.y - p.y, y = p.x - q.x, l = (float)Math.Sqrt(x * x + y * y);
+                if (l < 1f) continue;
+                if (x * (p.x + q.x) + y * (p.y + q.y) < 0) l = -l;             // (outwards, whichever way round the corners go)
+                float up = (x * b.S + y * b.C) / l;
+                if (up > most) { most = up; lean = (x * b.C - y * b.S) / l; }
+            }
+            return lean;
+        }
+
         /// <summary>
         /// On ice a mole gathers speed slowly, slides on after it has stopped walking, and slips down when
         /// the floe tilts.
@@ -268,8 +263,8 @@ namespace Krotoboom.Core
         void Skid(Mole m, ref int dir)
         {
             m.Skidding = false;
-            if (m.On == null || m.On.Broken || m.On.Mat != Mat.Ice) { m.Slide = 0; return; }
-            float pull = (float)-Math.Sin(m.On.Angle) * G * 0.4f;
+            if (m.On == null || m.On.Broken || m.On.Mat != Mat.Ice || !m.Alive) { m.Slide = 0; return; }
+            float pull = Slope(m.On) * G * 0.4f;
             if (dir != 0 && m.Alive) { m.Facing = dir; m.Slide += (dir * WalkSpeed * 1.15f - m.Slide) * Math.Min(1f, 4f * Dt); }
             else m.Slide -= Math.Sign(m.Slide) * Math.Min(Math.Abs(m.Slide), 46f * Dt);
             if (Math.Abs(pull) > 22f) m.Slide += (pull - Math.Sign(pull) * 22f) * Dt;
@@ -304,7 +299,7 @@ namespace Krotoboom.Core
             {
                 foreach (var f in GroundFires) if (In(g, f.X, f.Y, 0.8f)) lit = true;
                 foreach (var b in Blocks) if (b.Burning && !b.Broken && In(g, b.X, b.Y, 0.9f)) { lit = true; break; }
-                foreach (var p in Projectiles) if (!(p.Type is WeaponType.Foam or WeaponType.FoamBlob or WeaponType.Acid or WeaponType.AcidBarrel or WeaponType.Gas or WeaponType.Harpoon or WeaponType.Cannonball) && In(g, p.X, p.Y, 0.75f)) lit = true;
+                foreach (var p in Projectiles) if (!(p.Type is WeaponType.Foam or WeaponType.FoamBlob or WeaponType.Acid or WeaponType.AcidBarrel or WeaponType.Gas or WeaponType.Harpoon or WeaponType.Grapnel or WeaponType.Cannonball) && In(g, p.X, p.Y, 0.75f)) lit = true;
             }
             if (!lit) return false;
             MarshBangs.Add(g);

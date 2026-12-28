@@ -28,6 +28,11 @@ namespace Krotoboom.Core
         public float Slide;                   // speed left from walking on ice
         public Block On;                      // the block it stands on, null on the ground
         public bool Iron;                     // the cyborg: fights like the others but never leaves its place
+        public HookLine Wire;                 // the cable of a grappling hook it is on, and how far along, see HookLine.At
+        public float WireAt, WireOff, WireDip; // ... how far above it the feet are (below: still climbing up), and how much of its weight the cable feels
+        public int WireClimb = -9;            // last tick it pulled itself up or let itself down in one place
+        public bool WireUnder, WireFirm;      // hangs from the cable by its paws: there is no room above it; has something firm under its feet all the same
+        public bool LetGo;                    // has hopped off a cable and does not land on it again if there is a floor below
 
         public const int HalfW = 6, H = 22;         // the box that walks and bumps into things
         public const int HitHalfW = 13, HitH = 50;  // the body that shots can hit
@@ -49,9 +54,15 @@ namespace Krotoboom.Core
         public Mole StuckMole;
         public Block StuckBlock;
         public float SX, SY;        // where on it
-        public float Near;          // px it still flies past cables and cranes: those over the head of whoever fired it
+        public int By = World.Sky;  // whose it is: it flies past the cables and cranes of its own side, see World.By
+        public bool Fresh;          // not yet clear of what the shooter stands in front of
         public int Dir = 1, Blocked; // rat: which way it runs, how often it got stuck
         public bool Running;
+        public float Way, StandX, StandY; // grappling hook: how far it has flown, and where whoever shot it stood
+        public bool Did;            // ... and whether it has done anything
+        HashSet<object> _met;
+        /// <summary>The first time that it touches this one.</summary>
+        public bool Meet(object o) => (_met ??= new HashSet<object>()).Add(o);
         HashSet<int> _struck;
         public HashSet<int> Struck => _struck ??= new HashSet<int>(); // moles a cannonball has already hit
     }
@@ -159,6 +170,7 @@ namespace Krotoboom.Core
             Mask = mask; WaterLevel = waterLevel; WaterY = _waterTo = waterLevel; High = mask.Height - 60f;
             for (int i = 0; i < 64; i++) _left[0, i] = _left[1, i] = -1;
             Supply(WeaponType.Soda, 2);
+            Supply(WeaponType.Grapnel, 3);
             Supply(WeaponType.Cyborg, 0);
             InitBlocks();
         }
@@ -178,7 +190,7 @@ namespace Krotoboom.Core
         public void Step(Mole active, int walkDir, bool jump, bool backflip)
         {
             Tick++;
-            bool busy = active != null && Bursting(active); // stands still while the gun is firing
+            bool busy = active != null && (Bursting(active) || HookFlies); // stands still while the gun is firing
             foreach (var m in Moles)
             {
                 int dir = m == active && !busy ? walkDir : 0;
@@ -194,6 +206,7 @@ namespace Krotoboom.Core
             StepVortices();
             StepWater();
             StepBlocks();
+            StepHooks();
             StepBodies();
             StepFire();
             StepGroundFires();
@@ -279,17 +292,19 @@ namespace Krotoboom.Core
 
         // Must agree exactly with the landing test in StepMole, otherwise a mole on a ledge
         // flips between "landed" and "falling" every tick and the turn never settles.
-        bool GroundBelow(Mole m) => BoxHit(m.X, m.Y - 1);
+        bool GroundBelow(Mole m) => m.Wire != null || BoxHit(m.X, m.Y - 1);
 
         void StepMole(Mole m, int dir, bool jump, bool backflip)
         {
-            if (m.Drowned) return;
+            if (m.Drowned) { OffWire(m); return; }
             m.WalkingThisTick = m.Gliding = false;
             if (m.Iron) { dir = 0; jump = backflip = false; }
             m.Climbing = m.ClingTick >= Tick - 1 && dir != 0;
+            if (m.Wire != null && (!m.Grounded || m.Knocked || m.DigTime > 0)) OffWire(m);
             if (m.DigTime > 0) { StepDig(m); return; }
 
-            if (m.Grounded && !m.Knocked)
+            if (m.Wire != null) Ride(m, dir, jump, backflip);
+            else if (m.Grounded && !m.Knocked)
             {
                 if (_slippery) Skid(m, ref dir);
                 if (!GroundBelow(m) && !m.Climbing) { m.Grounded = false; m.FallStartY = m.Y; }
@@ -359,7 +374,7 @@ namespace Krotoboom.Core
                 }
                 if (sy != 0)
                 {
-                    if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy, woodAtFeet: sy < 0)) m.Y += sy;
+                    if ((int)Math.Round(m.Y + sy) == (int)Math.Round(m.Y) || !BoxHit(m.X, m.Y + sy, woodAtFeet: sy < 0)) { m.Y += sy; if (sy < 0 && _lines.Length > 0 && !m.Knocked && Catch(m, m.Y - sy)) return true; }
                     else if (sy < 0)
                     {
                         float speed = (float)Math.Sqrt(m.VX * m.VX + m.VY * m.VY);
@@ -377,6 +392,7 @@ namespace Krotoboom.Core
 
         bool WalkStep(Mole m, int s)
         {
+            if (_lines.Length > 0) { if (m.Wire != null) return WireStep(m, s); if (StepOnWire(m, s)) return true; }
             float nx = m.X + s;
             int most = StepUp;
             for (int up = 0; up <= most; up++)
@@ -429,8 +445,9 @@ namespace Krotoboom.Core
         void Land(Mole m)
         {
             float fall = m.FallStartY - m.Y;
-            m.Grounded = true; m.Knocked = false; m.VX = 0; m.VY = 0;
-            m.Y = (float)Math.Round(m.Y);
+            if (m.Wire != null) { fall *= 0.5f; m.Wire.SwaySpeed += Math.Min(260f, 0.6f * Math.Abs(m.VY)); }       // it gives
+            m.Grounded = true; m.Knocked = m.LetGo = false; m.VX = 0; m.VY = 0;
+            if (m.Wire == null) m.Y = (float)Math.Round(m.Y);
             float heights = fall / 24f;
             if (heights > 4f) Hurt(m, (int)(heights * 2f));
             m.FallStartY = m.Y;
@@ -468,7 +485,7 @@ namespace Krotoboom.Core
 
         public Projectile Fire(Mole shooter, WeaponType type, float angle, float power, float fuse)
         {
-            if (type == WeaponType.Skip || !Has(shooter.Team, type) || shooter.Iron && type == WeaponType.Dig) return null;
+            if (type == WeaponType.Skip || !Has(shooter.Team, type) || shooter.Iron && type == WeaponType.Dig || type == WeaponType.Grapnel && (!CanHook(shooter) || HookPath(shooter, angle, null, out _, out _) == HookEnd.Short)) return null;
             if (Weapons.Upward(type))
             {
                 angle = Skyward(angle);
@@ -486,6 +503,7 @@ namespace Krotoboom.Core
                 case WeaponType.Tesla: FireTesla(shooter, angle); return null;
                 case WeaponType.Club: SwingClub(shooter, angle); return null;
                 case WeaponType.Mine: PlaceMine(shooter); return null;
+                case WeaponType.Grapnel: return ThrowHook(shooter, angle);
             }
             if (Weapons.Def(type).Shots > 1) { StartBurst(shooter, type, angle, power, fuse); return null; }
             Launch(shooter, type, angle, power, fuse, type);
@@ -500,11 +518,11 @@ namespace Krotoboom.Core
                 return new Projectile
                 {
                     Type = type, X = shooter.X + shooter.Facing * 8f, Y = shooter.Y + (type == WeaponType.Rat ? 2 : 6),
-                    Fuse = type == WeaponType.Rat ? 5f : fuse, OwnerId = shooter.Id, Dir = shooter.Facing,
+                    Fuse = type == WeaponType.Rat ? 5f : fuse, OwnerId = shooter.Id, Dir = shooter.Facing, By = 0,       // (on the ground a mast is in depth for them as it is for moles)
                 };
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             Muzzle(shooter, dx, dy, out float x, out float y);
-            return new Projectile { Type = type, X = x, Y = y, VX = dx * speed, VY = dy * speed, Fuse = type == WeaponType.Cannonball ? 7f : fuse, OwnerId = shooter.Id, Angle = angle, Near = Clear };
+            return new Projectile { Type = type, X = x, Y = y, VX = dx * speed, VY = dy * speed, Fuse = type == WeaponType.Cannonball ? 7f : fuse, OwnerId = shooter.Id, Angle = angle, By = type is WeaponType.Flame or WeaponType.Foam ? 0 : By(shooter), Fresh = true };
         }
 
         /// <summary>Five missiles dropped from the sky in a line across targetX (wind drifts them).</summary>
@@ -544,14 +562,15 @@ namespace Krotoboom.Core
             float dx = tx - x0, dy = ty - y0;
             dist = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-3f; dx /= dist; dy /= dist;
             angle = (float)Math.Atan2(dy, dx);
-            float cost = 0;
+            float cost = 0; int by = Outside(x0, y0, 0, By(shooter));
             for (float d = 0; d < dist && cost < giveUp; d += 2f)
             {
                 float x = x0 + dx * d, y = y0 + dy * d;
                 int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y);
                 if (Mask.Solid(xi, yi)) cost += 2f * BeamResist(Mat.Type(Mask.Data[yi * Mask.Width + xi]));
-                var b = BlockAt(x, y, 0, d > Clear);
-                if (b != null) cost += 2f * BeamResist(b.Mat) * (b.Holds > 0 ? CableResist : 1f);
+                if (by == 0) by = Outside(x, y, 0, By(shooter));
+                var b = BlockAt(x, y, 0, by);
+                if (b != null) cost += 2f * BeamResist(b.Mat) * (b.Rope != null ? CableResist : 1f);
                 foreach (var m in Moles)
                     if (m.Alive && m != shooter && m.Team == shooter.Team && Math.Abs(x - m.X) < Mole.HitHalfW && y > m.Y && y < m.Y + Mole.HitH) return giveUp;
             }
@@ -566,7 +585,7 @@ namespace Krotoboom.Core
             {
                 int xi = (int)Math.Floor(x), yi = (int)Math.Floor(yy);
                 if (Mask.Solid(xi, yi)) cost += 3f * BeamResist(Mat.Type(Mask.Data[yi * Mask.Width + xi]));
-                var b = BlockAt(x, yy, 0, true);
+                var b = BlockAt(x, yy, 0, Sky);
                 if (b != null) cost += 3f * BeamResist(b.Mat);
             }
             return cost;
@@ -576,6 +595,7 @@ namespace Krotoboom.Core
         public void Predict(Mole shooter, WeaponType type, float angle, float power, float seconds, List<(float x, float y)> outPts)
         {
             outPts.Clear();
+            if (type == WeaponType.Club && KegPath(shooter, angle, seconds * 2.2f, outPts, _pile, out _, out _)) return;      // where the powder goes
             float speed = Weapons.Speed(type, power);
             float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
             Muzzle(shooter, dx, dy, out float x, out float y);
@@ -587,22 +607,24 @@ namespace Krotoboom.Core
                 for (float d = 0; d < len; d += 9f) outPts.Add((x + dx * d, y + dy * d));
                 return;
             }
+            int by = 0;
             for (int t = 0; t < ticks; t++)
             {
+                if (by == 0) by = Outside(x, y, 2, By(shooter));
                 vy -= g * Dt;
                 if (Weapons.Windy(type)) vx += Wind * WindAccel * Dt;
                 x += vx * Dt; y += vy * Dt;
-                if (Mask.Solid((int)x, (int)y) || BlockAt(x, y, 0) != null) break;
+                if (Mask.Solid((int)x, (int)y) || BlockAt(x, y, 0) != null || BlockAt(x, y, 8, by) is { Background: true }) break;       // (a cable is thinner than a step)
                 if (t % 3 == 0) outPts.Add((x, y));
             }
         }
 
-        bool HitsTerrain(float x, float y, int r, bool afar = false)
+        bool HitsTerrain(float x, float y, int r, int by)
         {
             int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
             xi = xi < 0 ? 0 : xi >= Mask.Width ? Mask.Width - 1 : xi;       // beyond the map the ground goes on as it is at its edge
             return Mask.Solid(xi, yi) || Mask.Solid(xi + r, yi) || Mask.Solid(xi - r, yi) || Mask.Solid(xi, yi + r) || Mask.Solid(xi, yi - r)
-                || BlockAt(x, y, r, afar) != null;
+                || BlockAt(x, y, r, by) != null;
         }
 
         Mole HitsMole(Projectile p, float x, float y)
@@ -618,7 +640,9 @@ namespace Krotoboom.Core
 
         void StepProjectile(Projectile p)
         {
+            float x0 = p.X, y0 = p.Y;
             int r = Integrate(p, true);
+            if (r == 0 && _chains.Count > 0 && p.By != 0) BrushChains(p, x0, y0);
             if (r == 1)
             {
                 if (p.Type == WeaponType.Acid) SplashAcid(p.X, p.Y, FlaskDrops, 160f, p.VX, p.VY);
@@ -643,6 +667,7 @@ namespace Krotoboom.Core
             p.Age += Dt;
             if (p.Type == WeaponType.Rat) return StepRat(p, events);
             if (p.Type == WeaponType.Nuke) return Climb(p, events);
+            if (p.Type == WeaponType.Grapnel) return events ? StepHook(p) : 2;
             if (p.Stuck) return StepStuck(p);
             if (p.Type == WeaponType.Flame && p.Age > 0.6f) return 2;
             if (p.Type == WeaponType.Homing) { Steer(p); if (p.Age > 7f) return 1; }
@@ -652,8 +677,9 @@ namespace Krotoboom.Core
             int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy))));
             float sx = dx / n, sy = dy / n;
             int r = (int)def.Size;
-            if (p.Near > 0) p.Near -= (float)Math.Sqrt(dx * dx + dy * dy);
-            bool afar = p.Near <= 0;
+            int by = p.By;
+            if (p.Fresh && by != 0) { by = Outside(p.X, p.Y, r, by); p.Fresh = by == 0; }
+            if (p.Type == WeaponType.Foam && events && WetCable(p.X, p.Y, 9f) != null) { FoamHit(p.X, p.Y); return 2; }
             if (p.Type == WeaponType.Drill && p.Burrow >= 0)
             {
                 if (!events) return 1;
@@ -672,7 +698,7 @@ namespace Krotoboom.Core
             {
                 float nx = p.X + sx, ny = p.Y + sy;
                 var mole = p.Type == WeaponType.Dynamite || p.Type == WeaponType.FoamBlob ? null : HitsMole(p, nx, ny);
-                bool terrain = HitsTerrain(nx, ny, r, afar);
+                bool terrain = HitsTerrain(nx, ny, r, by);
                 if (p.Type == WeaponType.Drill && (mole != null || terrain))
                 {
                     p.X = nx; p.Y = ny; p.Burrow = DrillTime;
@@ -689,7 +715,7 @@ namespace Krotoboom.Core
                     p.X = nx; p.Y = ny;
                     if (p.Type != WeaponType.Harpoon && p.Type != WeaponType.Flame && p.Type != WeaponType.Foam && p.Type != WeaponType.FoamBlob) return 1;
                     if (!events) return 1;
-                    var hit = mole == null ? BlockAt(nx, ny, r, afar) : null;
+                    var hit = mole == null ? BlockAt(nx, ny, r, by) : null;
                     if (p.Type == WeaponType.Harpoon) HarpoonHit(p, mole, hit);
                     else if (p.Type == WeaponType.Foam) FoamHit(nx, ny);
                     else if (p.Type == WeaponType.FoamBlob) FoamStick(hit, nx, ny, Math.Sign(p.VX));
@@ -699,7 +725,7 @@ namespace Krotoboom.Core
                 if (terrain || mole != null)
                 {
                     float nxn, nyn;
-                    var blk = terrain ? BlockAt(nx, ny, r, afar) : null;
+                    var blk = terrain ? BlockAt(nx, ny, r, by) : null;
                     if (p.Type == WeaponType.Sticky && !p.Loose)
                     {
                         p.X = nx; p.Y = ny;
@@ -714,7 +740,7 @@ namespace Krotoboom.Core
                     float vn = p.VX * nxn + p.VY * nyn;
                     if (vn < 0)
                     {
-                        float e = p.Type == WeaponType.Dynamite ? 0.05f : 0.45f;
+                        float e = p.Type == WeaponType.Dynamite ? 0.05f : blk?.Rope != null ? 0.1f : 0.45f;       // (a cable gives way: things drop off it)
                         p.VX -= (1 + e) * vn * nxn; p.VY -= (1 + e) * vn * nyn;
                         // tangential friction
                         float tx = -nyn, ty = nxn; float vt = p.VX * tx + p.VY * ty;
@@ -722,7 +748,7 @@ namespace Krotoboom.Core
                         if (events && Math.Abs(vn) > 60f) Bounces.Add(p);
                     }
                     // nudge out of the surface
-                    if (terrain && HitsTerrain(p.X, p.Y, r, afar)) { p.X += nxn; p.Y += nyn; }
+                    if (terrain && HitsTerrain(p.X, p.Y, r, by)) { p.X += nxn; p.Y += nyn; }
                     break;
                 }
                 else { p.X = nx; p.Y = ny; }

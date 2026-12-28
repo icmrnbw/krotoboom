@@ -25,8 +25,10 @@ namespace Krotoboom.Game
                     case RigCue.Glint:
                         fx.Stamp(Comic.Get("ember"), p.x, p.y, 0, 15 * u, .16f, Color.white, Vfx.Front, .2f); fx.Stamp(Comic.Get("ember"), p.x, p.y, 45, 9 * u, .2f, Comic.Yellow, Vfx.Front, .2f); Say("glint", p, .3f, loud); break;
                     case RigCue.Step:
-                        if (loud) { fx.Puff(p.x, p.y + 1, 7 * k, Dust, Random.Range(-14f, 14f), 7, .35f); Say("step", p, .22f * k, true, .16f); }
+                        if (loud && v.Rig.OnWire) Say("wire_step", p, .4f * k, true, .16f);
+                        else if (loud) { fx.Puff(p.x, p.y + 1, 7 * k, Dust, Random.Range(-14f, 14f), 7, .35f); Say("step", p, .22f * k, true, .16f); }
                         break;
+                    case RigCue.Grab: Say("wire_step", p, .5f, loud, .12f); Say("catch", p, .2f, loud); break;
                     case RigCue.Land:
                         fx.Thud(p.x, p.y, 22 + 26 * k, Dust, k > .9f ? .18f : 0); Say("land", p, Mathf.Clamp(.25f + k * .4f, .2f, .8f), loud); break;
                     case RigCue.Spark: fx.Sparks(p.x, p.y, (int)(5 * k), 160, 8); Say("match", p, .3f, loud); break;

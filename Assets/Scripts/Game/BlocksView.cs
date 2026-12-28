@@ -59,6 +59,12 @@ namespace Krotoboom.Game
         readonly Spr[] _crack = Comic.Set("crack", 2);
         readonly Spr _chute = Comic.Get("chute");
         readonly Spr[] _cable = Comic.Set("cable", 3);
+        readonly Spr _link = Comic.Get("chain");
+        /// <summary>Whose cables and chains are pale, see World.By: those that the shot which is being aimed flies past. 0: nobody's.</summary>
+        public int Past;
+        readonly float[] _pale = new float[4];
+        /// <summary>How pale those of an owner are now, 0..1.</summary>
+        public float Pale(int of) => of >= 0 && of < _pale.Length ? _pale[of] : 0;
         /// <summary>Middle of the place: what stands to the right of it looks to the left.</summary>
         public float Middle = float.MaxValue;
         sealed class Silk { public float X, Y, A, T, Vx; }
@@ -215,6 +221,14 @@ namespace Krotoboom.Game
                 case "crane_cab": it.Pic = Comic.Get("crane_cab"); it.KX = w / 56f * (b.HomeX > Middle ? -1 : 1); it.KY = h / 60f; return true;
                 case "net": it.Pic = Comic.Get("net" + n / 2 % 2); it.KX = w / 113f; it.KY = h / 123f; return true;
                 case "cable": it.Pic = _cable[0]; it.KY = (h + 5) / 67f; return true;
+                case "chain":       // link after link along the long side, whichever way that runs
+                    it.Pic = _link; it.KY = 0;
+                    for (int i = 0; i < b.Verts.Length; i++)
+                    {
+                        var p = b.Verts[i]; var q = b.Verts[(i + 1) % b.Verts.Length]; float l = Mathf.Sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+                        if (l > it.KY) { it.KY = l; it.Ux = (q.x - p.x) / l; it.Uy = (q.y - p.y) / l; }
+                    }
+                    return true;
                 case "plank": _planks.Add(it); return false;     // a plank of a rope bridge: wood like any other, with ropes on it
                 default: return false;
             }
@@ -251,6 +265,7 @@ namespace Krotoboom.Game
         {
             _thingsBack.Clear(); _thingsFront.Clear();
             float t = Time.time, dt = Time.deltaTime;
+            for (int i = 1; i < _pale.Length; i++) _pale[i] = Mathf.MoveTowards(_pale[i], i == Past ? 1 : 0, dt * (i == Past ? 6f : 1.3f));
             for (int n = _things.Count - 1; n >= 0; n--) if (_things[n].B.Broken) { if (_things[n].B.Chute) Let(_things[n].B); _things.RemoveAt(n); }
             foreach (var it in _things)
             {
@@ -262,6 +277,13 @@ namespace Krotoboom.Game
                 if (b.Acid > .05f) c = Color.Lerp(c, new Color(.66f * k, .95f * k, .36f * k), Mathf.Clamp01(b.Acid) * .85f);
                 if (b.Foam > 0) c = Color.Lerp(c, new Color(.96f, 1f, 1f), Mathf.Clamp01(b.Foam / 6f) * .5f);
                 var m = b.Background ? _thingsBack : _thingsFront;
+                if (b.Rope != null || b.Thin) c.a = 1f - .62f * _pale[b.Of];
+                if (it.Pic == _link)
+                {
+                    int links = Mathf.Max(1, Mathf.RoundToInt(it.KY / 21f)); float step = it.KY / links, ux = it.Ux * b.C - it.Uy * b.S, uy = it.Ux * b.S + it.Uy * b.C, lean = Mathf.Atan2(uy, ux) * Mathf.Rad2Deg - 90f;
+                    for (int i = 0; i < links; i++) { float q = (i + .5f) * step - it.KY * .5f; m.Add(_link, x + ux * q, y + uy * q, lean, .86f, step / 24f, c); }
+                    continue;
+                }
                 if (b.Holds > 0)            // a cable: strand after strand gives way, red-hot when it carries more than it can
                 {
                     float over = b.Pull / Mathf.Max(1, World.Holds(b));

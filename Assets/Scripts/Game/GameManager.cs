@@ -177,7 +177,7 @@ namespace Krotoboom.Game
             _hud.ClearTags(); _hud.Curtain.SetActive(false); _hud.HideTitle(true); _hud.HideNews(); _hud.WeaponMenuGo.SetActive(false);
             _hud.PauseGo.SetActive(false); _hud.SettingsGo.SetActive(false); _hud.AboutGo.SetActive(false);
             _ghost?.Destroy(); _ghost = null; _ghostOn = false;
-            _acc = 0; _settleTime = _settleTotal = 0; _leaving.Clear(); _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null; _dropTask = null; _watchUntil = 0; _builtAt = -99;
+            _acc = 0; _settleTime = _settleTotal = 0; _leaving.Clear(); _twangs.Clear(); _ropeTold.Clear(); _cableHit = -9; _shotFired = _aiming = false; _aimPointer = _panPointer = int.MinValue; _botTask = null; _dropTask = null; _watchUntil = 0; _builtAt = -99;
             _fullHp[0] = _fullHp[1] = 0; _hurt.Clear();
         }
 
@@ -226,7 +226,7 @@ namespace Krotoboom.Game
             DayTargets(_dayClock, out float dark, out _);
             Sound.I?.PlayMusic(Level == null && dark > .6f || _world.Dark > 0 ? "night" : _dayTune);
             bool early = Today != null && Today.Day < 4;
-            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botTask = null; _botHide = 0; _botFetch = _rng.NextDouble() < (early ? .55f : .9f) ? 3 : 0; _botJumps = !early && _rng.NextDouble() < .5f; _botIrons = 2;
+            _botStage = 0; _botWalks = _botSlips = 0; _botWashed = false; _botHook = true; _botTask = null; _botHide = 0; _botFetch = _rng.NextDouble() < (early ? .55f : .9f) ? 3 : 0; _botJumps = !early && _rng.NextDouble() < .5f; _botIrons = 2;
             _ghostOn = false;
         }
 
@@ -244,7 +244,8 @@ namespace Krotoboom.Game
                 : mine.Exists(m => _world.AcidNear(m, out _)) ? "Кислота! Содомёт смоет и не займёт ход" : mine.Exists(m => m.Oil > .4f) ? "Крот в нефти. Содомёт отмоет, пока никто не поджёг" : null;
             alarm ??= words;
             if (alarm == null && _world.Moles.Exists(m => m.Iron && m.Alive && m.Team != _team) && Once("iron")) alarm = "Железо боится кислоты: киборга она ест втрое быстрее";
-            if (alarm == null && _world.Wells.Count > 0 && Once("oil")) alarm = "Чёрные пятна под землёй это нефть. Взорви, и ударит фонтан";
+            if (alarm == null && _world.Wells.Count > 0 && Once("oil")) alarm = "Чёрные пятна под землёй это нефть. Взорвите, и ударит фонтан";
+            if (alarm == null && _world.Cables.Count > 0) alarm = Once("ropes") ? "Чужой трос рвётся с двух-трёх попаданий. Цельтесь!" : Once("ropes_own") ? "Свои тросы пропускают ваши снаряды, чужие ловят" : null;
             if (alarm != null) { Say(alarm, 4.5f); _movedAt = Time.time + 3.4f; }
         }
 
@@ -387,18 +388,18 @@ namespace Krotoboom.Game
 
         bool CanFire => !_shotFired && _phase == Phase.Play && _active != null && _active.Alive && _active.Hp > 0;
 
-        /// <summary>The shovel, the teleport, the soda gun and the cyborg only help: the team remembers what it fights with.</summary>
+        /// <summary>The shovel, the teleport, the soda gun, the hook and the cyborg only help: the team remembers what it fights with.</summary>
         void Take(WeaponType w)
         {
             _weapon = w; _ghostOn = false;
-            if (!(w is WeaponType.Dig or WeaponType.Teleport or WeaponType.Soda or WeaponType.Cyborg)) _weaponOf[_team] = w;
+            if (!(w is WeaponType.Dig or WeaponType.Teleport or WeaponType.Soda or WeaponType.Grapnel or WeaponType.Cyborg)) _weaponOf[_team] = w;
         }
 
         /// <summary>The last of the soda foam is out and the turn goes on: what the mole held before is back in its paws.</summary>
         void PutSodaAway()
         {
             if (_weapon != WeaponType.Soda || BotTurn || _aiming || Bursting || _world.Has(_team, _weapon)) return;
-            Take(_world.Has(_team, _weaponOf[_team]) ? _weaponOf[_team] : WeaponType.Rocket);
+            Take(Before());
             _movedAt = Time.time + .5f;
             Say($"Пена кончилась, в лапах снова {Weapons.Name(_weapon).ToLower()}"); Sound.Ui("select", .6f);
         }
@@ -421,6 +422,7 @@ namespace Krotoboom.Game
                 _world.Fire(_active, _weapon, _aimAngle, 1, 0);
                 return;
             }
+            if (_weapon == WeaponType.Grapnel) { FireHook(); return; }
             if (Weapons.Targeted(_weapon) || _weapon == WeaponType.Skip) return;
             if (Weapons.Upward(_weapon) && !_world.SkyOpen(_active, _aimAngle, out float cx, out float cy))
             {

@@ -714,9 +714,22 @@ def slabicon(cv):
     cv.flat(LN(1.4, (-14, 2), (-10, -5), (-15, -9), (-9, -17)), INK, .95)
 
 
+def hook():
+    """The grappling hook has a file of its own."""
+    import hook as h
+    return h
+
+
+def grapnel(cv): hook().grapnel(cv)
+def bitten(cv): hook().bitten(cv)
+def cracks(cv): hook().cracks(cv)
+def winch(cv): hook().winch(cv)
+def peg(cv): hook().peg(cv)
+
+
 ICONS = dict(rocket=rocket, mortar=mortar, salvo=salvo, seeker=seeker, drill=drill, megabomb=megabomb, nuke=lambda cv: nukeicon(cv),
              rifle=rifle, machinegun=machinegun, shotgun=shotgun, antitank=antitank, flamer=flamer, blaster=blaster, tesla=tesla,
-             harpoon=harpoongun, cannon=cannon, grenade=grenade, cluster=cluster, molotov=molotov, sticky=sticky, gascan=gascan, vacuum=vacuum,
+             harpoon=harpoongun, grapnel=lambda cv: hook().icon(cv), cannon=cannon, grenade=grenade, cluster=cluster, molotov=molotov, sticky=sticky, gascan=gascan, vacuum=vacuum,
              dynamite=dynamite, mine=mine, rat=rat, club=club, acid=acid, acidrain=lambda cv: plane(cv, acidbarrel), soda=soda, foamgun=foamgun, teleport=teleporter, plane=plane, napalm=lambda cv: plane(cv, napalm), howitzer=howitzer,
              slab=slabicon, cyborg=cyborgicon, satellite=satellite, shovel=shovel)
 
@@ -734,6 +747,7 @@ HELD = dict(
     mortar=(lambda cv: _mortar_empty(cv), (-22, -4), (8, -12), (32, 1.6), ('mshell', 26, 1.6)),
     salvo=(lambda cv: salvo(cv, False), (-10, -9), (16, -7), (30, 7.5), None),
     harpoon=(lambda cv: harpoongun(cv, False), (-20, -4), (22, -4), (32, 4.6), ('harpoon', 38, 4.6)),
+    grapnel=(lambda cv: hook().gun(cv, False), (-22, -7), (20, -9), (33, 3), ('grapnel', 62, 3)),
     cannon=(lambda cv: _cannon_empty(cv), (-15, -9), (14, -10), (36, 2.4), ('ball', 34, 2.4)),
     rifle=(rifle, (-15, -3), (12, 0), (50, 4.2), None),
     machinegun=(machinegun, (-17, -4), (20, -2), (54, 2), None),

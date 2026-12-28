@@ -189,6 +189,31 @@ namespace Krotoboom.Tests
         }
 
         [Test]
+        public void ALightBoardUnderAMoleComesToRest()
+        {
+            // A mole weighs many times as much as a board. When it pressed on one like a bare force, a board that lay on
+            // a stone like a seesaw shot away from under its paws and came back, again and again, and the turn never ended.
+            int all = 0; float longest = 0; var bad = new List<string>();
+            foreach (byte mat in new[] { Mat.Wood, Mat.Straw })
+                foreach (float len in new[] { 50f, 80f, 120f })
+                    foreach (float wide in new[] { 14f, 40f })
+                        foreach (float off in new[] { .1f, .25f, .4f })                   // where it lies on the stone, as a part of its length
+                            foreach (float at in new[] { -.45f, -.3f, .3f, .45f })        // where the mole comes down on it
+                            {
+                                var t = Shore(1800); float x = 500 + off * len;
+                                var stone = BlockSpec.Box(Mat.Brick, 500 - wide / 2, 300, 500 + wide / 2, 320); stone.Rooted = true; Add(t, stone);
+                                Add(t, BlockSpec.Box(mat, x - len / 2, 320, x + len / 2, 330));
+                                var w = Make(t); Go(w, 1); var m = w.AddMole(0, "m", x + at * len, 380);
+                                float calm = Settle(w, 12); int hops = 0; bool stood = m.Grounded;
+                                for (int i = 0; i < 240; i++) { w.Step(null, 0, false, false); if (stood && !m.Grounded) hops++; stood = m.Grounded; }
+                                all++; longest = Math.Max(longest, calm);
+                                if (calm > 8f || hops > 3 || !w.IsSettled()) bad.Add($"{Materials.Name(mat)} {len} px on {wide}, {off} aside, mole at {at}: calm after {calm:0.0} s, {hops} hops");
+                            }
+            TestContext.Out.WriteLine($"{all} boards, the longest wait {longest:0.0} s, restless {bad.Count}: {string.Join("; ", bad.Take(12))}");
+            Assert.That(bad, Is.Empty);
+        }
+
+        [Test]
         public void ChimneyFallsInOnePieceAndPiecesOfATreeComeOffTogether()
         {
             var m = Shore(1800);
@@ -262,6 +287,22 @@ namespace Krotoboom.Tests
             x = b.X; Go(w, 1);
             TestContext.Out.WriteLine($"slid {slid:0} px on ice, {b.X - x:0} on earth");
             Assert.That(slid, Is.InRange(20f, 120f)); Assert.That(b.X - x, Is.LessThan(1f)); Assert.That(w.IsSettled(), Is.True);
+        }
+
+        /// <summary>Whichever side of a floe is up after it has rolled over: level is level, and one slides down to where it leans. The dead do not slide at all.</summary>
+        [Test]
+        public void AFloeThatHasRolledOverIsStillAFloor([Values(0, 1, 2, 3)] int quarters)
+        {
+            foreach (float lean in new[] { 0f, .7f, -.7f })
+            {
+                var m = Shore(1800); var s = BlockSpec.Box(Mat.Ice, 860, 300, 980, 420); s.Rooted = true; Add(m, s);
+                var w = new World(m, 20); var b = w.Blocks[0]; b.Angle = quarters * (float)Math.PI / 2 + lean; b.C = (float)Math.Cos(b.Angle); b.S = (float)Math.Sin(b.Angle);
+                Phys.Attach(w); float x = 920 - 60 * (float)Math.Sin(lean); var a = w.AddMole(0, "alive", x, 450); Go(w, 1.6f); float went = a.X - x; float t = Settle(w, 12);
+                TestContext.Out.WriteLine($"{quarters} quarters, leaning {lean}: went {went:0} px in 1.6 s, {a.X - x:0} in all, calm after {t:0.0} s");
+                if (lean == 0) Assert.That(Math.Abs(a.X - x), Is.LessThan(1f)); else Assert.That(-Math.Sign(lean) * went, Is.GreaterThan(3f));
+                Assert.That(t, Is.LessThan(8f)); Assert.That(a.On, Is.EqualTo(lean == 0 ? b : null));
+                a.X = x; a.Y = 450; a.Grounded = false; a.Alive = false; Assert.That(Settle(w, 6), Is.LessThan(5f), "nobody waits for the dead");
+            }
         }
 
         [Test]

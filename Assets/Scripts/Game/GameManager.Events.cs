@@ -34,7 +34,7 @@ namespace Krotoboom.Game
             Block near = null; float best = 60 * 60;
             foreach (var b in _world.Blocks)
             {
-                if (b.Broken || b.IsFoam) continue;
+                if (b.Broken || b.IsFoam || b.Pic == "wire") continue;
                 float d = (b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) - b.Radius * b.Radius * .5f;
                 if (d < best) { best = d; near = b; }
             }
@@ -96,6 +96,12 @@ namespace Krotoboom.Game
             w.Breaks.Clear();
             foreach (var f in w.Finds) Found(f);
             w.Finds.Clear();
+            foreach (var q in w.Twangs) Twanged(q);
+            w.Twangs.Clear();
+            foreach (var h in w.Hooks) Hooked(h);
+            w.Hooks.Clear();
+            foreach (var k in w.Knocks) Batted(k);
+            w.Knocks.Clear();
             foreach (var f in w.Frays) { _vfx.Sparks(f.X, f.Y, 3, 210, 10); Sound.At("fray", new Vector2(f.X, f.Y), .5f, .18f, .16f); }
             w.Frays.Clear();
 
@@ -257,16 +263,69 @@ namespace Krotoboom.Game
             _light.Flash(at, 420, LavaC, .5f, 1.6f); _vfx.Shake = Mathf.Max(_vfx.Shake, .35f);
         }
 
+        /// <summary>What one cable has taken in quick succession: a burst makes one label.</summary>
+        sealed class TwangSum { public float Took, Left, First, Last; public Vector2 At; }
+        readonly Dictionary<Rope, TwangSum> _twangs = new Dictionary<Rope, TwangSum>();
+        readonly Dictionary<Rope, float> _ropeTold = new Dictionary<Rope, float>();     // the strength that was written there last
+        float _cableHit = -9;
+
+        /// <summary>A cable or a chain has been hit: it rings, and strands of a cable fly off.</summary>
+        void Twanged(TwangEvent q)
+        {
+            var at = new Vector2(q.X, q.Y); bool chain = q.Rope.Links[0].Thin; Noticed(q.X, q.Y);
+            Sound.At(chain ? "rattle" : "twang", at, q.Brushed ? .6f : Mathf.Clamp(.4f + 1.5f * q.Took, .4f, 1f), .1f, .07f);
+            _vfx.Sparks(q.X, q.Y, 3 + (int)(16 * q.Took), 330, 13);
+            if (chain) return;
+            _cableHit = Time.time;
+            _vfx.Splinters(q.X, q.Y, 1 + (int)(7 * q.Took), BlocksView.Bits(Mat.Steel), 250, 15);
+            if (!_twangs.TryGetValue(q.Rope, out var s)) _twangs[q.Rope] = s = new TwangSum { First = Time.time };
+            s.Took += q.Took; s.Left = q.Left; s.Last = Time.time; s.At = at;
+        }
+
+        /// <summary>
+        /// How much strength a cable has left: once the blows that belong together are over, and again and again while acid
+        /// or a heavy load wears it down. One that has parted says so itself.
+        /// </summary>
+        void CountTwangs()
+        {
+            for (int i = 0; i < _world.Ropes.Count; i++)
+            {
+                var r = _world.Ropes[i]; bool hit = _twangs.TryGetValue(r, out var q); var link = r.Links[0];
+                if (r.Cut || link.Thin) { if (hit) _twangs.Remove(r); continue; }
+                if (hit && Time.time - q.Last < .24f && Time.time - q.First < 1.6f) continue;
+                float left = r.Left; if (!_ropeTold.TryGetValue(r, out float told)) told = 1;
+                if (hit) _twangs.Remove(r);
+                if (told - left < (hit ? .03f : .2f)) continue;
+                foreach (var b in r.Links) if (b.Acid > link.Acid || b.Acid == link.Acid && b.Pull > link.Pull) link = b;
+                var at = hit ? q.At : new Vector2(link.X, link.Y); _ropeTold[r] = left;
+                _hud.Popup($"ТРОС {Mathf.CeilToInt(left * 100)}%", new Vector3(at.x, at.y - 62, 0), Color.Lerp(Comic.Hex("ff6a4a"), Comic.Yellow, left * 1.25f), 50);
+                if (hit && q.Took >= .12f) _vfx.Word("dzyn", at.x, OverHeads(at.x, at.y, 60), 38, 2);
+            }
+        }
+
+        /// <summary>The height for a word above a place: over the name of whoever stands there, not across the face.</summary>
+        float OverHeads(float x, float y, float up)
+        {
+            foreach (var m in _world.Moles) if (m.Alive && Mathf.Abs(m.X - x) < 74 && m.Y > y - 60 && m.Y < y + up + 16) up = Mathf.Max(up, m.Y - y + 124);
+            return y + up;
+        }
+
         void Broken(BreakEvent b)
         {
             var at = new Vector2(b.X, b.Y); var c = BlocksView.Bits(b.Mat); float r = Mathf.Sqrt(b.Size);
-            if (b.Pic == "cable")
+            if (b.Pic is "cable" or "wire")
             {
-                Seen(b.X, b.Y - 120); _vfx.Sparks(b.X, b.Y, 18, 420, 17); _vfx.Splinters(b.X, b.Y, 4, c, 260, 16); _vfx.Word("tren", b.X, b.Y + 44, 46, 3);
+                Seen(b.X, b.Y - (b.Pic == "wire" ? 0 : 120)); _vfx.Sparks(b.X, b.Y, 18, 420, 17); _vfx.Splinters(b.X, b.Y, 4, c, 260, 16); _vfx.Word("tren", b.X, OverHeads(b.X, b.Y, 44), 46, 3); _hud.Unsay("ТРОС");
                 _light.Flash(at, 210, new Color(1f, .8f, .45f), .25f, 1.3f); _vfx.Shake = Mathf.Max(_vfx.Shake, .4f); Sound.At("snap", at, 1f, .08f, .1f); Sound.Vibrate(60, .6f);
                 return;
             }
             if (b.Pic == "crate") { Uncrated(at); return; }
+            if (b.Pic == "chain")
+            {
+                Seen(b.X, b.Y - 120); _vfx.Sparks(b.X, b.Y, 10, 320, 14); _vfx.Chunks(b.X, b.Y, 5, c, 240, 8, 12); _vfx.Word("tren", b.X, b.Y + 40, 38, 2);
+                Sound.At("snap", at, .75f, .08f, .1f, 1.35f); Sound.At("rattle", at, .9f, .1f, .07f);
+                return;
+            }
             string sound = b.Mat switch { Mat.Glass => "break_glass", Mat.Ice => "break_ice", Mat.Keg => "break_wood", Mat.Steel => "break_metal", Mat.Wood or Mat.Stairs or Mat.Straw => "break_wood", Mat.Foam => "foam_pop", _ => "break_stone" };
             Sound.At(sound, at, Mathf.Clamp(.45f + r / 120f, .4f, .95f), .12f, .08f);
             if (b.Size > 900) Noticed(b.X, b.Y);
@@ -370,6 +429,10 @@ namespace Krotoboom.Game
                 case WeaponType.Mortar: Bang("mortar", .9f, .2f); _vfx.Smoke(z.x, z.y + 8, 20, d.x * 40, 60, .9f); break;
                 case WeaponType.Cannonball: Bang("cannon", 1.5f, .35f); for (int i = 0; i < 5; i++) _vfx.Smoke(z.x + d.x * i * 9, z.y + d.y * i * 9, 22, d.x * (120 - i * 16), d.y * 90 + 20, 1f); break;
                 case WeaponType.Harpoon: Bang("harpoon", 0, .1f); _vfx.Puff(z.x, z.y, 22, SteamC, d.x * 60, d.y * 60, .5f); break;
+                case WeaponType.Grapnel:
+                    Bang("hook_shot", .7f, .24f); _vfx.Word("vzhuh", z.x + d.x * 80, z.y + 62, 40, 2);
+                    for (int i = 0; i < 4; i++) _vfx.Puff(z.x - d.x * i * 6, z.y - d.y * i * 6, 24 + 3 * i, SteamC, d.x * (130 - i * 30), d.y * (130 - i * 30) + 12, .6f);
+                    break;
                 case WeaponType.Rifle: Bang("rifle", .8f, .14f); break;
                 case WeaponType.MachineGun: Bang("mg", .65f, .1f, .8f, .05f); _vfx.Chunks(z.x - d.x * 24, z.y + 3, 1, Comic.Hex("e0a83c"), 170, 6, 1); if (first) _vfx.Word("ratata", z.x + d.x * 60, z.y + 54, 36, 2, 1.1f); break;
                 case WeaponType.Shotgun: Bang("shotgun", 1.25f, .26f); break;

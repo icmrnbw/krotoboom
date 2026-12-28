@@ -65,8 +65,12 @@ namespace Krotoboom.Core
         public float Sway;
         /// <summary>A link of a cable: the pull it is made for, in weights of a wooden beam of 100 x 20 px. Under more it frays and snaps. 0 = holds anything.</summary>
         public float Holds;
-        /// <summary>Hangs in depth like a post, but shots that have come a long way hit it (cables, cranes). Near ones fly past: nobody cuts the rope over his own head by mistake.</summary>
-        public bool Afar;
+        /// <summary>In depth like a post, but it belongs to somebody (1 + the number of the team), and the shots of the others hit it: cables, cranes. World.Sky = to nobody, everyone's shots hit it. 0 = shots pass it. See World.Meets.</summary>
+        public int Of;
+        /// <summary>The cable or chain it is a link of, counted from 1. 0 = none.</summary>
+        public int Rope;
+        /// <summary>A chain: it does not stop a shot, but it does not stay unhurt either.</summary>
+        public bool Thin;
         /// <summary>Boards soaked against fire: they burn for a few seconds, get a crust of coal and go out for good. One fire scorches a scaffold, it does not eat it.</summary>
         public bool Treated;
         public float Density, Hp;          // when not the usual ones of the material (hollow hulls)
@@ -132,8 +136,11 @@ namespace Krotoboom.Core
         public bool Rooted;              // stands stiff in the ground
         public float Sway;               // part of a big hanging thing, see BlockSpec
         public float Holds, Pull;        // a link of a cable: what it can take, and what pulls at it now
-        public bool Afar;                // in depth, but shots from far away hit it
+        public int Of;                   // in depth, but the shots of the other side hit it, see BlockSpec
+        public Rope Rope;                // the cable or chain it is a link of
+        public bool Thin;                // a chain
         public bool Chute;               // hangs on a parachute until it touches something
+        public float Lit;                // a keg with a burning fuse: seconds until it goes off
         public int Hanging;              // ticks it has not come down any further
         public float Density;
         public float Wet;                // how much of it is under water, 0..1
@@ -252,7 +259,7 @@ namespace Krotoboom.Core
             {
                 Id = Blocks.Count, Mat = s.Mat, Hp = s.Hp > 0 ? s.Hp : Materials.Hp(s.Mat), X = s.X, Y = s.Y, Density = s.Density > 0 ? s.Density : Materials.Density(s.Mat),
                 Verts = s.Verts, Background = s.Background, Layer = s.Layer, IsStairs = s.Mat == Mat.Stairs, Loose = s.Loose, Pic = s.Pic,
-                Rooted = s.Rooted, Sway = s.Sway, Holds = s.Holds, Afar = s.Afar, Treated = s.Treated,
+                Rooted = s.Rooted, Sway = s.Sway, Holds = s.Holds, Of = s.Of, Thin = s.Thin, Treated = s.Treated,
             };
             b.MaxHp = b.Hp;
             double a = 0; float r2 = 0;
@@ -267,7 +274,7 @@ namespace Krotoboom.Core
             b.Radius = (float)Math.Sqrt(r2);
             Blocks.Add(b);
             if (b.Mat == Mat.Keg) _kegs.Add(b);
-            if (b.Holds > 0) _cables.Add(b);
+            if (b.Holds > 0 || b.Thin || s.Rope > 0) Tie(b, s.Rope);
             return b;
         }
 
@@ -339,6 +346,7 @@ namespace Krotoboom.Core
         {
             if (b == null || b.Broken || dmg <= 0) return;
             b.Hp -= dmg;
+            if (b.Rope != null && !b.Rope.Cut) Wear(b, dmg);
             if (b.Hp <= 0) BreakBlock(b);
         }
 
@@ -346,6 +354,7 @@ namespace Krotoboom.Core
         {
             if (b.Broken) return;
             b.Broken = true; b.Burning = false;
+            if (b.Rope != null && !b.Rope.Cut) Part(b);
             Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area, Pic = b.Pic });
             _physics?.Remove(b);
             if (b.Mat == Mat.Keg) LightKeg(b.X, b.Y);
@@ -356,6 +365,7 @@ namespace Krotoboom.Core
         {
             float reach = radius + 15f;
             float fireReach = reach * 1.5f + 20f;
+            _torn.Clear();
             foreach (var b in Blocks)
             {
                 if (b.Broken) continue;
@@ -367,14 +377,22 @@ namespace Krotoboom.Core
                     b.Burning = true;
                 if (d >= reach) continue;
                 float k = 1f - d / reach;
-                DamageBlock(b, maxDamage * power * k);
+                // A blast tears at a cable once, where it is closest, however many links are in reach.
+                if (b.Rope != null && !b.Rope.Cut)
+                {
+                    int i = _torn.FindIndex(t => t.link.Rope == b.Rope);
+                    if (i < 0) _torn.Add((b, k)); else if (_torn[i].k < k) _torn[i] = (b, k);
+                }
+                else DamageBlock(b, maxDamage * power * k);
                 if (b.Broken) continue;
                 // The blast shoves it; light blocks fly.
                 float kick = BlastKick * maxDamage * k * (0.5f + power * 0.25f) / (b.Mass + 3000f);
                 float dl = (float)Math.Sqrt(cdx * cdx + cdy * cdy) + 1f;
                 _physics?.Impulse(b, cdx / dl * kick, cdy / dl * kick + kick * 0.3f, (cdx > 0 ? -1 : 1) * kick * 0.01f);
             }
+            foreach (var (link, k) in _torn) { OnLink(link, x, y, out float px, out float py); Strike(link, Torn(link, maxDamage * power * k), px, py); }
         }
+        readonly List<(Block link, float k)> _torn = new List<(Block, float)>();
 
         public static float BlastKick = 14000f;
 
@@ -440,7 +458,7 @@ namespace Krotoboom.Core
                 bool pushed = false;
                 foreach (var b in Blocks)
                 {
-                    if (b.Broken || b.Background || b.IsStairs || !b.Awake) continue;
+                    if (b.Broken || b.Background || b.IsStairs || !b.Awake || b.Lit > 0) continue;     // (a keg from a club goes off instead)
                     if (!BoxOverlaps(b, x0, y0, x1, y1)) continue;
                     pushed = true;
                     float rx = m.X - b.X, ry = m.CenterY - b.Y;

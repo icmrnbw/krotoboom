@@ -113,10 +113,12 @@ namespace Krotoboom.Tests
                 if (l.NoSky) { Assert.That(me, Is.Null, "no way out of the mine"); return; }
                 if (me == null) { me = w.Moles[0]; for (float x = me.X; x > 60; x -= 20) { float y = w.High; while (y > w.WaterY && !w.SolidAt(x, y)) y -= 2; if (y > w.WaterY + 20) { me.X = x; me.Y = y + 2; if (w.SkyOpen(me, Up, out _, out _)) break; } } }
                 var fired = w.Fire(me, WeaponType.Nuke, a, 1, 3); Assert.That(fired, Is.Not.Null, $"seed {seed}: from {me.X:0},{me.Y:0}");
-                float t = 0; for (int calm = 0; t < 26 && calm < 60; t += World.Dt) { if (t > 16f) { w.GroundFires.Clear(); foreach (var b in w.Blocks) b.Burning = false; } w.Step(null, 0, false, false); calm = w.IsSettled(t) ? calm + 1 : 0; } // the game waits 16 s at most, and a house on fire can go on falling for longer
+                string Fast() => string.Join(",", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 90).Select(b => $"#{b.Id} {b.Pic ?? Materials.Name(b.Mat)} at {b.X:0},{b.Y:0} v {b.VX:0},{b.VY:0}")) + string.Join(",", w.Moles.Where(m => !m.Grounded || m.Knocked).Select(m => $" mole {m.Id} {m.Hp} hp at {m.X:0},{m.Y:0} v {m.VX:0},{m.VY:0}"));
+                var waits = new List<string>(); string last = null;
+                float t = 0; for (int calm = 0; t < 26 && calm < 60; t += World.Dt) { if (t > 16f) { w.GroundFires.Clear(); foreach (var b in w.Blocks) b.Burning = false; } w.Step(null, 0, false, false); calm = w.IsSettled(t) ? calm + 1 : 0; string now = w.IsSettled(t) ? "calm" : w.Unrest(t) ?? "fire"; if (now != last && t > 12) waits.Add($"{t:0.0} {now} {(now == "calm" ? "" : Fast())}"); last = now; } // the game waits 16 s at most, and a house on fire can go on falling for longer
                 TestContext.Out.WriteLine($"day {day} seed {seed}: calm after {t:0.0} s, burning {w.Blocks.Count(b => b.Burning && !b.Broken)}, broken {w.Blocks.Count(b => b.Broken)} of {w.Blocks.Count}, hp {string.Join(" ", w.Moles.Select(m => m.Hp))}");
                 Assert.That(w.NukeBeats.Select(b => b.Beat), Does.Contain(NukeBeat.SunOut)); Assert.That(w.Raining, Is.False);
-                Assert.That(t, Is.LessThan(24f), $"seed {seed} still waits for {w.Unrest()}: {string.Join(", ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Select(b => $"#{b.Id} {b.Pic ?? Materials.Name(b.Mat)} at {b.X:0},{b.Y:0} v {b.VX:0},{b.VY:0} w {b.W:0.0}"))}");
+                Assert.That(t, Is.LessThan(24f), $"seed {seed} still waits: {string.Join("; ", waits)}: {string.Join(", ", w.Blocks.Where(b => !b.Broken && b.Awake && b.Speed > 12).Select(b => $"#{b.Id} {b.Pic ?? Materials.Name(b.Mat)} at {b.X:0},{b.Y:0} v {b.VX:0},{b.VY:0} w {b.W:0.0}"))}");
                 foreach (var m in w.Moles) Assert.That(float.IsNaN(m.X + m.Y), Is.False);
             }
         }

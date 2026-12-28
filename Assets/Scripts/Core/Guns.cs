@@ -141,14 +141,15 @@ namespace Krotoboom.Core
             {
                 // Nobody there: the spark earths itself in the first solid thing.
                 float d = 0;
-                while (d < reach && !SolidAt(x + dx * d, y + dy * d)) d += 3f;
+                int by = Outside(x, y, 2, By(s));
+                while (d < reach && !SolidAt(x + dx * d, y + dy * d) && BlockAt(x + dx * d, y + dy * d, 0, by) == null) d += 3f;
                 float ex = x + dx * d, ey = y + dy * d;
                 pts.Add((ex, ey));
-                var b = BlockAt(ex, ey, 2);
+                var b = BlockAt(ex, ey, 2, by);
                 if (b != null)
                 {
                     if (Burnable(b)) b.Burning = true;
-                    DamageBlock(b, 70f);
+                    Strike(b, b.Rope != null ? Bite * Weapons.Damage(WeaponType.Tesla) : 70f, ex, ey);
                 }
             }
             var hit = new HashSet<int> { s.Id };
@@ -195,10 +196,16 @@ namespace Krotoboom.Core
                 Hurt(m, Weapons.Damage(WeaponType.Club));
                 Throw(m, dx * 520f, Math.Max(dy, 0) * 480f + 190f);
             }
+            KegsInReach(s, angle, _pile);
+            if (_pile.Count > 0) Bat(s, angle);
+            Rope struck = null;
             foreach (var b in Blocks)
             {
-                if (b.Broken || b.Background || DistanceTo(b, cx, cy) > 20f) continue;
-                DamageBlock(b, 110f);
+                bool mine = b.Pic == "wire" && s.Wire == null && b.Of == By(s);      // the cable of one's own hook, no longer wanted
+                if (b.Broken || b.Mat == Mat.Keg || b.Background && !mine && !Meets(b, By(s)) || DistanceTo(b, cx, cy) > (b.Rope != null ? 32f : 20f) || b.Rope != null && b.Rope == struck) continue;       // (cables end over one's head)
+                struck = b.Rope ?? struck;
+                if (b.Rope != null) { OnLink(b, cx, cy, out float px, out float py); Strike(b, mine ? 999f : Bite * Weapons.Damage(WeaponType.Club), px, py); }
+                else DamageBlock(b, 110f);
                 if (!b.Broken) { float v = Math.Min(190f, 600000f / Math.Max(1f, b.Mass)); _physics?.Impulse(b, dx * v, dy * v + 20f, 0); }
             }
         }
@@ -211,7 +218,8 @@ namespace Krotoboom.Core
             if (mole != null) Hurt(mole, Weapons.Damage(WeaponType.Harpoon));
             else Digs.Add(new DigEvent { X = p.X, Y = p.Y });
             if (mole == null && block == null) return;
-            if (block != null) DamageBlock(block, 40f);
+            if (block?.Rope != null) Strike(block, Bite * Weapons.Damage(WeaponType.Harpoon), p.X, p.Y);
+            else if (block != null) DamageBlock(block, 40f);
             if (block != null && block.Broken) return;
             float lx = 0, ly = 0;
             if (block != null) { float ex = p.X - block.X, ey = p.Y - block.Y; lx = ex * block.C + ey * block.S; ly = -ex * block.S + ey * block.C; }

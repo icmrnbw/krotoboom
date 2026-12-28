@@ -63,6 +63,9 @@ namespace Krotoboom.Tests
                     case "wet": yield return Wet(parts.Length > 1 ? parts[1] : ""); break;
                     case "posters": yield return Posters(); break;
                     case "high": yield return High(parts.Length > 1 ? parts[1] : ""); break;
+                    case "hook": yield return Hook(parts.Length > 1 ? parts[1] : "1"); break;
+                    case "paws": yield return Paws(); break;
+                    case "bat": yield return Bat(parts.Length > 1 ? parts[1] : "4"); break;
                     case "nuke": yield return Nuke(parts.Length > 1 ? parts[1] : ""); break;
                     case "iron": yield return Iron(parts.Length > 1 ? parts[1] : ""); break;
                     case "talk": yield return Chatter(parts.Length > 1 ? parts[1] : "2"); break;
@@ -380,6 +383,114 @@ namespace Krotoboom.Tests
         }
 
         /// <summary>The scaffolds above the clouds: by day, at dusk and at night, a cable cut, a scaffold and a crane coming down.</summary>
+        /// <summary>The way of a hook that leads furthest towards the enemies, or as far up as possible.</summary>
+        static bool GoodHook(World w, Mole m, bool up, out float angle)
+        {
+            angle = 0; float best = -1e9f; float foe = 0; int n = 0; foreach (var q in w.Moles) if (q.Team != m.Team) { foe += q.X; n++; }
+            int dir = foe / Mathf.Max(1, n) > m.X ? 1 : -1;
+            for (int i = -30; i <= 75; i++)
+            {
+                float a = i * Mathf.Deg2Rad; if (dir < 0) a = Mathf.PI - a;
+                if (w.HookPath(m, a, null, out float x, out float y) != HookEnd.Holds) continue;
+                float s = up ? y - m.Y : Mathf.Abs(x - m.X) - Mathf.Abs(y - m.Y) * .3f; if (s > best) { best = s; angle = a; }
+            }
+            return best > 150;
+        }
+
+        /// <summary>The grappling hook: hook[:day+day...], u before a day = as high as possible. Aim, flight, bite, the way over, a weapon in the middle, the cable cut.</summary>
+        IEnumerator Hook(string which)
+        {
+            foreach (var q in which.Split('+'))
+            {
+                bool up = q[0] == 'u'; var l = Campaign.Days[int.Parse(q.TrimStart('u')) - 1]; string n = $"hook_{q}_"; float angle = 0; bool found = false;
+                yield return Fresh(l, false, 5); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; w.Wind = 0; var me = _gm.ActiveMole;
+                foreach (var m in w.Moles)
+                {   // the mole of this team that has the best way
+                    if (found || m.Team != me.Team) continue;
+                    if (GoodHook(w, m, up, out angle)) { found = true; if (m != me) (me.X, me.Y, m.X, m.Y) = (m.X, m.Y, me.X, me.Y); }
+                }
+                if (!found) { Debug.Log($"[Pictures] day {q}: no good place for a hook"); continue; }
+                yield return Wait(.3f); GoodHook(w, me, up, out angle);
+                _gm.DebugWeapon(WeaponType.Grapnel, true); yield return Wait(.1f); if (q == which.Split('+')[0]) Shot(n + "0menu"); _gm.DebugWeapon(WeaponType.Grapnel, false); yield return Wait(.7f); Shot(n + "1held");
+                _gm.DebugAim(angle, 1); yield return Wait(1f); Shot(n + "2aim");
+                _gm.DebugFire(WeaponType.Grapnel, angle, 1); HookLine line = null; int f = 0;
+                foreach (int at in new[] { 2, 6, 14, 24 }) { while (f < at) { yield return null; f++; } if (w.HookFlies) Shot($"{n}3fly{at:00}"); }
+                for (int i = 0; i < 90 && w.Lines.Count == 0; i++) yield return null;
+                if (w.Lines.Count == 0) { Debug.Log($"[Pictures] day {q}: it has not bitten"); continue; }
+                line = w.Lines[0]; f = 0;
+                foreach (int at in new[] { 0, 3, 8, 18, 40 }) { while (f < at) { yield return null; f++; } Shot($"{n}4bite{at:00}"); }
+                yield return Wait(.6f); int k = 0; float t = 0; bool stood = false, hung = false; _gm.DebugFollow(150);
+                while (t < 26 && (me.Wire != null || t < 3) && k < 14)
+                {
+                    _gm.DebugWalk(line.Dir, .1f); yield return null; t += 1 / 60f;
+                    if (me.WireUnder && !me.WireFirm && !hung) { hung = true; yield return Go(.5f); Shot(n + "6hang1"); yield return Go(.25f); Shot(n + "6hang2"); }
+                    if (me.Wire != null && !stood && me.WireAt > line.Dist * .45f) { stood = true; _gm.DebugWeapon(WeaponType.Rocket, false); yield return Wait(1.1f); Shot(n + "7stand"); _gm.DebugAim(line.Dir > 0 ? .4f : 2.74f, .7f); yield return Wait(.6f); Shot(n + "7aim"); _gm.DebugAimOff(); yield return Wait(.3f); }
+                    if (t > .5f + k * 1.6f) Shot($"{n}5walk{k++:00}");
+                }
+                Debug.Log($"[Pictures] day {q}: hook {line.HX:0},{line.HY:0} {line.Dist:0} px; after {t:0.0} s the mole is at {me.X:0},{me.Y:0}, on the cable {me.Wire != null}, hung {hung}");
+                // Back on to the middle of it, and it is cut there.
+                if (!line.Cut)
+                {
+                    for (t = 0; t < 12 && !(me.Wire != null && me.WireAt < line.Dist * .6f && me.WireAt > 40); t += 1 / 60f) { _gm.DebugWalk(-line.Dir, .1f); yield return null; }
+                    yield return Wait(.4f); line.At(line.Dist * .5f, out float cx, out float cy); _gm.DebugZoom(300, new Vector3(cx, cy));
+                    w.DamageBlock(line.Rope.Links[line.Rope.Links.Count / 2], 80); yield return Wait(.5f); Shot(n + "8worn"); w.DamageBlock(line.Rope.Links[line.Rope.Links.Count / 2], 80); f = 0;
+                    foreach (int at in new[] { 1, 5, 12, 24, 45, 90, 180 }) { while (f < at) { yield return null; f++; } _gm.DebugZoom(300, new Vector3(cx, cy)); Shot($"{n}9cut{at:000}"); }
+                    if (line.Wall != null) { w.DamageBlock(line.Wall, 9999); f = 0; foreach (int at in new[] { 5, 30, 90, 170 }) { while (f < at) { yield return null; f++; } Shot($"{n}99slip{at:000}"); } }
+                }
+                IEnumerator Go(float s) { for (float z = 0; z < s; z += 1 / 60f) { _gm.DebugWalk(line.Dir, .1f); yield return null; } t += s; }
+            }
+        }
+
+        /// <summary>The six moles with the launcher and on the cable, one after another.</summary>
+        IEnumerator Paws()
+        {
+            yield return Fresh(Campaign.Days[2], false, 5); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; w.Wind = 0; int k = 0; var all = new List<Mole>(w.Moles);
+            foreach (var m in all)
+            {
+                _gm.DebugPick(m); w.Supply(WeaponType.Grapnel, 9); _gm.DebugFollow(110); string n = $"paws_{k++}{m.Name}_"; int dir = m.Team == 0 ? 1 : -1; m.Facing = dir;
+                _gm.DebugWeapon(WeaponType.Grapnel, false); yield return Wait(.9f); Shot(n + "0held");
+                _gm.DebugAim(dir > 0 ? .75f : Mathf.PI - .75f, 1); yield return Wait(.5f); _gm.DebugFollow(110); Shot(n + "1up"); _gm.DebugAim(dir > 0 ? -.5f : Mathf.PI + .5f, 1); yield return Wait(.5f); _gm.DebugFollow(110); Shot(n + "2down"); _gm.DebugAimOff();
+                if (!GoodHook(w, m, false, out float a)) { Debug.Log($"[Pictures] {m.Name}: no good place for a hook"); continue; }
+                _gm.DebugFire(WeaponType.Grapnel, a, 1); for (int i = 0; i < 200 && (w.Lines.Count == 0 || w.Lines[w.Lines.Count - 1].MoleId != m.Id); i++) yield return null;
+                if (w.Lines.Count == 0) continue;
+                var line = w.Lines[w.Lines.Count - 1]; yield return Wait(.4f); int p = 0; _gm.DebugWeapon(WeaponType.Rifle, false);
+                for (float t = 0; t < 9 && p < 3; t += 1 / 60f) { _gm.DebugFollow(110); _gm.DebugWalk(line.Dir, .1f); yield return null; if (m.Wire != null && m.WireAt > 70 + p * 9) Shot($"{n}3walk{p++}"); }
+                yield return Wait(1f); _gm.DebugFollow(110); yield return Wait(.3f); Shot(n + "4stand"); _gm.DebugAim(line.Dir > 0 ? .5f : Mathf.PI - .5f, .6f); yield return Wait(.5f); _gm.DebugFollow(110); Shot(n + "5aim"); _gm.DebugAimOff();
+                w.DamageBlock(line.Rope.Links[0], 999); yield return Wait(.12f); _gm.DebugFollow(110); Shot(n + "6fall"); yield return Wait(2);
+            }
+        }
+
+        static bool Stands(World w, float x, float y)
+        {
+            for (int i = -6; i <= 6; i += 3) for (int j = 0; j <= 44; j += 4) if (w.SolidAt(x + i, y + j + .5f)) return false;
+            return w.SolidAt(x, y - 1) || w.SolidAt(x - 5, y - 1) || w.SolidAt(x + 5, y - 1);
+        }
+
+        /// <summary>The club among the kegs: bat[:day+day...].</summary>
+        IEnumerator Bat(string which)
+        {
+            foreach (var q in which.Split('+'))
+            {
+                yield return Fresh(Campaign.Days[int.Parse(q) - 1], false, 5); _gm.DebugFreezeTimer(); var w = _gm.SimWorld; w.Wind = 0; var me = _gm.ActiveMole; var pile = new List<Block>();
+                float bx = 0, by = 0, angle = 0, best = 0; int dir = 1;             // the blow that goes furthest
+                foreach (var keg in w.Kegs) foreach (int side in new[] { 1, -1 })
+                {
+                    bool ok = false; if (keg.Broken) continue;
+                    for (int d = 20; d < 34 && !ok; d++) for (int y = -20; y < 24 && !ok; y++) if (Stands(w, keg.X - side * d, keg.Y + y)) { me.X = keg.X - side * d; me.Y = keg.Y + y; ok = true; }
+                    for (float a = .3f; ok && a < 1.1f; a += .1f)
+                    {
+                        float b = side > 0 ? a : Mathf.PI - a;
+                        if (w.KegPath(me, b, 6, null, pile, out float ex, out _) && Mathf.Abs(ex - me.X) > best) { best = Mathf.Abs(ex - me.X); bx = me.X; by = me.Y; angle = b; dir = side; }
+                    }
+                }
+                Debug.Log($"[Pictures] day {q}: the furthest blow goes {best:0} px");
+                if (best < 1) continue;
+                me.X = bx; me.Y = by; me.Facing = dir; string n = $"bat_{q}_"; _gm.DebugFollow(200); _gm.DebugWeapon(WeaponType.Club, false); yield return Wait(1f); Shot(n + "0held"); _gm.DebugAim(angle, 1); yield return Wait(.8f); Shot(n + "1aim");
+                w.KegsInReach(me, angle, pile); Debug.Log($"[Pictures] day {q}: {pile.Count} kegs in reach"); _gm.DebugFire(WeaponType.Club, angle, 1); int f = 0;
+                foreach (int at in new[] { 1, 4, 9, 18, 30, 45, 60, 80, 100, 130 }) { while (f < at) { yield return null; f++; } Shot($"{n}2hit{at:000}"); }
+            }
+        }
+
         IEnumerator High(string only)
         {
             bool Want(string n) => only == "" || System.Array.IndexOf(only.Split('+'), n) >= 0;
@@ -411,6 +522,28 @@ namespace Krotoboom.Tests
                 for (int n = 0; n < 3; n++) { Hit(w, "cable", 900, 1200); yield return Watch("cut" + n + "_", 1080, 1040, 330, .1f, .35f); yield return Wait(.6f); }
                 for (int n = 0; n < 3; n++) { Hit(w, "cable", 1026, 1200); yield return Wait(.4f); }
                 yield return Watch("fall", 1100, 700, 620, .1f, .8f, 1.6f, 2.6f, 3.6f, 5f, 7f, 9f);
+            }
+            // From one scaffold at the cables of the other, as the player sees it.
+            foreach (var (t, name) in new[] { (WeaponType.Rocket, "rocket"), (WeaponType.MachineGun, "burst"), (WeaponType.AntiTank, "round"), (WeaponType.Acid, "acid"), (WeaponType.Rifle, "chain") })
+            {
+                if (!Want(name)) continue;
+                yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(false); var w = _gm.SimWorld; w.Wind = 0; w.Supply(t, 9); _gm.DebugWeapon(t, false); var me = _gm.ActiveMole;
+                var top = w.Moles.Find(m => m.Team == me.Team && m.Y > 1000); if (top != null && top != me) (me.X, me.Y, top.X, top.Y) = (top.X, top.Y, me.X, me.Y);
+                yield return Wait(1.4f); float middle = w.Mask.Width * .5f; Block link = null; Rope cable = null; bool chain = name == "chain";
+                foreach (var b in w.Blocks) if (!b.Broken && b.Rope != null && b.X > middle && b.Thin == chain && Mathf.Abs(b.Y - 1200) < 45 && (link == null || b.X < link.X)) { link = b; cable = b.Rope; }
+                float angle = Mathf.Atan2(link.Y - me.Y - World.HandY, link.X - me.X), power = 1, best = 1e9f;
+                if (!Weapons.Straight(t))
+                    for (int a = 0; a <= 70; a++) for (int p = 8; p <= 20; p++)
+                        if (w.SimulateShot(me, t, a * .01745f, p * .05f, 3, out float x, out float y) && Mathf.Abs(x - link.X) + Mathf.Abs(y - link.Y) is var d && d < best) { best = d; angle = a * .01745f; power = p * .05f; }
+                for (int n = 0; n < 3 && !cable.Cut; n++)
+                {
+                    _gm.DebugAim(angle, power); yield return Wait(.7f); Shot($"high_{name}{n}a"); float was = cable.Left;
+                    if (n == 0) _gm.DebugFire(t, angle, power); else w.Fire(me, t, angle, power, 3);
+                    for (int i = 0; i < 600 && cable.Left >= was; i++) yield return null;
+                    foreach (var (s, q) in new[] { ("b", .04f), ("c", .25f), ("d", .35f), ("e", .5f) }) { yield return Wait(q); Shot($"high_{name}{n}{s}"); }
+                    Debug.Log($"[Pictures] {name} {n}: from {was:0.00} to {cable.Left:0.00}, cut {cable.Cut}"); yield return Wait(.8f);
+                }
+                yield return Wait(1.5f); Shot($"high_{name}9");
             }
             if (Want("crane"))
             {
@@ -781,6 +914,19 @@ namespace Krotoboom.Tests
                 _gm.DebugFreezeTimer(); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); _gm.DebugWeapon(WeaponType.MachineGun, false); _gm.DebugAim(.3f, .8f); yield return Wait(1f);
                 _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); look = new Vector3(iron.X + 90, iron.Y + 60); _gm.DebugFire(WeaponType.MachineGun, .3f, .8f);
                 for (int f = 0; f < 60; f++) { _gm.DebugZoom(150, look); if (f % 6 == 3) Shot($"store_iron{5 + f / 6}"); yield return null; }
+                _gm.HudCanvas.enabled = true;
+            }
+            if (Want("wire"))
+            {   // a hook in the neighbour's mill, and over the cable to him
+                _gm.DebugMatch(Campaign.Days[0], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1f);
+                var w = _gm.SimWorld; w.Wind = 0; var m = _gm.ActiveMole; int n = 0;
+                if (GoodHook(w, m, false, out float a))
+                {
+                    _gm.DebugWeapon(WeaponType.Grapnel, false); yield return Wait(.6f); w.HookPath(m, a, null, out float hx, out float hy); _gm.DebugFire(WeaponType.Grapnel, a, 1);
+                    for (int f = 0; f < 240 && w.Lines.Count == 0; f++) { _gm.DebugZoom(210, new Vector3((m.X + hx) / 2, (m.Y + hy) / 2 + 20)); if (f % 5 == 4 && n < 8) Shot($"store_wire{n++}"); yield return null; }
+                    n = 8; yield return Wait(.8f); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f);
+                    for (int f = 0; f < 900 && n < 24 && w.Lines.Count > 0; f++) { _gm.DebugWalk(w.Lines[0].Dir, .1f); _gm.DebugZoom(165, new Vector3(m.X + 50, m.Y + 45)); if (f % 26 == 25) Shot($"store_wire{n++}"); yield return null; }
+                }
                 _gm.HudCanvas.enabled = true;
             }
             if (Want("salvo"))

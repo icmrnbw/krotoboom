@@ -5,8 +5,8 @@ namespace Krotoboom.Core
     /// <summary>How the moles walk, jump, tumble, hold and use every weapon, and what they feel about it.</summary>
     public sealed partial class MoleRig
     {
-        enum Legs { Stand, Walk, Air, Tumble, Climb, Dig, Sit }
-        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame, Bye, Boot, Talk }
+        enum Legs { Stand, Walk, Air, Tumble, Climb, Dig, Sit, Hang }
+        enum Body { Idle, Hold, Aim, Act, Flail, Hurt, GetUp, Cheer, Scared, Choke, Burn, Climb, Dig, Dance, Shame, Bye, Boot, Talk, Wire, Hang }
 
         /// <summary>The ways to hold a weapon.</summary>
         public enum Grip { None, Gun, Tube, Heavy, Toss, Club, Both, Rat, Radio, Binoc, Pendant, Dish, Flare, Tele, Shovel }
@@ -20,7 +20,7 @@ namespace Krotoboom.Core
             Set(WeaponType.Rocket, "rocket", Grip.Tube, 9, 7, 7); Set(WeaponType.Homing, "homing", Grip.Tube, 8, 7, 6); Set(WeaponType.Drill, "drill", Grip.Tube, 9, 7, 7); Set(WeaponType.MegaBomb, "megabomb", Grip.Tube, 15, 14, 14); Set(WeaponType.Nuke, "nuke", Grip.Tube, 15, 14, 16);
             Set(WeaponType.Mortar, "mortar", Grip.Heavy, 9, 12, 8); Set(WeaponType.Salvo, "salvo", Grip.Heavy, 4, 4, 3); Set(WeaponType.Cannonball, "cannon", Grip.Heavy, 17, 18, 18);
             Set(WeaponType.Harpoon, "harpoon", Grip.Gun, 8, 6, 6); Set(WeaponType.Rifle, "rifle", Grip.Gun, 7, 9, 5); Set(WeaponType.MachineGun, "machinegun", Grip.Gun, 4, 3, 2); Set(WeaponType.Shotgun, "shotgun", Grip.Gun, 10, 20, 9);
-            Set(WeaponType.AntiTank, "antitank", Grip.Gun, 18, 14, 18); Set(WeaponType.Flamethrower, "flamer", Grip.Gun, 1.6f, 1.2f, 1); Set(WeaponType.Blaster, "blaster", Grip.Gun, 6, 5, 4); Set(WeaponType.Tesla, "tesla", Grip.Gun, 7, 6, 6);
+            Set(WeaponType.Grapnel, "grapnel", Grip.Gun, 17, 15, 16); Set(WeaponType.AntiTank, "antitank", Grip.Gun, 18, 14, 18); Set(WeaponType.Flamethrower, "flamer", Grip.Gun, 1.6f, 1.2f, 1); Set(WeaponType.Blaster, "blaster", Grip.Gun, 6, 5, 4); Set(WeaponType.Tesla, "tesla", Grip.Gun, 7, 6, 6);
             Set(WeaponType.FoamGun, "foamgun", Grip.Gun, 1.8f, 1.4f, .8f); Set(WeaponType.Soda, "soda", Grip.Gun, 1.8f, 1.6f, 1);
             Set(WeaponType.Club, "club", Grip.Club); Set(WeaponType.Grenade, "grenade", Grip.Toss); Set(WeaponType.Cluster, "cluster", Grip.Toss); Set(WeaponType.Molotov, "molotov", Grip.Toss); Set(WeaponType.Acid, "acid", Grip.Toss);
             Set(WeaponType.Sticky, "sticky", Grip.Toss); Set(WeaponType.Gas, "gascan", Grip.Toss); Set(WeaponType.Vacuum, "vacuum", Grip.Toss);
@@ -115,7 +115,7 @@ namespace Krotoboom.Core
             bool air = !_in.Grounded;
             _airT = air ? _airT + dt : 0;
             if (air) _maxFall = Math.Min(_maxFall, _vy);
-            var want = IsIron ? IronLegs(air) : _in.Digging ? Legs.Dig : _in.Knocked && air ? Legs.Tumble : _in.Climbing ? Legs.Climb : air && (_airT > .07f || Math.Abs(_vy) > 220) ? Legs.Air
+            var want = IsIron ? IronLegs(air) : _in.Digging ? Legs.Dig : _in.Knocked && air ? Legs.Tumble : _in.Dangling ? Legs.Hang : _in.Climbing ? Legs.Climb : air && (_airT > .07f || Math.Abs(_vy) > 220) ? Legs.Air
                 : _in.Walking ? Legs.Walk : Legs.Stand;
             if (want != _legs)
             {
@@ -158,6 +158,7 @@ namespace Krotoboom.Core
                     a[Ch.HeadR] = -s * g[4] * .5f + c * g[5] * .4f; a[Ch.HeadX] = c * .8f;
                     a[Ch.HX] = -s * 11; a[Ch.HY] = Math.Abs(s) * 3; a[Ch.GX] = s * 11; a[Ch.GY] = Math.Abs(s) * 3;
                     a[Ch.WY] = -c * 1.1f; a[Ch.WR] = s * 2.2f + c * 1.2f;
+                    if (_in.Wire) a[Ch.Lean] -= 15 * Clamp(_in.Rise, -.9f, 1.1f);     // into the slope of the cable, or against it
                     break;
                 }
                 case Legs.Air:
@@ -175,6 +176,17 @@ namespace Krotoboom.Core
                     a[Ch.FX] = 8 - Sin(_t * 17) * 5; a[Ch.FY] = 7 - Cos(_t * 17) * 4; a[Ch.FR] = 24 - Sin(_t * 15) * 24;
                     a[Ch.HipY] = 2;
                     break;
+                case Legs.Hang:
+                {   // boots over nothing: they kick at every reach, and swing when it stops
+                    float before = _phase;
+                    if (_in.Walking) _phase += Math.Max(Math.Abs(_vx), 35f) * dt / (4 * Reach);
+                    if (Math.Floor(before * 2) != Math.Floor(_phase * 2)) Cue(RigCue.Grab, new V2(Reach, _in.Over), 1);
+                    float s = Sin(_phase * 6.2832f) * (_in.Walking ? 1 : .15f), sway = Sin(_t * 2.7f + _who);
+                    a[Ch.NX] = (B.HipN.X - B.FootN) * .6f - 4 + 7 * s + 1.6f * sway; a[Ch.NY] = -3 + 3 * Math.Max(0, -s); a[Ch.NR] = -34 + 16 * s;
+                    a[Ch.FX] = (B.HipF.X - B.FootF) * .6f - 1 - 7 * s + 1.2f * sway; a[Ch.FY] = -1 + 3 * Math.Max(0, s); a[Ch.FR] = -26 - 16 * s;
+                    a[Ch.HipX] = 2.4f * s; a[Ch.Lean] = 4 * s;
+                    break;
+                }
                 case Legs.Climb:
                 {
                     _phase += dt * 2.6f; float s = Sin(_phase * 6.2832f);
@@ -224,10 +236,12 @@ namespace Krotoboom.Core
             else if (_in.Bye) want = Body.Bye;
             else if (_getUpT < .95f) want = Body.GetUp;
             else if (_acting) want = Body.Act;
+            else if (_in.Dangling && (_in.Walking || !_in.Armed || _grip == Grip.None)) want = Body.Hang;
             else if (_in.InFire && !_in.Aiming && !_in.Walking) want = Body.Burn;
             else if (_hurtT < .6f) want = Body.Hurt;
             else if (_in.Climbing) want = Body.Climb;
             else if (_in.Aiming && _in.Armed) want = Body.Aim;
+            else if (Teeters) want = Body.Wire;
             else if (_in.InGas && !_in.Walking && !IsIron) want = Body.Choke;
             else if (_in.Fear > .5f && !_in.Walking && !air) want = Body.Scared;
             else if (_cheerT < 1.7f && !air && !_in.Walking) want = Body.Cheer;
@@ -259,11 +273,14 @@ namespace Krotoboom.Core
                 case Body.Choke: Choke(_b); break;
                 case Body.Burn: BurnPose(_b); break;
                 case Body.Climb: ClimbPose(_b); break;
+                case Body.Wire: WirePose(_b); break;
+                case Body.Hang: HangPose(_b); break;
                 case Body.Dig: DigPose(_b); break;
                 case Body.Dance: DancePose(_b); break;
                 case Body.Bye: ByePose(_b); break;
                 case Body.Talk: TalkPose(_b); break;
             }
+            if (_in.Dangling && _body is Body.Hold or Body.Aim or Body.Act or Body.Hurt) OnePaw(_b);
         }
 
         /// <summary>Puts the weapon at a point given in the frame of the aim, turned by some more degrees.</summary>
@@ -294,7 +311,7 @@ namespace Krotoboom.Core
             var p = _weapon switch
             {
                 WeaponType.Blaster => new V2(24, -17), WeaponType.Tesla => new V2(25, -18), WeaponType.Shotgun => new V2(28, -18), WeaponType.Flamethrower => new V2(28, -18), WeaponType.AntiTank => new V2(27, -20),
-                WeaponType.Soda => new V2(25, -17), WeaponType.FoamGun => new V2(27, -22), WeaponType.MachineGun => new V2(28, -19),
+                WeaponType.Soda => new V2(25, -17), WeaponType.FoamGun => new V2(27, -22), WeaponType.MachineGun => new V2(28, -19), WeaponType.Grapnel => new V2(23, -24),
                 _ => _grip == Grip.Tube ? new V2(23, -20) : _grip == Grip.Heavy ? new V2(29, -23) : new V2(27, -19),
             };
             return new V2(p.X, p.Y + d);
@@ -309,7 +326,7 @@ namespace Krotoboom.Core
             var at = GunAt();
             switch (_grip)
             {
-                case Grip.Gun: Put(b, at.X - 3, at.Y - 1 + br * .6f, -17 + br * 1.2f); break;
+                case Grip.Gun: Put(b, at.X - 3, at.Y - 1 + br * .6f, (_weapon == WeaponType.Grapnel ? 5 : -17) + br * 1.2f); break;
                 case Grip.Tube: Put(b, at.X - 3, at.Y - 1 + br * .6f, 9 + br * 1.2f); break;
                 case Grip.Heavy: Put(b, at.X - 3, at.Y - 1 + br * .6f, -6 + br); b[Ch.Lean] = 2; break;
                 case Grip.Toss:
@@ -581,9 +598,77 @@ namespace Krotoboom.Core
             PawN(b, -15 + 4 * s, -26, 1); PawF(b, -26 - 4 * s, -24, 1); _handN = _handF = "open"; b[Ch.HipY] = 5 * hop; b[Ch.NY] = 9 * Math.Max(0, s); b[Ch.FY] = 9 * Math.Max(0, -s); b[Ch.Lean] = 9; b[Ch.HeadR] = 11 + 5 * s; b[Ch.Jaw] = 25; b[Ch.Lid] = 1.2f; b[Ch.LookX] = -.9f; b[Ch.LookY] = -.6f; b[Ch.Look2X] = -.7f; b[Ch.BrowY] = 3;
         }
 
+        // ---------------- on a cable ----------------
+
+        /// <summary>How far to the front a paw reaches along a cable.</summary>
+        const float Reach = 13f;
+        float _teeterT = 9;
+        // The gangster and the thief have done this before, the others have not.
+        static readonly float[] Teeter = { 1.25f, .6f, 1.5f, 1.35f, .9f, .55f, .4f };
+
+        /// <summary>Arms out: while it walks along a cable, a moment longer, and all the time when it holds nothing.</summary>
+        bool Teeters
+        {
+            get
+            {
+                if (!_in.Wire || _in.Dangling || !_in.Grounded) return false;
+                return _teeterT < .3f || !_in.Armed || _grip == Grip.None;
+            }
+        }
+
+        /// <summary>How far it is out of balance now, -1..1.</summary>
+        float Balance => (Sin(_t * 3.5f + _who) * .65f + Sin(_t * 5.9f + 1) * .35f) * Teeter[Math.Max(0, _who)] * (_in.Walking ? 1f : .6f);
+
+        void WirePose(float[] b)
+        {
+            float k = Balance;
+            PawN(b, -26, 5 + 14 * k, .4f); PawF(b, 29, 5 - 14 * k, -.4f); _handN = _handF = "open"; _farBack = true; b[Ch.HR] = -8; b[Ch.GR] = 8; b[Ch.WS] = 0;
+            b[Ch.Lean] = 6 * k; b[Ch.HipX] = -2.6f * k; b[Ch.HipY] = -1.5f - Math.Abs(k); b[Ch.HeadR] = -6 - 5 * k; b[Ch.HatR] = -4 * k;
+            b[Ch.LookX] = b[Ch.Look2X] = .55f; b[Ch.LookY] = b[Ch.Look2Y] = -.85f; b[Ch.Lid] = _who is Kopusha or Hvost ? .7f : 1.15f; b[Ch.Jaw] = 4 + 9 * Clamp01(Math.Abs(k) - .4f); b[Ch.BrowY] = 2.4f; b[Ch.BrowR] = 9;
+        }
+
+        /// <summary>Hand over hand under the cable.</summary>
+        void HangPose(float[] b)
+        {
+            _farBack = true; b[Ch.WS] = 0; _handN = _handF = "fist"; b[Ch.HR] = b[Ch.GR] = 0;
+            Grip1(_phase, out float nx, out float ny); Grip1(_phase + .5f, out float fx, out float fy);
+            if (!_in.Walking) { nx = 9; fx = -8; ny = fy = 0; }
+            OnCable(nx, ny, out b[Ch.HX], out b[Ch.HY]); OnCable(fx, fy, out b[Ch.GX], out b[Ch.GY]); b[Ch.HB] = -1; b[Ch.GB] = 1;
+            float w = Sin(_t * 2.7f + _who);
+            b[Ch.HeadR] = 13 + 3 * w; b[Ch.HeadY] = -2; b[Ch.LookX] = b[Ch.Look2X] = .5f; b[Ch.LookY] = b[Ch.Look2Y] = _in.Walking ? .9f : .3f + .6f * w; b[Ch.Lid] = _in.Walking ? .9f : 1.15f;
+            b[Ch.Jaw] = _in.Walking ? 3 : 8 + 4 * w; b[Ch.BrowR] = 8; b[Ch.HatR] = 5 * w;
+        }
+
+        /// <summary>One paw of a pair: holds on while the body moves past it, then lets go and reaches forward below the cable.</summary>
+        static void Grip1(float ph, out float x, out float y)
+        {
+            ph -= (float)Math.Floor(ph);
+            if (ph < .56f) { x = Reach - 2 * Reach * ph / .56f; y = 0; }
+            else { float s = (ph - .56f) / .44f; x = -Reach + 2 * Reach * Smooth(s); y = -8 * Sin(s * 3.1416f); }
+        }
+
+        /// <summary>A point of the cable over the mole, in the frame of the torso. The whole figure is moved up or down to it, see Overlays.</summary>
+        void OnCable(float x, float below, out float px, out float py) { px = x; py = _in.Over - Drawn + below + Clamp(_in.Rise, -2, 2) * x; }
+
+        /// <summary>Arms are not all equally long: how far a hanging mole is drawn up to its cable.</summary>
+        float Drawn => Clamp(_in.Over - B.ShN.Y - (B.ArmA + B.ArmB) * .93f, -16, 12);
+
+        /// <summary>Armed, it hangs by the paw that is further away.</summary>
+        void OnePaw(float[] b)
+        {
+            OnCable(2, 0, out b[Ch.GX], out b[Ch.GY]); b[Ch.GB] = 1; b[Ch.GR] = 0; b[Ch.LockF] = 0; _farBack = true; _handF = "fist";
+        }
+
         void ClimbPose(float[] b)
         {
             float s = Sin(_phase * 6.2832f);
+            if (_in.Wire)
+            {   // up a steep cable, paw over paw
+                float k = Math.Max(.7f, _in.Rise), yn = B.ShN.Y + 6 + 13 * s, yf = B.ShF.Y + 6 - 13 * s;
+                b[Ch.HX] = yn / k; b[Ch.HY] = yn; b[Ch.GX] = yf / k; b[Ch.GY] = yf; b[Ch.HB] = b[Ch.GB] = -.8f; _handN = _handF = "fist"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0; b[Ch.WS] = 0;
+                b[Ch.LookY] = b[Ch.Look2Y] = .9f; b[Ch.LookX] = .5f; b[Ch.Jaw] = 5;
+                return;
+            }
             PawN(b, 33, -4 + 15 * s, -.8f); PawF(b, 29, 2 - 15 * s, -.8f); _handN = _handF = "open"; _farBack = false; b[Ch.HR] = b[Ch.GR] = 0; b[Ch.LookY] = .9f; b[Ch.LookX] = .5f; b[Ch.Look2Y] = .9f; b[Ch.Jaw] = 4; b[Ch.WS] = 0;
         }
 
@@ -617,6 +702,7 @@ namespace Krotoboom.Core
 
         // ---------------- on top of every pose ----------------
 
+        float _hang, _waver;
         float _kick, _kickV, _kickR, _kickRV, _shove, _shoveV, _sq, _sqV, _blink, _spin, _lookX, _lookY, _lookW, _roll, _rollV;
 
         void Overlays(float dt)
@@ -649,10 +735,15 @@ namespace Krotoboom.Core
                 target = 0; Spring(ref _spin, ref _rollV, target, 3.4f, .8f, dt);
             }
             if (_legs == Legs.Tumble || _legs == Legs.Dig) _rollV = 0;
-            RootR = _spin;
+            // On a cable it wavers over its boots; under it, it swings from its paws.
+            _hang = Lerp(_hang, _legs == Legs.Hang ? 1 : 0, 1 - (float)Math.Exp(-dt * 14)); _teeterT = _in.Wire && _in.Walking ? 0 : _teeterT + dt;
+            _waver = Lerp(_waver, _in.Wire && _legs is Legs.Stand or Legs.Walk ? 1 : 0, 1 - (float)Math.Exp(-dt * 9));
+            float lean = _waver * 3.4f * Balance + _hang * (_in.Walking ? 5.5f * Sin(_phase * 6.2832f) : 5f * Sin(_t * 2.7f + _who));
+            RootR = _spin + lean;
             float air = _legs == Legs.Air || _legs == Legs.Tumble ? Clamp(Math.Abs(_vy) * .00016f, 0, .1f) : 0;
             RootSY = 1 + _sq + air; RootSX = 1 / (float)Math.Sqrt(Math.Max(.4f, RootSY));
-            RootX = RootY = 0;
+            float at = (_hang * (_in.Over - 42) - _waver * 42), rad = lean * .017453f;      // turned round the cable, not round the belly
+            RootX = Sin(rad) * at; RootY = (1 - Cos(rad)) * at + _hang * Drawn;
         }
     }
 }

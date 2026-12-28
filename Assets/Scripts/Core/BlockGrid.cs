@@ -94,11 +94,9 @@ namespace Krotoboom.Core
             _grid = g;
         }
 
-        /// <summary>How far a shot flies before cables and cranes are in its way.</summary>
-        public const float Clear = 620f;
-
-        /// <summary>The block a point is in (within r), for shots; background posts don't count, those of cranes only for shots from afar.</summary>
-        public Block BlockAt(float x, float y, float r, bool afar = false)
+        /// <summary>The block a point is in (within r). Posts in depth don't count, except for shots at what belongs to the other side: cables and cranes.</summary>
+        /// <param name="by">Whose shot it is, see World.By; 0 = nobody's, only looking.</param>
+        public Block BlockAt(float x, float y, float r, int by = 0)
         {
             Block best = null;
             var near = _grid.Around(x - r, y - r, x + r, y + r);
@@ -106,7 +104,7 @@ namespace Krotoboom.Core
             {
                 if (best != null && i >= best.Id) continue;
                 var b = Blocks[i];
-                if (b.Broken || b.Background && !(afar && b.Afar)) continue;
+                if (b.Broken || b.Background && (b.Thin || !Meets(b, by))) continue;
                 float dx = b.X - x, dy = b.Y - y, rr = b.Radius + r;
                 if (dx * dx + dy * dy > rr * rr) continue;
                 if (Distance(b, x, y, out _, out _) <= r) best = b;
