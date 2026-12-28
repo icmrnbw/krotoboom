@@ -76,6 +76,7 @@ namespace Krotoboom.Game
             UpdateAim();
             using (MoleTime.Auto()) foreach (var m in _world.Moles) UpdateMole(m, dt);
             DrawGhost(dt);
+            _blocks.Past = _aiming && !BotTurn && _active != null ? World.By(_active) : 0;
             using (BlockTime.Auto()) _blocks.Update();
             using (GroundTime.Auto()) { _ground.MoveLumps(_world.Islands); _ground.Update(); }
             UpdateCamera(dt);
@@ -336,9 +337,13 @@ namespace Krotoboom.Game
                 // What to watch, most exciting first: shots in the air, falling debris, moles
                 // sent flying, then the blast site until the turn is over, then the active mole.
                 Vector2 target = _at; Vector2? biggest = null; float bigMass = 0;
-                foreach (var f in _world.Islands) if (f.Island.Count > bigMass) { bigMass = f.Island.Count; biggest = new Vector2(f.X, f.Y); }
-                foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
-                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive);
+                bool cable = _cableHit > _turnStart;           // then it is the cable that matters, not what falls off a chain on the way
+                // Right after a hit only what happens around it counts: burnt stairs coming down at the other end of the place must not steal the picture.
+                bool hit = _shotFired && _lastBlastTime > _turnStart && Time.time - _lastBlastTime < (cable ? 1.9f : 1.2f);
+                bool Counts(float x, float y) => !hit || (new Vector2(x, y) - _lastBlast).sqrMagnitude < 560f * 560f;
+                foreach (var f in _world.Islands) if (f.Island.Count > bigMass && Counts(f.X, f.Y)) { bigMass = f.Island.Count; biggest = new Vector2(f.X, f.Y); }
+                foreach (var b in _world.Blocks) if (!b.Broken && b.Awake && b.Speed > 80f && b.Mass > bigMass && !(cable && b.Radius < 45f) && Counts(b.X, b.Y)) { bigMass = b.Mass; biggest = new Vector2(b.X, b.Y); }
+                var flying = _world.Moles.Find(m => m.Knocked && !m.Grounded && !m.Drowned && m.Alive && Counts(m.X, m.Y));
                 Projectile shot = null;
                 foreach (var p in _world.Projectiles)
                 {
@@ -475,6 +480,7 @@ namespace Krotoboom.Game
                 _hud.Popup("-" + h.Sum, new Vector3(m.X, m.Y + 74, 0), h.Sum >= 40 ? Comic.Hex("ff6a4a") : Comic.Yellow, h.Sum >= 40 ? 78 : h.Sum >= 20 ? 62 : 48);
                 Ouch(m, h.Sum, h.By); _hurt.Remove(m);
             }
+            CountTwangs();
             _hud.Tick(_cam, dt);
             UpdateAmbience();
         }

@@ -307,13 +307,19 @@ namespace Krotoboom.Core
             return foot;
         }
 
+        /// <summary>A new cable or chain; its links are marked with the number.</summary>
+        public int NewRope() => ++_ropes;
+        int _ropes;
+
         /// <summary>A chain hanging down from the ground above it. Returns its last link; the lower end is at y - length.</summary>
-        public int Chain(float x, float y, float length, int links)
+        /// <param name="of">Whom it belongs to, see BlockSpec.Of: the shots of the others brush or cut it. By default everyone's do.</param>
+        public int Chain(float x, float y, float length, int links, int of = World.Sky)
         {
-            int last = -1; float s = length / links;
+            int last = -1, rope = NewRope(); float s = length / links;
             for (int i = 0; i < links; i++)
             {
                 int p = Loose(Pole(Mat.Steel, x - 3, y - (i + 1) * s + 1, x + 3, y - i * s - 1), 0, 60);
+                var q = Spec(p); q.Rope = rope; q.Of = of; q.Thin = true; q.Pic = "chain";
                 Pin(p, last, x, y - i * s); last = p;
             }
             return last;

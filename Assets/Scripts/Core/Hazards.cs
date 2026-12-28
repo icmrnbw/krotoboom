@@ -173,38 +173,15 @@ namespace Krotoboom.Core
             b.Wet = Abyss ? wet > 0.5f ? 0.51f : 0 : wet;          // (clouds carry nothing)
         }
 
-        // ---------------- cables ----------------
-
-        readonly List<Block> _cables = new List<Block>();
-        /// <summary>Places where a cable is just losing its strands.</summary>
-        public readonly List<DigEvent> Frays = new List<DigEvent>();
-
-        public IReadOnlyList<Block> Cables => _cables;
-
-        /// <summary>What a link can still carry: one that has been hit gives way sooner.</summary>
-        public static float Holds(Block link) => link.Holds * (0.5f + 0.5f * link.Hp / link.MaxHp);
-
-        /// <summary>A cable with more hanging on it than it can carry gives way strand by strand.</summary>
-        void StepCables()
-        {
-            foreach (var b in _cables)
-            {
-                if (b.Broken || b.Pull <= Holds(b)) continue;
-                DamageBlock(b, Math.Min(150f, 45f + 160f * (b.Pull / Holds(b) - 1f)) * Dt);
-                if ((Tick + b.Id * 5) % 14 == 0 && Frays.Count < 64) Frays.Add(new DigEvent { X = b.X, Y = b.Y });
-            }
-        }
-
-        /// <summary>Is a cable about to snap?</summary>
-        bool Fraying() { foreach (var b in _cables) if (!b.Broken && b.Pull > Holds(b)) return true; return false; }
-
         /// <summary>What part of what is left of a block a blast would take, 0..1 (for the bot).</summary>
         public static float Share(Block b, float x, float y, int radius, int damage, float power = 2.2f)
         {
             float dx = b.X - x, dy = b.Y - y, reach = radius + 15f;
             if (dx * dx + dy * dy > (reach + b.Radius) * (reach + b.Radius)) return 0f;
             float d = DistanceTo(b, x, y);
-            return d >= reach ? 0f : Math.Min(1f, damage * power * (1f - d / reach) / Math.Max(1f, b.Hp));
+            if (d >= reach) return 0f;
+            float dmg = damage * power * (1f - d / reach);
+            return Math.Min(1f, (b.Rope != null ? Torn(b, dmg) : dmg) / Math.Max(1f, b.Hp));
         }
 
         // ---------------- moles on moving things ----------------

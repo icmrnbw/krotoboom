@@ -134,6 +134,7 @@ namespace Krotoboom.Core
             Lobs(from, to);
             foreach (var foe in _w.Moles) if (foe.Alive && foe.Team != _me.Team) { Aim(foe); Sky(foe); }
             foreach (var p in _piles) if (p.Worth > 20f) Shoot(p);
+            foreach (var (link, worth) in _ropes) if (worth > 24f) Saw(link, worth);
             Rats(); Great();
 
             // Nothing useful from here: take a walk towards the enemy and think again.
@@ -318,6 +319,17 @@ namespace Krotoboom.Core
             if (sky < 140f) Offer(WeaponType.Orbital, 48f + fuel - mates + (foe.Hp <= 60 ? 30f : 0f), 0, 1f, tx, ty);
         }
 
+        /// <summary>A bullet into a cable that carries more than its share: worth as much as it takes of what that still holds. Too high or too low hardly matters.</summary>
+        void Saw(Block link, float worth)
+        {
+            float cost = _w.LineCost(_me, link.X + (link.X > _me.X ? -9f : 9f), link.Y, 60f, out float angle, out float dist);
+            if (cost >= 60f || PowderAhead(angle, dist, 1.3f * _error)) return;
+            float sure = .3f + .7f * Math.Min(1f, 80f * Math.Abs((float)Math.Cos(angle)) / (1.3f * _error * dist + 1f));
+            void Gun(WeaponType t, float energy, float part) { if (cost < energy) Offer(t, worth * sure * Math.Min(1f, part * link.MaxHp / link.Hp), angle, 1f, link.X, link.Y); }
+            Gun(WeaponType.Rifle, 5f, .38f); Gun(WeaponType.AntiTank, 30f, .54f); Gun(WeaponType.Blaster, 40f, .45f);
+            if (dist < 1500f) Gun(WeaponType.MachineGun, 3f, .45f);
+        }
+
         /// <summary>A bullet into the powder.</summary>
         void Shoot(Pile p)
         {
@@ -478,11 +490,11 @@ namespace Krotoboom.Core
         {
             foreach (var b in _w.Cables)
             {
-                if (b.Broken) continue;
+                if (b.Broken || b.Rope.Cut) continue;
                 bool foe = false, friend = false;
                 foreach (var m in _w.Moles) if (m.Alive && Math.Abs(m.X - b.X) < 430f && m.Y < b.Y + 40f) { if (m.Team == _me.Team) friend = true; else foe = true; }
-                float strained = b.Pull / b.Holds;
-                if (foe && !friend) _ropes.Add((b, 12f + 62f * Math.Min(1f, strained * strained)));
+                float strained = b.Pull / World.Holds(b);
+                if (foe && !friend) _ropes.Add((b, 14f + 64f * Math.Min(1f, strained * strained)));
             }
         }
 

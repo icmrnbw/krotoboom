@@ -518,6 +518,21 @@ def _(i):
     tw = sum(np.sin(TAU * f0 * k * t * (1 + .05 * np.exp(-t / .06)) + k) * np.exp(-t / (.42 / k ** .75)) / k ** .8 for k in range(1, 18)) * (1 + .5 * np.sin(TAU * (19 + 4 * i) * t) * np.exp(-t / .3))
     whip = tv(r.n(.5), np.interp(T(.5), [0, .16, .5], [900, 5200, 700]), 3, 'band') * bell(.5, .36, .2)
     return cut(hills(norm(sat(mix((hp(r.n(.05), 1500) * dec(.05, .006, .0001), 0, 1.7), (sat(sine(240, 70, .2, .4) * dec(.2, .045), 2.5), 0, .8), (tw, .004, .42), (whip, .05, 1.2), (iron(.9, 520 + 90 * i, .16, 902 + i, 1.0), .01, .3)), 1.7), .64), ((.2, .16, 1500), (.44, .08, 900)), .3))
+@sound('twang', 'twang_2', 'twang_3')
+def _(i):
+    """A steel cable is hit: a bright knock, a chirp that falls because the high notes run along it faster, and the whole length of it sings."""
+    r = R(931 + i); s = .95; t = T(s); f0 = (152, 136, 171)[i]
+    string = sum(np.sin(TAU * f0 * k * np.sqrt(1 + .0022 * k * k) * (t + .010 * np.exp(-t / .05)) + 1.3 * k) * np.exp(-t / (.34 / k ** .4)) / k ** .12 for k in range(1, 24)) * (1 + .45 * np.sin(TAU * (13 + 3 * i) * t + i) * np.exp(-t / .35))
+    ping = modes(.5, [(2350 + 260 * i, .11, 1), (3720 + 310 * i, .08, .8), (5480 + 200 * i, .05, .6), (7900, .03, .4)])
+    chirp = sum(sine(6200 - 500 * i, 330 + 40 * i, .26, .32) * dec(.26, .07, .001) * g for _, g in ((0, 1),)); echo = sine(4300, 300 + 30 * i, .3, .36) * dec(.3, .08, .004)
+    return cut(norm(sat(mix((hp(string, 230, 2) / np.abs(string).max(), .001, .62), (chirp, 0, .55), (echo, .11, .28), (ping, 0, .16), (hp(r.n(.03), 2600) * dec(.03, .004, .0001), 0, .5)), 1.3), .7))
+@sound('rattle', 'rattle_2')
+def _(i):
+    """Something brushes past a chain: the links knock against each other all the way down."""
+    r = R(941 + i); y = np.zeros(1); at = 0
+    for k in range(11 + 2 * i):
+        f = r.u(1500, 3900); y = put(y, modes(.13, [(f, .03, 1), (f * 1.53, .02, .7), (f * 2.41, .012, .5)]) + .5 * hp(r.n(.13), 3500) * dec(.13, .004, .0001), at, .9 ** k * r.u(.5, 1)); at += r.u(.018, .05) * (1 + .05 * k)
+    return cut(norm(sat(mix(y, (iron(.3, 640 + 80 * i, .06, 943 + i, .9), 0, .25)), 1.6), .62))
 @sound('fray', 'fray_2', 'fray_3')
 def _(i):
     """One strand of it gives way: a ping and a groan."""

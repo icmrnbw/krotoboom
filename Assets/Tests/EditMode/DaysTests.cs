@@ -222,8 +222,8 @@ namespace Krotoboom.Tests
                     if (plan.Weapon == WeaponType.Teleport) w.Teleport(me, plan.TargetX, plan.HitY);
                     else if (Weapons.Targeted(plan.Weapon)) w.Call(me, plan.Weapon, plan.TargetX); else w.Fire(me, plan.Weapon, plan.Angle, plan.Power, plan.Fuse);
                 }
-                turns[team]++;
-                Calm(18);
+                turns[team]++; string Held() => string.Join("/", w.Ropes.Where(r => !r.Links[0].Thin).OrderBy(r => r.Links[0].HomeX).Select(r => (r.Left * 100).ToString("0"))); string held = Held();
+                Calm(18); if (Held() != held) used += $" (cables {Held()})";
                 if (crate > 0 && !came && turns[0] + turns[1] >= 2 * crate - 1 && 1 - team == first && !Beaten(0) && !Beaten(1) && w.DropCrate(1 - first)) { came = true; used += $" (a crate to {w.Crate.X:0})"; Calm(18); }
                 bool doom = turns[0] >= LevelDef.DoomAfter;
                 if (turns[0] == turns[1] && (l.Event != DayEvent.None || doom) && !Beaten(0) && !Beaten(1)) { w.Happen(l.Event, map, turns[0]); if (doom) w.Happen(DayEvent.Doom, map, turns[0] - LevelDef.DoomAfter); Calm(18); }

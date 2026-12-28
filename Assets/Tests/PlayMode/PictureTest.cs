@@ -412,6 +412,28 @@ namespace Krotoboom.Tests
                 for (int n = 0; n < 3; n++) { Hit(w, "cable", 1026, 1200); yield return Wait(.4f); }
                 yield return Watch("fall", 1100, 700, 620, .1f, .8f, 1.6f, 2.6f, 3.6f, 5f, 7f, 9f);
             }
+            // From one scaffold at the cables of the other, as the player sees it.
+            foreach (var (t, name) in new[] { (WeaponType.Rocket, "rocket"), (WeaponType.MachineGun, "burst"), (WeaponType.AntiTank, "round"), (WeaponType.Acid, "acid"), (WeaponType.Rifle, "chain") })
+            {
+                if (!Want(name)) continue;
+                yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(false); var w = _gm.SimWorld; w.Wind = 0; w.Supply(t, 9); _gm.DebugWeapon(t, false); var me = _gm.ActiveMole;
+                var top = w.Moles.Find(m => m.Team == me.Team && m.Y > 1000); if (top != null && top != me) (me.X, me.Y, top.X, top.Y) = (top.X, top.Y, me.X, me.Y);
+                yield return Wait(1.4f); float middle = w.Mask.Width * .5f; Block link = null; Rope cable = null; bool chain = name == "chain";
+                foreach (var b in w.Blocks) if (!b.Broken && b.Rope != null && b.X > middle && b.Thin == chain && Mathf.Abs(b.Y - 1200) < 45 && (link == null || b.X < link.X)) { link = b; cable = b.Rope; }
+                float angle = Mathf.Atan2(link.Y - me.Y - World.HandY, link.X - me.X), power = 1, best = 1e9f;
+                if (!Weapons.Straight(t))
+                    for (int a = 0; a <= 70; a++) for (int p = 8; p <= 20; p++)
+                        if (w.SimulateShot(me, t, a * .01745f, p * .05f, 3, out float x, out float y) && Mathf.Abs(x - link.X) + Mathf.Abs(y - link.Y) is var d && d < best) { best = d; angle = a * .01745f; power = p * .05f; }
+                for (int n = 0; n < 3 && !cable.Cut; n++)
+                {
+                    _gm.DebugAim(angle, power); yield return Wait(.7f); Shot($"high_{name}{n}a"); float was = cable.Left;
+                    if (n == 0) _gm.DebugFire(t, angle, power); else w.Fire(me, t, angle, power, 3);
+                    for (int i = 0; i < 600 && cable.Left >= was; i++) yield return null;
+                    foreach (var (s, q) in new[] { ("b", .04f), ("c", .25f), ("d", .35f), ("e", .5f) }) { yield return Wait(q); Shot($"high_{name}{n}{s}"); }
+                    Debug.Log($"[Pictures] {name} {n}: from {was:0.00} to {cable.Left:0.00}, cut {cable.Cut}"); yield return Wait(.8f);
+                }
+                yield return Wait(1.5f); Shot($"high_{name}9");
+            }
             if (Want("crane"))
             {
                 yield return Fresh(l, false, 7); _gm.DebugFreezeTimer(); var w = _gm.SimWorld;

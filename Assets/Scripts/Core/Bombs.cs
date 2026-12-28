@@ -64,6 +64,14 @@ namespace Krotoboom.Core
                 return true;
             }
             if (v < 90f) return false;
+            if (block?.Rope != null)                 // it drops off a cable, unless that parts; then it flies on with half its speed
+            {
+                if (!p.Meet(block.Rope)) return false;
+                _physics?.Impulse(block, p.VX * 0.5f, p.VY * 0.5f, 0);
+                Strike(block, Bite * Weapons.Damage(WeaponType.Cannonball) * Math.Min(1f, v / 700f), nx, ny);
+                if (!block.Broken) return false;
+                p.VX *= 0.5f; p.VY *= 0.5f; return true;
+            }
             if (block != null)
             {
                 float k = Math.Min(0.5f, 900f / Math.Max(1f, block.Mass));

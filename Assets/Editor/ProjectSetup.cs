@@ -17,9 +17,9 @@ namespace Krotoboom.EditorTools
         public const string CompanyName = "Krotoboom";
         public const string ProductName = "Кротобум";
         public const string AndroidPackage = "com.krotoboom.game";
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
         /// <summary>Has to grow with every build that goes to a store or over an installed one.</summary>
-        public const int VersionCode = 23;
+        public const int VersionCode = 24;
 
         [MenuItem("Krotoboom/Configure Android Settings")]
         public static void ConfigureAndroid()

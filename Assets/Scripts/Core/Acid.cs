@@ -20,6 +20,9 @@ namespace Krotoboom.Core
             Mat.Wood => 2.4f, Mat.Stairs => 2.4f, Mat.Straw => 1.6f, Mat.Foam => 14f, Mat.Glass => 0.03f, _ => 5f,
         };
 
+        /// <summary>The same for a cable, and how fast it drips off again: one flask takes a good half of its strength, unless somebody washes it off.</summary>
+        const float CableAcid = 14f, CableDries = 0.07f;
+
         const int FlaskDrops = 96, BarrelDrops = 60;
         /// <summary>How long a drop goes on eating, on a block and on the ground.</summary>
         const float AcidSeconds = 42f, GroundSeconds = 15f;
@@ -29,6 +32,7 @@ namespace Krotoboom.Core
         {
             foreach (var m in Moles)
                 if (m.Alive && BlastDistance(m, x, y) < 26f) Hurt(m, 8, Harm.Acid);
+            foreach (var b in _cables) if (!b.Broken && !b.Rope.Cut && b.Foam <= 0 && DistanceTo(b, x, y) < 26f) b.Acid = 1.2f;     // it runs into the strands and stays there
             Spill(Liquid.Acid, x, y, count, speed, vx * 0.28f, vy * 0.1f);
         }
 
@@ -140,10 +144,12 @@ namespace Krotoboom.Core
                 if (b.Soak <= 0 && b.Acid <= 0) continue;
                 if (b.Broken || b.Y < WaterLevel) { b.Acid = 0; continue; }
                 float film = Math.Min(1.2f, b.Soak * 0.085f);
-                b.Acid = film > b.Acid ? Math.Min(film, b.Acid + 0.9f * Dt) : Math.Max(film, b.Acid - (rain ? 0.09f : 0.02f) * Dt);
-                DamageBlock(b, AcidRate(b.Mat) * Math.Min(1f, b.Acid) * Dt);
+                b.Acid = film > b.Acid ? Math.Min(film, b.Acid + 0.9f * Dt) : Math.Max(film, b.Acid - (rain ? 0.09f : b.Rope != null ? CableDries : 0.02f) * Dt);
+                if (b.Rope == null) DamageBlock(b, AcidRate(b.Mat) * Math.Min(1f, b.Acid) * Dt);
+                else if (b.Rope.Eaten != Tick) { b.Rope.Eaten = Tick; DamageBlock(b, CableAcid * Math.Min(1f, b.Acid) * Dt); }     // once, however many links are wet
                 b.Eaten = Math.Min(1f, b.Eaten + Dt * 0.03f * Math.Min(1f, b.Acid * 2f));
-                if (!tick || b.Acid <= 0.3f || b.Foam > 0) continue;
+                if (b.Rope != null && !b.Broken && (Tick + b.Id * 7) % 22 == 0 && AcidHits.Count < 12 && b.Acid > 0.1f) AcidHits.Add(new DigEvent { X = b.X, Y = b.Y - b.Radius * 0.5f });
+                if (!tick || b.Acid <= 0.3f || b.Foam > 0 || b.Rope != null) continue;
                 for (int k = 1 + (int)(b.Soak / 9f); k > 0; k--) if (_rng.NextDouble() < 0.3) SoakThrough(b);
             }
 

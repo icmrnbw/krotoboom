@@ -10,6 +10,7 @@ namespace Krotoboom.Core
         /// Two skyscrapers stick out of the clouds. On each roof stands a crane, and from its arm hangs a scaffold on
         /// four cables with a whole team on it. Cables, scaffolds and cranes can all be shot to pieces, but it takes
         /// more than one hit: a scaffold hangs on by what is left of it, and two cables lost on one side tip it over.
+        /// A team shoots past its own cables and its own crane; those of the others are in the way of every shot.
         /// </summary>
         public static GameMap Scaffolds(int seed, LevelDef l)
         {
@@ -56,7 +57,8 @@ namespace Krotoboom.Core
             k.Bolt(Tie(Steel, 330, Arm + 154, 940, Arm + 32, 5, .8f, 160), apex, leg, arm[3], arm[2]);
             k.Bolt(Tie(Steel, 330, Arm + 154, 160, Arm + 32, 5, .8f, 160), apex, leg, back);
 
-            for (int i = foot + 1; i < k.M.BlockSpecs.Count; i++) k.Spec(i).Afar = k.Spec(i).Pic != null || k.Spec(i).Mat == Rc;
+            int side = right ? 2 : 1;
+            for (int i = foot + 1; i < k.M.BlockSpecs.Count; i++) k.Spec(i).Of = side;
 
             // A shed, crates and powder on the roof, right where things come down.
             k.Hut(Math.Min(X(452), X(576)), Math.Max(X(452), X(576)), Roof, Brick, Concrete, !right, 104, 0, 0);
@@ -67,12 +69,13 @@ namespace Krotoboom.Core
 
             // A pallet of powder on a chain beside the scaffold.
             float px = X(1118), low = Deck + 176;
-            int link = k.Chain(px, Arm, Arm - low, 5);
+            int link = k.Chain(px, Arm, Arm - low, 5, side);
             // (the first link of a chain is pinned to the ground: here it is pinned to the arm)
             for (int i = 0; i < k.M.Links.Count; i++) { var q = k.M.Links[i]; if (q.B == -1 && q.A == link - 4) { q.B = arm[4]; k.M.Links[i] = q; } }
             int pallet = k.Loose(k.Beam(Wood, px - 37, low - 64, px + 37, low - 54));
             int sling = k.Loose(k.Bolt(k.Strut(Steel, px - 33, low - 56, px, low, 4), pallet), 0, 60);
             k.Loose(k.Bolt(k.Strut(Steel, px + 33, low - 56, px, low, 4), pallet), 0, 60); k.Spec(sling + 1).Also = new[] { sling };
+            for (int i = 0; i < 2; i++) { var s = k.Spec(sling + i); s.Of = side; s.Thin = true; s.Pic = "chain"; }
             k.Pin(sling, link, px, low);
             for (int i = -1; i <= 1; i += 2) k.Loose(k.Bolt(k.Keg(px + i * 14.5f, low - 54), pallet));
 
@@ -129,11 +132,11 @@ namespace Krotoboom.Core
 
             for (int i = 0; i < 4; i++)
             {
-                const int n = 3; float x = X(x0 + at[i]), step = (Arm - head) / n; int last = arm[(int)((x0 + at[i] - 366) / 166)];
+                const int n = 3; int rope = k.NewRope(); float x = X(x0 + at[i]), step = (Arm - head) / n; int last = arm[(int)((x0 + at[i] - 366) / 166)];
                 for (int q = 0; q < n; q++)
                 {
                     float y = Arm - q * step;
-                    int link = k.Loose(k.Pole(Steel, x - 4, y - step + 1, x + 4, y - 1), 2.2f, 240); var s = k.Spec(link); s.Pic = "cable"; s.Sway = 1.6f; s.Holds = 24; s.Afar = true;
+                    int link = k.Loose(k.Pole(Steel, x - 4, y - step + 1, x + 4, y - 1), 2.2f, 240); var s = k.Spec(link); s.Pic = "cable"; s.Sway = 1.6f; s.Holds = 24; s.Of = right ? 2 : 1; s.Rope = rope;
                     k.Pin(link, last, x, y); last = link;
                 }
                 k.Pin(top[i], last, x, head);
