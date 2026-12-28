@@ -37,3 +37,8 @@ keystore-password.txt
 
 .DS_Store
 /.utmp/
+/test-results.xml
+__pycache__/
+
+# Left behind by an interrupted test run
+/Assets/InitTestScene*

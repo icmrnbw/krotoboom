@@ -4,5 +4,8 @@
         "Unity.Services.Core",
         "Unity.Services.Authentication"
     ],
-    "autoReferenced": true
+    "autoReferenced": true,
+    "defineConstraints": [
+        "KROTO_ONLINE"
+    ]
 }

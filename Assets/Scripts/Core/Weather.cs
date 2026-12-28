@@ -58,8 +58,12 @@ namespace Krotoboom.Core
             if (Weather == WeatherKind.Storm) _lightningTimer = 3f + (float)rng.NextDouble() * 5f;
         }
 
+        /// <summary>No air, no wind.</summary>
+        public bool Airless;
+
         float RollWind(Random rng)
         {
+            if (Airless) return 0;
             int max = Weather switch
             {
                 WeatherKind.Clear => 4, WeatherKind.Windy => 10, WeatherKind.Rain => 6, WeatherKind.Storm => 10,
@@ -97,7 +101,7 @@ namespace Krotoboom.Core
                 if (_lightningTimer <= 0)
                 {
                     _lightningTimer = 7f + (float)_rng.NextDouble() * 7f;
-                    Strike((float)(150 + _rng.NextDouble() * (Mask.Width - 300)));
+                    Strike((float)(Side + 150 + _rng.NextDouble() * (Mask.Width - 2 * Side - 300)));
                 }
             }
         }
@@ -115,7 +119,7 @@ namespace Krotoboom.Core
             Explode(x, y, 34, 22, 0.6f, 1.5f);
             float reach = 70f;
             foreach (var b in Blocks)
-                if (!b.Broken && Materials.Flammability(b.Mat) > 0 && DistanceTo(b, x, y) < reach) b.Burning = true;
+                if (Burnable(b) && DistanceTo(b, x, y) < reach) b.Burning = true;
         }
     }
 }
