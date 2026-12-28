@@ -240,6 +240,22 @@ namespace Krotoboom.Core
 
         bool _slippery;
 
+        /// <summary>How the side of a block that looks upwards leans, whichever of its sides that is by now: the sine of its slope, above 0 = down to the right.</summary>
+        static float Slope(Block b)
+        {
+            float most = 0, lean = 0; int n = b.Verts.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var p = b.Verts[i]; var q = b.Verts[(i + 1) % n];
+                float x = q.y - p.y, y = p.x - q.x, l = (float)Math.Sqrt(x * x + y * y);
+                if (l < 1f) continue;
+                if (x * (p.x + q.x) + y * (p.y + q.y) < 0) l = -l;             // (outwards, whichever way round the corners go)
+                float up = (x * b.S + y * b.C) / l;
+                if (up > most) { most = up; lean = (x * b.C - y * b.S) / l; }
+            }
+            return lean;
+        }
+
         /// <summary>
         /// On ice a mole gathers speed slowly, slides on after it has stopped walking, and slips down when
         /// the floe tilts.
@@ -247,8 +263,8 @@ namespace Krotoboom.Core
         void Skid(Mole m, ref int dir)
         {
             m.Skidding = false;
-            if (m.On == null || m.On.Broken || m.On.Mat != Mat.Ice) { m.Slide = 0; return; }
-            float pull = (float)-Math.Sin(m.On.Angle) * G * 0.4f;
+            if (m.On == null || m.On.Broken || m.On.Mat != Mat.Ice || !m.Alive) { m.Slide = 0; return; }
+            float pull = Slope(m.On) * G * 0.4f;
             if (dir != 0 && m.Alive) { m.Facing = dir; m.Slide += (dir * WalkSpeed * 1.15f - m.Slide) * Math.Min(1f, 4f * Dt); }
             else m.Slide -= Math.Sign(m.Slide) * Math.Min(Math.Abs(m.Slide), 46f * Dt);
             if (Math.Abs(pull) > 22f) m.Slide += (pull - Math.Sign(pull) * 22f) * Dt;
