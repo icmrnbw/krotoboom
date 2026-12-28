@@ -225,7 +225,8 @@ namespace Krotoboom.Core
         /// <summary>One leg of a way on foot: a walk to one side or a hop, and where it ends.</summary>
         public struct Leg { public int Dir; public float X, Y; public bool Hop; }
 
-        struct Stop { public float X, Y, Cost; public int From, Hurt; public Leg By; }
+        struct Stop { public float X, Y, Cost; public int From, Hurt; public Leg By; public HookLine Wire; public float At, Off; public bool Under; }
+        static Stop Start(Mole m) => new Stop { X = m.X, Y = m.Y, From = -1, Wire = m.Wire, At = m.WireAt, Off = m.WireOff, Under = m.WireUnder };
 
         /// <summary>Numbers of stops, the cheapest first.</summary>
         sealed class Heap
@@ -269,13 +270,14 @@ namespace Krotoboom.Core
                 for (int dir = -1; dir <= 1; dir += 2)
                     for (int hop = 0; hop <= 1; hop++)
                     {
-                        var g = new Mole { X = s.X, Y = s.Y, Grounded = true, Facing = dir, Hp = 0 };                  // (goes below zero with every fall)
+                        var g = new Mole { X = s.X, Y = s.Y, Grounded = true, Facing = dir, Hp = 0, Wire = s.Wire, WireAt = s.At, WireOff = s.Off, WireUnder = s.Under };        // (goes below zero with every fall)
                         float cost = hop == 0 ? Stroll(g, dir, goal) : Leap(g, dir);
                         if (cost < 0 || s.Cost + cost > seconds || s.Hurt - g.Hp > mayLose) continue;
                         long k = Key(g.X, g.Y); float all = s.Cost + cost;
                         if (seen.TryGetValue(k, out float had) && had <= all + 0.01f) continue;
                         seen[k] = all;
-                        stops.Add(new Stop { X = g.X, Y = g.Y, Cost = all, Hurt = s.Hurt - g.Hp, From = here, By = new Leg { Dir = dir, X = g.X, Y = g.Y, Hop = hop == 1 } });
+                        var to = Start(g); to.Cost = all; to.Hurt = s.Hurt - g.Hp; to.From = here; to.By = new Leg { Dir = dir, X = g.X, Y = g.Y, Hop = hop == 1 };
+                        stops.Add(to);
                         open.Push(all + (goal == null ? 0 : Math.Max(0f, Math.Abs(g.X - goal.X) - 30f) / WalkSpeed), stops.Count - 1);
                     }
             }
@@ -287,7 +289,7 @@ namespace Krotoboom.Core
         List<Stop> Walks(int team, float seconds)
         {
             var stops = new List<Stop>();
-            foreach (var m in Moles) if (m.Alive && m.Team == team && !m.Iron && m.Grounded) stops.Add(new Stop { X = m.X, Y = m.Y, From = -1 });
+            foreach (var m in Moles) if (m.Alive && m.Team == team && !m.Iron && m.Grounded) stops.Add(Start(m));
             Search(stops, seconds, 30, null);
             return stops;
         }
@@ -300,7 +302,7 @@ namespace Krotoboom.Core
         {
             var goal = Crate;
             if (goal == null || goal.Broken || goal.Chute || from.Iron || !from.Grounded) return null;
-            var stops = new List<Stop> { new Stop { X = from.X, Y = from.Y, From = -1 } };
+            var stops = new List<Stop> { Start(from) };
             int end = Search(stops, seconds, Math.Max(0, Math.Min(30, from.Hp - 20)), goal);
             return end < 0 ? null : Legs(stops, end);
         }
@@ -366,6 +368,7 @@ namespace Krotoboom.Core
 
         float Leap(Mole g, int dir)
         {
+            if (g.Wire != null) { bool under = g.WireUnder; LeaveWire(g); g.LetGo = true; if (under) return -1f; }
             g.Grounded = false; g.FallStartY = g.Y; g.VX = dir * 110f; g.VY = 215f;
             float x = g.X, y = g.Y, t = Drop(g);
             if (t < 0 || Math.Abs(g.X - x) + Math.Abs(g.Y - y) < 6f) return -1f;
@@ -383,7 +386,8 @@ namespace Krotoboom.Core
                 if (g.Y < WaterLevel + 2f || g.X < 12f || g.X > Mask.Width - 12f) return -1f;
                 if (!down) continue;
                 float heights = (g.FallStartY - g.Y) / 24f; int hurts = heights > 4f ? (int)(heights * 2f) : 0;
-                g.Grounded = true; g.VX = g.VY = 0; g.Y = (float)Math.Round(g.Y); g.FallStartY = g.Y; g.Hp -= hurts;
+                if (g.Wire != null) hurts /= 2; else g.Y = (float)Math.Round(g.Y);
+                g.Grounded = true; g.VX = g.VY = 0; g.FallStartY = g.Y; g.Hp -= hurts;
                 return hurts > 40 ? -1f : t * Dt + 0.15f + 0.4f * hurts;
             }
             return -1f;
@@ -418,7 +422,7 @@ namespace Krotoboom.Core
                 if (_still > 14) Lost = true; else dir = l.Dir;
                 return;
             }
-            if (Math.Abs(m.Y - l.Y) > 14f) { Lost = true; return; }
+            if (Math.Abs(m.Y - l.Y) > (m.Wire != null ? 34f : 14f)) { Lost = true; return; }       // (a cable gives under the feet)
             _at++; _still = 0; _lastX = float.NaN;
         }
     }

@@ -47,12 +47,23 @@ namespace Krotoboom.Tests
                 var gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
                 double[] sum = new double[marks.Length], max = new double[marks.Length]; int[] when = new int[marks.Length];
                 double garbage = 0, total = 0, worst = 0; int worstAt = 0, slow = 0, f = 0; string worstIs = "", used = ""; bool was = false;
-                var seen = new HashSet<Talk.Line>(); int clouds = 0;
+                var seen = new HashSet<Talk.Line>(); int clouds = 0, bats = 0; bool flew = false;
+                var lines = new Dictionary<HookLine, (float far, int ticks, bool cut)>();
+                int plans = 0, may = 0; string thought = ""; gm.BotPlanned = (p, h) => { plans++; if (h) may++; thought += $" {(p.Way != null ? "crate" : p.WalkDir != 0 ? "walk" : p.Weapon.ToString())}{(h ? "+" : "")}:{p.Score:0}"; };
                 yield return null; yield return null;
                 for (; f < 60 * 60 * 14 && !gm.ResultShown; f++)
                 {
                     if (gm.ShotFired && !was) used += gm.Weapon + " ";
                     was = gm.ShotFired;
+                    foreach (var l in gm.SimWorld.Lines)
+                    {
+                        if (!lines.TryGetValue(l, out var way)) { used += $"[hook {l.Dist:0}] "; if (draw) Shot(gm, rt, Path.Combine(dir, $"hook{day.Day:00}_{lines.Count:00}.png")); }
+                        if (l.Cut && !way.cut) used += "[cable gone] ";
+                        way.cut |= l.Cut; foreach (var m in gm.SimWorld.Moles) if (m.Wire == l) { way.far = Mathf.Max(way.far, m.WireAt / l.Dist); way.ticks++; if (draw && way.ticks % 200 == 100) Shot(gm, rt, Path.Combine(dir, $"wire{day.Day:00}_{lines.Count:00}_{way.ticks:0000}.png")); }
+                        lines[l] = way;
+                    }
+                    bool flies = gm.SimWorld.FlyingKeg != null; if (flies && !flew) { bats++; used += "[keg] "; if (draw) Shot(gm, rt, Path.Combine(dir, $"keg{day.Day:00}_{bats:00}.png")); }
+                    flew = flies;
                     if (draw && f % 420 == 200) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_{f / 420:00}.png"));
                     foreach (var l in gm.TalkView.Lines) if (l.T > l.At(l.N) && l.T < l.End && seen.Add(l)) { clouds++; if (draw) Shot(gm, rt, Path.Combine(dir, $"say{day.Day:00}_{clouds:00}{l.Mood}.png")); }
                     yield return null;
@@ -70,7 +81,8 @@ namespace Krotoboom.Tests
                 for (int i = 0; i < marks.Length; i++) { text += $" {marks[i].Substring(6)} {sum[i] / f:0.00}/{max[i]:0.0}"; rec[i].Dispose(); }
                 gc.Dispose();
                 string said = $"; {clouds} clouds read:"; for (int i = 0; i < gm.TalkView.Count.Length; i++) said += $" {(Mood)i} {gm.TalkView.Count[i]}";
-                text += said + $"; {gm.SimWorld.Moles.FindAll(m => m.Iron).Count} cyborgs";
+                text += said + $"; {gm.SimWorld.Moles.FindAll(m => m.Iron).Count} cyborgs; {bats} kegs batted; {plans} plans, {may} of them with hooks:{thought}; {lines.Count} hooks:";
+                foreach (var l in lines) text += $" {l.Key.Dist:0} px walked {l.Value.far * 100:0}% {l.Value.ticks / 60f:0} s{(l.Value.cut ? " cut" : "")},";
                 Debug.Log(text + "; " + used); TestContext.WriteLine(text + "; " + used);
                 float end = Time.unscaledTime + 1.6f; while (Time.unscaledTime < end) yield return null;
                 if (draw) Shot(gm, rt, Path.Combine(dir, $"play{day.Day:00}_end.png"));

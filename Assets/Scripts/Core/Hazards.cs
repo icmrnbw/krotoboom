@@ -53,13 +53,14 @@ namespace Krotoboom.Core
                 if (p.Sparks && _rng.NextDouble() < 0.4) SpillFire(p.X, p.Y, 3);
             }
             for (int i = _chutes.Count - 1; i >= 0; i--) if (StepChute(_chutes[i])) _chutes.RemoveAt(i);
+            StepFlights();
         }
 
         /// <summary>A keg that will blow up in a moment or is still in the air; null when there is none.</summary>
         string LitKeg()
         {
             if (_powder.Count > 0) return "powder";
-            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute)) return $"keg {(b.Burning ? "burning" : "on its parachute")} at {b.X:0},{b.Y:0}";
+            foreach (var b in _kegs) if (!b.Broken && (b.Burning || b.Chute || b.Lit > 0)) return $"keg {(b.Chute ? "on its parachute" : "burning")} at {b.X:0},{b.Y:0}";
             return null;
         }
 
@@ -137,6 +138,7 @@ namespace Krotoboom.Core
         /// <summary>Can a mole walk on this way without falling into the water, off a cliff or on a mine?</summary>
         public bool SafeAhead(Mole m, int dir, float ahead = 26f)
         {
+            if (_lines.Length > 0 && WireAhead(m, dir, ahead)) return true;
             float x = m.X + dir * ahead;
             if (x < 14 || x > Mask.Width - 14) return false;
             foreach (var n in Mines) if (Math.Abs(n.X - x) < 34f && Math.Abs(n.Y - m.Y) < 40f) return false;
@@ -229,7 +231,7 @@ namespace Krotoboom.Core
         {
             foreach (var m in Moles)
             {
-                m.On = m.Drowned || !m.Grounded || m.Knocked || m.DigTime > 0 ? null : Under(m);
+                m.On = m.Drowned || !m.Grounded || m.Knocked || m.DigTime > 0 || m.Wire != null ? null : Under(m);
                 if (m.On != null && (m.On.Loose || m.On.Wet > 0 || m.On.Density < 0.98f)) _physics?.Press(m.On, m.X, m.Y, MoleWeight);
             }
         }
@@ -281,7 +283,7 @@ namespace Krotoboom.Core
             {
                 foreach (var f in GroundFires) if (In(g, f.X, f.Y, 0.8f)) lit = true;
                 foreach (var b in Blocks) if (b.Burning && !b.Broken && In(g, b.X, b.Y, 0.9f)) { lit = true; break; }
-                foreach (var p in Projectiles) if (!(p.Type is WeaponType.Foam or WeaponType.FoamBlob or WeaponType.Acid or WeaponType.AcidBarrel or WeaponType.Gas or WeaponType.Harpoon or WeaponType.Cannonball) && In(g, p.X, p.Y, 0.75f)) lit = true;
+                foreach (var p in Projectiles) if (!(p.Type is WeaponType.Foam or WeaponType.FoamBlob or WeaponType.Acid or WeaponType.AcidBarrel or WeaponType.Gas or WeaponType.Harpoon or WeaponType.Grapnel or WeaponType.Cannonball) && In(g, p.X, p.Y, 0.75f)) lit = true;
             }
             if (!lit) return false;
             MarshBangs.Add(g);

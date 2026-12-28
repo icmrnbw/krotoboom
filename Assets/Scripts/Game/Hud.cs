@@ -11,7 +11,7 @@ namespace Krotoboom.Game
         public static readonly WeaponType[] MenuWeapons = Menu();
         static WeaponType[] Menu()
         {
-            var l = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Soda, WeaponType.Cyborg };
+            var l = new List<WeaponType>(Weapons.Arsenal) { WeaponType.Dig, WeaponType.Teleport, WeaponType.Grapnel, WeaponType.Soda, WeaponType.Cyborg };
             return l.ToArray();
         }
 
@@ -23,7 +23,7 @@ namespace Krotoboom.Game
             WeaponType.Flamethrower => "flamer", WeaponType.Blaster => "blaster", WeaponType.Tesla => "tesla", WeaponType.Club => "club", WeaponType.Grenade => "grenade", WeaponType.Cluster => "cluster",
             WeaponType.Molotov => "molotov", WeaponType.Acid => "acid", WeaponType.Sticky => "sticky", WeaponType.Gas => "gascan", WeaponType.Vacuum => "vacuum", WeaponType.FoamGun => "foamgun",
             WeaponType.Dynamite => "dynamite", WeaponType.Mine => "mine", WeaponType.Rat => "rat", WeaponType.Airstrike => "plane", WeaponType.Napalm => "napalm", WeaponType.AcidRain => "acidrain",
-            WeaponType.Barrage => "howitzer", WeaponType.Slab => "slab", WeaponType.Orbital => "satellite", WeaponType.Dig => "shovel", WeaponType.Teleport => "teleport", WeaponType.Soda => "soda", WeaponType.Cyborg => "cyborg", _ => "rocket",
+            WeaponType.Barrage => "howitzer", WeaponType.Slab => "slab", WeaponType.Orbital => "satellite", WeaponType.Dig => "shovel", WeaponType.Teleport => "teleport", WeaponType.Soda => "soda", WeaponType.Grapnel => "grapnel", WeaponType.Cyborg => "cyborg", _ => "rocket",
         };
 
         public static readonly string[] TeamNames = { "Красные", "Синие" };
@@ -423,6 +423,7 @@ namespace Krotoboom.Game
 
         // ---------------- flying numbers ----------------
 
+        const float PopLife = 1.35f;
         sealed class Pop { public Text T; public float Age, X, Y, Lift; public Vector2 Half; public Vector3 World; }
         readonly List<Pop> _popups = new List<Pop>();
         public void Popup(string text, Vector3 world, Color c, int size = 50)
@@ -430,6 +431,12 @@ namespace Krotoboom.Game
             var t = Ui.Label(_pops, text, size, Ui.Mid, Vector2.zero, new Vector2(300, 80), c, TextAnchor.MiddleCenter, true, 3.4f);
             _popups.Add(new Pop { T = t, World = world, X = Random.Range(-14f, 14f), Half = new Vector2(t.preferredWidth * .5f, size * .42f) });
             if (_popups.Count > 26) { Object.Destroy(_popups[0].T.gameObject); _popups.RemoveAt(0); }
+        }
+
+        /// <summary>Takes labels away that are no longer true.</summary>
+        public void Unsay(string begins)
+        {
+            foreach (var p in _popups) if (p.T.text.StartsWith(begins, System.StringComparison.Ordinal)) p.Age = Mathf.Max(p.Age, PopLife - .12f);
         }
 
         /// <summary>Hits that come one after another pile up: a new number pushes the older ones away instead of covering them.</summary>
@@ -475,7 +482,7 @@ namespace Krotoboom.Game
             for (int i = _popups.Count - 1; i >= 0; i--)
             {
                 var p = _popups[i]; p.Age += dt;
-                const float life = 1.35f;
+                const float life = PopLife;
                 if (p.Age > life) { Object.Destroy(p.T.gameObject); _popups.RemoveAt(i); continue; }
                 PlaceAt(p.T.rectTransform, cam, p.World);
                 float u = p.Age / life, s = p.Age < .09f ? Mathf.Lerp(.3f, 1.35f, p.Age / .09f) : p.Age < .2f ? Mathf.Lerp(1.35f, 1, (p.Age - .09f) / .11f) : u > .8f ? Mathf.Max(.01f, (1 - u) / .2f) : 1;

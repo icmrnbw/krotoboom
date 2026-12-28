@@ -101,7 +101,7 @@ namespace Krotoboom.Core
     /// <summary>A sleeve, a trouser leg or a ribbon: a picture bent along points.</summary>
     public sealed class RigStrip { public bool On; public string Sprite; public readonly V2[] P = new V2[12]; public int N; public float Width = 1f; }
 
-    public enum RigCue { Puff, Ring, Snort, Glint, Step, Land, Spark, Match, Ouch, Flick, Catch, Crack, Hone, Shell, Bolt, Whoosh, Cough, Hop, Draw, Smoke, Clang, Whirr, Short, Beep, Steam }
+    public enum RigCue { Puff, Ring, Snort, Glint, Step, Land, Spark, Match, Ouch, Flick, Catch, Crack, Hone, Shell, Bolt, Whoosh, Cough, Hop, Draw, Smoke, Clang, Whirr, Short, Beep, Steam, Grab }
     /// <summary>Something for the effects and the sound, at a point of the figure.</summary>
     public struct RigEvent { public RigCue Cue; public float X, Y, Power; }
 
@@ -118,6 +118,8 @@ namespace Krotoboom.Core
         public float LookX, LookY, LookW;       // where something interesting is (unit vector) and how interesting
         public float Fear;                      // 0..1
         public float GroundN, GroundF;          // ground under each foot, mole units above the mole's own feet
+        public bool Wire, Dangling;             // on a cable; hanging from it by the paws
+        public float Rise, Over;                // how steeply the cable goes up to the front (its tangent), how far above the feet it is (mole units)
     }
 
     /// <summary>Pose channels. Paws and props live in the frame of the torso; the weapon hangs on the near shoulder.</summary>
@@ -225,6 +227,8 @@ namespace Krotoboom.Core
         // ---------------- the frame ----------------
 
         MoleInput _in;
+        /// <summary>On a cable: steps sound different there.</summary>
+        public bool OnWire => _in.Wire;
         float _vx, _vy, _lastVX, _lastVY;           // mole units per second, to the front
         float _ax, _ay;
 

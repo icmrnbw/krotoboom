@@ -16,6 +16,10 @@ namespace Krotoboom.Game
         int _botFetch;      // how many times it may still set off for the crate in this turn
         bool _botJumps;     // it would spend a teleport on the crate if there is no way on foot
         int _botIrons;      // how many times it may still try to set a cyborg up
+        bool _botHook;      // it may go over a cable in this turn
+        bool _botMay;       // the plan it is making may be a hook
+        HookLine _botLine; bool _botOn;     // its cable, and whether it is on it
+        readonly List<Block> _botKegs = new List<Block>();
         Footwork _botFeet;
         BotPlan _botPlan;
         System.Threading.Tasks.Task<BotPlan> _botTask;
@@ -45,6 +49,7 @@ namespace Krotoboom.Game
                     }
                     var world = _world; var me = _active; var rng = new System.Random(_rng.Next()); bool walk = _botWalks < 2;
                     var recent = _botRecent.ToArray(); bool post = _botIrons > 0 && _world.Has(_team, WeaponType.Cyborg), fetch = !me.Iron && _botFetch > 0 && _timer > 26 && _crateOut && !_crateHung && _turns[0] + _turns[1] >= _crateFree, jump = fetch && _botJumps && _world.Has(_team, WeaponType.Teleport);
+                    bool hook = _botHook && !me.Iron && _timer > 30 && _world.CanHook(me) && !_botRecent.Contains(WeaponType.Grapnel);
                     walk &= !me.Iron;
                     var (own, like, day) = Today != null ? (Today.BotError, Today.Day, Today.Day) : Bot.Temper(_setup.Nerve); float error = Bot.AimError(own, like, _turns[_team]); bool opening = Today == null && _turns[_team] < 3;
                     _botTask = System.Threading.Tasks.Task.Run(() =>
@@ -52,9 +57,9 @@ namespace Krotoboom.Game
                         if (post && Bot.Post(world, me, rng, out float px, out float py)) return new BotPlan { Weapon = WeaponType.Cyborg, TargetX = px, HitX = px, HitY = py };
                         if (fetch && world.WayToCrate(me, 14f) is { Count: > 0 } way) return new BotPlan { Way = way };
                         if (jump && world.BesideCrate(out float bx, out float by)) return new BotPlan { Weapon = WeaponType.Teleport, TargetX = bx, HitX = bx, HitY = by };
-                        return Bot.Plan(world, me, rng, error, walk, recent, day, opening);
+                        return Bot.Plan(world, me, rng, error, walk, recent, day, opening, hook);
                     });
-                    _botStage = 1; _botT = 0;
+                    _botStage = 1; _botT = 0; _botMay = hook;
                     break;
                 case 1:
                     _botT += dt;
@@ -66,10 +71,14 @@ namespace Krotoboom.Game
                         if (_botSlips > 3) Settle();
                         return;
                     }
-                    _botPlan = _botTask.Result; _botTask = null; _botT = 0;
+                    _botPlan = _botTask.Result; _botTask = null; _botT = 0; BotPlanned?.Invoke(_botPlan, _botMay);
                     if (_botPlan.Way != null) { _botFetch--; _botFeet = new Footwork(_botPlan.Way); _botStage = 5; }
                     else if (_botPlan.WalkDir != 0) { _botWalks++; _botStage = 2; _botStill = 0; _botLastX = _active.X; }
-                    else { _botStage = 3; _weapon = _botPlan.Weapon; _fuse = Mathf.Max(1, _botPlan.Fuse); Sound.Ui("select", .6f); }
+                    else
+                    {
+                        _botStage = float.IsNaN(_botPlan.StandX) ? 3 : 8; _botStill = 0; _botLastX = _active.X;
+                        _weapon = _botPlan.Weapon; _fuse = Mathf.Max(1, _botPlan.Fuse); Sound.Ui("select", .6f);
+                    }
                     break;
                 case 2: // walk towards the enemy until stopped, then think again
                     _walkDir = _botPlan.WalkDir;
@@ -94,6 +103,11 @@ namespace Krotoboom.Game
                     if (t < 1.15f) return;
                     _aiming = false; _aimAngle = _botPlan.Angle; _aimPower = _botPlan.Power;
                     if (_weapon == WeaponType.Soda) { Fire(); _botStage = 0; _botT = 0; return; }
+                    if (_weapon == WeaponType.Grapnel)
+                    {
+                        _botHook = false; _botRecent.Enqueue(_weapon); if (_botRecent.Count > 3) _botRecent.Dequeue();
+                        Face(_aimAngle); Fire(); _botStage = 7; _botT = 0; _botLine = null; _botOn = false; _botStill = 0; return;
+                    }
                     if (_weapon == WeaponType.Cyborg) { _botIrons--; CallAt(_botPlan.TargetX, _botPlan.HitY); _botStage = 6; _botT = 0; return; }
                     _botRecent.Enqueue(_weapon); if (_botRecent.Count > 3) _botRecent.Dequeue();
                     if (Weapons.Targeted(_weapon)) CallAt(_botPlan.TargetX, _botPlan.HitY); else { Face(_aimAngle); Fire(); }
@@ -116,6 +130,36 @@ namespace Krotoboom.Game
                     }
                     _botFeet.Next(_active, out _walkDir, out bool hop);
                     if (hop) { _jumpQueued = true; Sound.At("jump", new Vector2(_active.X, _active.Y), .7f); }
+                    break;
+                case 7: // over its cable as far as that goes; then it looks round from there
+                    _botT += dt;
+                    if (_world.HookFlies || _botT < .4f) return;
+                    if (_botLine == null)
+                    {
+                        foreach (var l in _world.Lines) if (l.MoleId == _active.Id && !l.Cut && l.Age < 3) _botLine = l;
+                        if (_botLine == null) { _botStage = 0; _botT = 0; return; }
+                        _botT = -.6f; return;                               // (the cable is drawn tight first)
+                    }
+                    bool on = _active.Wire == _botLine; _botOn |= on;
+                    float at = on ? _active.WireAt + _active.WireOff * .01f : _active.X; _botStill = Mathf.Abs(at - _botLastX) < .01f ? _botStill + 1 : 0; _botLastX = at;
+                    if (_botOn && !on || on && _active.WireAt > _botLine.Dist - 14 || _botLine.Cut || _botStill > 26 || _botT > 22 || _timer < 13)
+                    {
+                        if (!_active.Grounded) return;
+                        _botStage = 0; _botT = 0; return;
+                    }
+                    _walkDir = _botLine.Dir;
+                    break;
+                case 8: // a few steps to the keg, and then the club
+                    _botT += dt;
+                    float off = _botPlan.StandX - _active.X; _botStill = Mathf.Abs(_active.X - _botLastX) < .01f ? _botStill + 1 : 0; _botLastX = _active.X;
+                    if (Mathf.Abs(off) < 1.3f && _active.Grounded)
+                    {
+                        _world.KegsInReach(_active, _botPlan.Angle, _botKegs);
+                        if (_botKegs.Count > 0) _botStage = 3; else { _botWalks++; _botStage = 0; }
+                        _botT = 0; return;
+                    }
+                    if (_botT > 5 || _botStill > 10) { _botWalks++; _botStage = 0; _botT = 0; return; }
+                    _walkDir = off > 0 ? 1 : -1;
                     break;
                 case 6: // everybody watches the cyborg get up; then it goes on with its turn
                     _botT += dt;

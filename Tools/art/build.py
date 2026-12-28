@@ -15,6 +15,7 @@ import bg
 import cast
 import fx
 import gear
+import hook
 import iron
 import nuke
 import talk
@@ -87,10 +88,11 @@ def jobs():
     j += [('world', 'shot_acid', 'gear', ('acid',)), ('world', 'shot_acidbarrel', 'gear', ('acidbarrel',))]
     for n, fn in (('rocket', 'rocket'), ('shell', 'shell'), ('grenade', 'grenade'), ('cluster', 'cluster'), ('bomblet', 'bomblet'), ('molotov', 'molotov'),
                   ('dynamite', 'dynamite'), ('megabomb', 'megabomb'), ('nuke', 'nuke'), ('drill', 'drill'), ('mshell', 'mshell'), ('minirocket', 'minirocket'), ('seeker', 'seeker'),
-                  ('harpoon', 'harpoon'), ('ball', 'ball'), ('sticky', 'sticky'), ('gascan', 'gascan'), ('vacuum', 'vacuum'), ('mine', 'mine'), ('napalm', 'napalm')):
+                  ('harpoon', 'harpoon'), ('grapnel', 'grapnel'), ('bitten', 'bitten'), ('cracks', 'cracks'), ('winch', 'winch'), ('peg', 'peg'), ('ball', 'ball'), ('sticky', 'sticky'), ('gascan', 'gascan'), ('vacuum', 'vacuum'), ('mine', 'mine'), ('napalm', 'napalm')):
         j.append(('world', 'shot_' + n, 'gear', (fn,)))
     for f in range(3):
         j.append(('world', f'shot_rat{f}', 'rat', (f,)))
+        j.append(('world', f'wire{f}', 'wire', (f,)))
     j += [('fx', f'boom{f}', 'boom', (f,)) for f in range(4)] + [('fx', 'rays', 'rays', ()), ('fx', 'lines', 'lines', ()), ('fx', 'halo', 'halo', ()), ('fx', 'slash', 'slash', ())]
     j += [('fx', f'smoke{i}', 'puff', (i + 1, True)) for i in range(3)] + [('fx', f'dust{i}', 'puff', (i + 4, False)) for i in range(3)]
     j += [('fx', f'flame{i}', 'flame', (i,)) for i in range(4)] + [('fx', f'rock{i}', 'bit', ('rock', i, 14)) for i in range(3)] + [('fx', f'splinter{i}', 'bit', ('splinter', i, 24)) for i in range(2)]
@@ -163,7 +165,12 @@ def render(job):
     elif what == 'flag':
         r = drawn(lambda cv: props.flag(cv, *a), (-10, -60, 90, 50), 1, 4 * WORLD, ppu=4)
     elif what == 'gear':
-        r = drawn(getattr(gear, a[0]), (-44, -20, 44, 50), .75, 5 * MU, ppu=5)
+        r = drawn(getattr(gear, a[0]), (-60, -50, 84, 50) if a[0] in ('grapnel', 'bitten', 'cracks', 'winch', 'peg') else (-44, -20, 44, 50), .75, 5 * MU, ppu=5)
+    elif what == 'wire':
+        # world pixels; one loop of the cable and 2 more at either end, the pivot is its middle
+        im, p, _ = drawn(lambda cv: hook.strand(cv, *a), (-18, -hook.SPARE, 18, hook.LOOP + hook.SPARE), 1 / WORLD, 4)
+        im = hook.seamless(im, 4)
+        r = (im, (p[0], im.shape[0] / 2), 4)
     elif what == 'rat':
         r = drawn(lambda cv: gear.rat(cv, a[0]), (-50, -6, 40, 44), .75, 5 * MU, ppu=5)
     elif what == 'boom':

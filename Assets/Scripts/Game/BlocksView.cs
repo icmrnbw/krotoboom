@@ -63,6 +63,8 @@ namespace Krotoboom.Game
         /// <summary>Whose cables and chains are pale, see World.By: those that the shot which is being aimed flies past. 0: nobody's.</summary>
         public int Past;
         readonly float[] _pale = new float[4];
+        /// <summary>How pale those of an owner are now, 0..1.</summary>
+        public float Pale(int of) => of >= 0 && of < _pale.Length ? _pale[of] : 0;
         /// <summary>Middle of the place: what stands to the right of it looks to the left.</summary>
         public float Middle = float.MaxValue;
         sealed class Silk { public float X, Y, A, T, Vx; }

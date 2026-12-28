@@ -138,6 +138,34 @@ namespace Krotoboom.Game
             }
         }
 
+        /// <summary>An upright picture that repeats without a joint, laid along evenly spaced points: a cable. Its left side stays on top.</summary>
+        /// <param name="each">How many pieces of the line one picture covers.</param>
+        /// <param name="spare">How much of the picture at either end is there twice.</param>
+        public void Cord(Spr s, List<Vector2> p, int each, float spare, Color32 c)
+        {
+            int n = p.Count;
+            if (n < 2 || _nv > 64000) return;
+            Room((n - 1) * 4, (n - 1) * 6);
+            float lo = Mathf.Lerp(s.V0, s.V1, spare), hi = Mathf.Lerp(s.V0, s.V1, 1 - spare);
+            bool turned = p[n - 1].x < p[0].x; float x0 = turned ? -s.X1 : s.X0, x1 = turned ? -s.X0 : s.X1, u0 = turned ? s.U1 : s.U0, u1 = turned ? s.U0 : s.U1;
+            var side = Across(p, 0);
+            for (int i = 0; i + 1 < n; i++)
+            {
+                var next = Across(p, i + 1); int q = i % each, k = _nv;
+                float v0 = Mathf.Lerp(lo, hi, q / (float)each), v1 = Mathf.Lerp(lo, hi, (q + 1f) / each);
+                Vert(p[i] + side * x0, u0, v0, c); Vert(p[i] + side * x1, u1, v0, c); Vert(p[i + 1] + next * x1, u1, v1, c); Vert(p[i + 1] + next * x0, u0, v1, c);
+                Tri(k, k + 2, k + 1); Tri(k, k + 3, k + 2);
+                side = next;
+            }
+        }
+
+        /// <summary>To the right of the way along the points.</summary>
+        static Vector2 Across(List<Vector2> p, int i)
+        {
+            var d = p[Mathf.Min(p.Count - 1, i + 1)] - p[Mathf.Max(0, i - 1)]; float l = d.magnitude;
+            return l < 1e-4f ? Vector2.right : new Vector2(d.y, -d.x) / l;
+        }
+
         /// <summary>A filled triangle in one colour.</summary>
         public void Triangle(Spr s, Vector2 a, Vector2 b, Vector2 c, Color32 col)
         {

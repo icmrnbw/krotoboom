@@ -15,6 +15,8 @@ namespace Krotoboom.Game
         public Canvas HudCanvas => _hud.Root.GetComponent<Canvas>();
         public Mole ActiveMole => _active;
         public bool IsBotTurn => BotTurn;
+        /// <summary>Told about every plan of the computer, and whether it was allowed to think of a hook.</summary>
+        public System.Action<BotPlan, bool> BotPlanned;
         public bool ShotFired => _shotFired;
         public bool IsAiming => _aiming;
         public float AimPower => _aimPower;
@@ -46,6 +48,7 @@ namespace Krotoboom.Game
         public void DebugEndIntro() => EndIntro();
         public void DebugSkip() { if (_phase == Phase.Play) Settle(); }
         public void DebugAim(float angle, float power) { _aiming = true; _aimAngle = angle; _aimPower = power; if (_active != null) Face(angle); }
+        public void DebugAimOff() => _aiming = false;
         public void DebugFire(WeaponType w, float angle, float power) { _weapon = w; _aimAngle = angle; _aimPower = power; _aiming = false; if (_active != null) Face(angle); Fire(); }
         public void DebugCall(WeaponType w, float x, float y) { _weapon = w; _aiming = false; CallAt(x, y); }
         /// <summary>Drops the crate now; puts the cyborg into the paws of the active team; tries a place out as a finger would.</summary>
@@ -76,6 +79,7 @@ namespace Krotoboom.Game
         public void DebugChat() => _chatT = 0;
         public Talk TalkView => _talk;
         bool _frozen;
+        public void DebugPick(Mole m) { _team = m.Team; _active = m; }
         public void DebugTurn(int team) { _team = team; _active = _world.Moles.Find(m => m.Team == team && m.Alive); }
     }
 }

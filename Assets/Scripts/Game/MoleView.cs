@@ -73,7 +73,12 @@ namespace Krotoboom.Game
             // Steps of the stairs and bumps of the ground are walked over smoothly.
             if (float.IsNaN(_y) || !i.Grounded || Mathf.Abs(_y - i.Y) > 14) _y = i.Y;
             else _y = Mathf.Lerp(_y, i.Y, 1 - Mathf.Exp(-dt * 22));
-            if (solid != null && i.Grounded && !i.Digging)
+            if (i.Wire)
+            {   // both boots on the cable, one in front of the other
+                float e = 1 - Mathf.Exp(-dt * 16), slope = i.Dangling ? 0 : Mathf.Clamp(i.Rise, -1.2f, 1.2f);
+                _foot0 = Mathf.Lerp(_foot0, slope * Rig.B.FootN * k, e); _foot1 = Mathf.Lerp(_foot1, slope * Rig.B.FootF * k, e);
+            }
+            else if (solid != null && i.Grounded && !i.Digging)
             {
                 float e = 1 - Mathf.Exp(-dt * 16);
                 _foot0 = Mathf.Lerp(_foot0, Ground(solid, i.X + i.Facing * Rig.B.FootN * k, i.Y), e);

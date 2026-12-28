@@ -140,6 +140,7 @@ namespace Krotoboom.Core
         public Rope Rope;                // the cable or chain it is a link of
         public bool Thin;                // a chain
         public bool Chute;               // hangs on a parachute until it touches something
+        public float Lit;                // a keg with a burning fuse: seconds until it goes off
         public int Hanging;              // ticks it has not come down any further
         public float Density;
         public float Wet;                // how much of it is under water, 0..1
@@ -457,7 +458,7 @@ namespace Krotoboom.Core
                 bool pushed = false;
                 foreach (var b in Blocks)
                 {
-                    if (b.Broken || b.Background || b.IsStairs || !b.Awake) continue;
+                    if (b.Broken || b.Background || b.IsStairs || !b.Awake || b.Lit > 0) continue;     // (a keg from a club goes off instead)
                     if (!BoxOverlaps(b, x0, y0, x1, y1)) continue;
                     pushed = true;
                     float rx = m.X - b.X, ry = m.CenterY - b.Y;

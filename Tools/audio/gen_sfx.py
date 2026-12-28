@@ -706,6 +706,56 @@ def _(i):
     """A cloud jumps out of somebody's mouth."""
     r = R(1271 + i); return cut(norm(mix((sine(420 + 90 * i, 980 + 160 * i, .07, .5) * swell(.07, .004, .035), 0, 1), (bp(r.n(.05), 700, 3000) * dec(.05, .008, .001), 0, .5)), .5))
 
+# ------------------------------------------------------------------ the grappling hook, the club and the keg
+
+def teeth(r, rate, lo, hi, q=.15):
+    """A drum that runs over its ratchet, `rate` teeth a second (an array)."""
+    ph = np.cumsum(rate) / SR; n = len(ph); tick = np.exp(-(ph % 1) / q)
+    return bp(r.g.standard_normal(n), 900, 5600) * tick * 1.2 + tv(sat(np.sin(TAU * ph * 5), 4), (lo, hi), 2.2, 'band') * tick * .5
+@sound('hook_shot', 'hook_shot_2')
+def _(i):
+    """Compressed air throws a heavy iron, and the cable runs off the drum after it."""
+    r = R(1281 + i); s = 1.1; run = teeth(r, np.interp(T(s), [0, .12, .5, s], [48, 88 + 6 * i, 70, 34]), 800, 1500) * np.interp(T(s), [0, .06, .4, s], [0, 1, .7, 0])
+    y = mix((sat(sine(330, 62, .35, .35) * dec(.35, .07), 3), 0, 1), (tv(r.n(.4), (5600, 480, .4), .8) * dec(.4, .075), 0, 1.9), (hp(r.n(.03), 2200) * dec(.03, .005, .0001), 0, 1.3),
+            (modes(.5, [(212, .1, 1), (431, .08, .8), (655 + 30 * i, .055, .7), (1190, .03, .4)]), .002, .55))
+    whip = tv(r.n(s), np.interp(T(s), [0, .25, s], [700, 2700, 1200]), 2.4, 'band') * bell(s, .28, .26)
+    return cut(hills(sat(mix((norm(air(sat(norm(y, 1), 2.6), 500, 4), .9), 0, 1), (norm(run, .34), .03, 1), (norm(whip, .3), .04, 1)), 1.3), ((.17, .12, 1300), (.36, .07, 800)), .25, 1281 + i))
+@sound('hook_bite', 'hook_bite_2')
+def _(i):
+    """Forged claws go into masonry."""
+    r = R(1291 + i)
+    y = mix((sat(sine(260, 62, .3, .35) * dec(.3, .06), 3), 0, 1), (tv(r.n(.3), (6400, 420, .42)) * dec(.3, .045), 0, 1.9), (hp(r.n(.02), 2400) * dec(.02, .003, .0001), 0, 1.5), (iron(.9, 262 + 40 * i, .2, 1292 + i, .92), .004, .55),
+            (iron(.5, 690 + 60 * i, .09, 1295 + i, .95), .035, .4), (grains(r, .6, 36, 320, 2600, .008, at=lambda u: .05 + .5 * u ** 1.5), 0, .5))
+    return cut(norm(sat(norm(y, 1), 1.9), .9))
+@sound('winch')
+def _(i):
+    """The ratchet pulls the cable taut, and it sings."""
+    r = R(1301); y = np.zeros(1); at = 0
+    for k in range(9): y = put(y, mix((modes(.07, [(820 + 26 * k, .012, 1), (2140, .007, .8), (3900, .004, .5)]), 0, 1), (bp(r.n(.03), 900, 5200) * dec(.03, .005, .0002), 0, .8)), at, .5 + .06 * k); at += .042 + .006 * k
+    s = 1.1; ph = np.cumsum(np.interp(T(s), [0, .35, s], [74, 118, 121])) / SR; sing = sum(np.sin(TAU * ph * k * (1 + .0004 * k * k)) / k ** .7 for k in range(1, 18)) * np.interp(T(s), [0, .28, .4, .6, s], [0, .2, 1, .3, 0])
+    c = .5; creak = tv(sat(np.sin(TAU * np.cumsum(np.interp(T(c), [0, c], [130, 240]) * (1 + .12 * lp(r.n(c), 40) / .05)) / SR), 7), (700, 1900), 3, 'band') * bell(c, .6, .24)
+    return cut(norm(sat(mix((norm(y, .8), 0, 1), (norm(air(sing, 400, 5), .62), .1, 1), (norm(creak, .45), .12, 1)), 1.4), .8))
+@sound('reel')
+def _(i):
+    """The hook comes home with nothing and locks into its pipe."""
+    r = R(1311); s = .46; y = teeth(r, np.interp(T(s), [0, .15, s], [46, 92, 124]), 800, 2200, .14) * swell(s, .04, .05)
+    lock = mix((iron(.35, 420, .07, 1312, .9), 0, .6), (sine(240, 110, .08) * dec(.08, .02), 0, .8), (bp(r.n(.03), 900, 5200) * dec(.03, .005, .0002), 0, .9))
+    return cut(norm(mix((norm(y, .5), 0, 1), (norm(lock, .9), s - .02, 1)), .75))
+@sound('wire_step', 'wire_step_2', 'wire_step_3')
+def _(i):
+    """A boot on a taut cable: it creaks and hums a little."""
+    r = R(1321 + i); s = .16 + .02 * i; f = np.interp(T(s), [0, s * .6, s], [300 - 30 * i, 430 + 40 * i, 340]) * (1 + .08 * lp(r.n(s), 45) / .05)
+    cr = tv(sat(np.sin(TAU * np.cumsum(f) / SR), 6), (1100 + 150 * i, 1900), 4, 'band') * bell(s, .45, .25); ping = modes(.3, [(233 + 18 * i, .06, 1), (470 + 36 * i, .05, .8), (948, .03, .5), (1910, .016, .3)])
+    return cut(norm(mix((norm(cr, .6), .012, 1), (norm(ping, .5), 0, 1), (lp(r.n(.03), 2200) * dec(.03, .006), 0, .5)), .55))
+@sound('keg_bat', 'keg_bat_2')
+def _(i):
+    """A club against a full barrel: hollow, wooden, and off it goes."""
+    r = R(1331 + i); k = 1 + .09 * i; s = .4
+    y = mix((modes(.5, [(148 * k, .09, 1), (262 * k, .075, 1), (418 * k, .055, 1), (690 * k, .032, .8), (1240 * k, .018, .6)]), 0, 1), (sat(sine(420, 84, .2, .35) * dec(.2, .045), 3), 0, .9), (bp(r.n(.05), 900, 6500) * dec(.05, .007, .0002), 0, 1.5),
+            (iron(.4, 540, .06, 1332 + i, .9), .003, .2), (grains(r, .4, 22, 500, 3000, .006, at=lambda u: .05 + .33 * u), 0, .3))
+    off = tv(r.n(s), np.interp(T(s), [0, .14, s], [500, 2100, 600]), 1.8, 'band') * bell(s, .4, .22)
+    return cut(norm(mix((norm(sat(norm(y, 1), 2.2), .9), 0, 1), (norm(off, .32), .05, 1)), .9))
+
 LONG = {'fire_loop', 'rain_loop', 'wind_loop', 'waves_loop', 'lava_loop'}
 def write(name):
     f, i = BANK[name]; x = np.asarray(f(i), float); assert np.isfinite(x).all(), name
