@@ -35,7 +35,7 @@ namespace Krotoboom.Core
             for (int i = 0; i < 28; i++)
             {
                 float angle = i / 2 * 0.105f; if (i % 2 == 1) angle = (float)Math.PI - angle;
-                if (stand == stand && !(Reaches(m, angle, -3f) && Reaches(m, angle, 3f))) continue;     // it will not stand there to the pixel
+                if (!float.IsNaN(stand) && !(Reaches(m, angle, -3f) && Reaches(m, angle, 3f))) continue;     // it will not stand there to the pixel
                 if (!_w.KegPath(m, angle, World.FuseSeconds, null, _pile, out float x, out float y)) continue;
                 any = true; float dx = x - m.X, dy = y - m.Y - 22f;
                 if (y < _w.WaterY + 10f || dx * dx + dy * dy < (World.KegRadius + 22f) * (World.KegRadius + 22f)) continue;       // it sinks, or it comes back

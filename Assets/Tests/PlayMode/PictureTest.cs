@@ -916,6 +916,19 @@ namespace Krotoboom.Tests
                 for (int f = 0; f < 60; f++) { _gm.DebugZoom(150, look); if (f % 6 == 3) Shot($"store_iron{5 + f / 6}"); yield return null; }
                 _gm.HudCanvas.enabled = true;
             }
+            if (Want("wire"))
+            {   // a hook in the neighbour's mill, and over the cable to him
+                _gm.DebugMatch(Campaign.Days[0], false, 7); _gm.DebugDismissCurtain(); _gm.DebugFreezeTimer(); _gm.HudCanvas.enabled = false; _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f); yield return Wait(1f);
+                var w = _gm.SimWorld; w.Wind = 0; var m = _gm.ActiveMole; int n = 0;
+                if (GoodHook(w, m, false, out float a))
+                {
+                    _gm.DebugWeapon(WeaponType.Grapnel, false); yield return Wait(.6f); w.HookPath(m, a, null, out float hx, out float hy); _gm.DebugFire(WeaponType.Grapnel, a, 1);
+                    for (int f = 0; f < 240 && w.Lines.Count == 0; f++) { _gm.DebugZoom(210, new Vector3((m.X + hx) / 2, (m.Y + hy) / 2 + 20)); if (f % 5 == 4 && n < 8) Shot($"store_wire{n++}"); yield return null; }
+                    n = 8; yield return Wait(.8f); _gm.DebugWeather(WeatherKind.Clear); _gm.DebugDayTime(.3f);
+                    for (int f = 0; f < 900 && n < 24 && w.Lines.Count > 0; f++) { _gm.DebugWalk(w.Lines[0].Dir, .1f); _gm.DebugZoom(165, new Vector3(m.X + 50, m.Y + 45)); if (f % 26 == 25) Shot($"store_wire{n++}"); yield return null; }
+                }
+                _gm.HudCanvas.enabled = true;
+            }
             if (Want("salvo"))
                 foreach (var (day, hour, gun, n) in new[] { (3, .3f, WeaponType.Salvo, 0), (1, .3f, WeaponType.Flamethrower, 1), (7, .5f, WeaponType.MachineGun, 2), (10, .4f, WeaponType.Rocket, 3) })
                 {
