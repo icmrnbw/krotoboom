@@ -22,6 +22,7 @@ namespace Krotoboom.Game
                 _w = w; var back = Ui.Pic(parent, null, anchor, pos, new Vector2(w, h), Track).rectTransform;
                 _fill = Ui.Pic(back, null, new Vector2(0, .5f), Vector2.zero, new Vector2(0, h), Comic.Red, new Vector2(0, .5f)).rectTransform;
             }
+            public Color Color { set => _fill.GetComponent<Image>().color = value; }
             public void Set(int xp) => _fill.sizeDelta = new Vector2(_w * Ranks.Share(xp), _fill.sizeDelta.y);
         }
 
@@ -72,7 +73,7 @@ namespace Krotoboom.Game
             var rows = new List<(string what, string coins)>();
             foreach (var l in p.Lines) rows.Add((l.what, l.coins > 0 ? "+" + l.coins : ""));
             if (p.Gift != null) rows.Add(($"Новая шапка: {p.Gift.Name}", ""));
-            const float step = 44; float y = -136;
+            const float step = 42; float y = -136;
             for (int i = 0; i < _payWhat.Length; i++)
             {
                 bool on = i < rows.Count; _payWhat[i].enabled = _payCoins[i].enabled = on;
@@ -210,7 +211,7 @@ namespace Krotoboom.Game
                 var p = _plates[i]; string who = Gang.Heroes[i]; int xp = Gang.Xp(who), run = Gang.Run(who);
                 p.B.Plate.sprite = Comic.Get(i == _who ? "plate_red" : "plate_dim").Sprite;
                 p.Name.text = Gang.NameOf(who); p.Name.color = i == _who ? Comic.Yellow : Comic.Cream;
-                p.Rank.text = Ranks.Name(xp); p.Bar.Set(xp);
+                p.Rank.text = Ranks.Name(xp); p.Bar.Set(xp); p.Bar.Color = i == _who ? Comic.Yellow : Comic.Red;
                 p.Run.text = run > 1 ? $"цел {run} {Plural(run, "бой", "боя", "боёв")} подряд" : run == 1 ? "цел 1 бой" : xp > 0 ? "в прошлом бою погиб" : "ещё не воевал";
                 p.V.Wear(i == _who ? _look : Gang.HatOf(who));
             }

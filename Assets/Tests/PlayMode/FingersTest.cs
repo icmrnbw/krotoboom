@@ -173,6 +173,34 @@ namespace Krotoboom.Tests
             Assert.That(Words("Нажмите «Назад» ещё раз, чтобы выйти") != null, "the next one asks whether to leave");
         }
 
+        /// <summary>With a finger from the title to the page of the gang: a hat is bought, worn by another mole, a name is given, and Back leads home. Then somebody fights in it.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator AHatIsBoughtByFinger()
+        {
+            yield return Open();
+            Gang.Forget(); Gang.Set(650); _gm.DebugMenu(); yield return Frames(30);
+            // the topmost, and of those the leftmost
+            Text Words(string s)
+            {
+                Text best = null; float Rank(Text t) { var at = Of(t.rectTransform); return at.x - Mathf.Round(at.y) * 100; }
+                foreach (var t in Object.FindObjectsByType<Text>(FindObjectsSortMode.None)) if (t.text == s && (best == null || Rank(t) < Rank(best))) best = t;
+                return best;
+            }
+            IEnumerator Press(string s) { var t = Words(s); Assert.That(t != null, "there is a button " + s); yield return Tap(Of((RectTransform)t.transform.parent)); }
+
+            yield return Press("Банда"); Assert.That(_gm.MenuView.OnGang, "the page is open");
+            yield return Press("500"); Assert.That(Words("Дорожный конус") != null, "the first hat for 500 is tried on"); Assert.That(Gang.HatOf("nyuh"), Is.Null);
+            yield return Press("Купить: 500"); Assert.That(Gang.Coins, Is.EqualTo(150)); Assert.That(Gang.HatOf("nyuh"), Is.EqualTo("cone"));
+            yield return Press("200"); yield return Press("Не хватает 50"); Assert.That(Gang.Coins, Is.EqualTo(150), "nothing on credit"); Assert.That(Gang.HatOf("nyuh"), Is.EqualTo("cone"));
+            yield return Press("Бур"); yield return Press("есть"); Assert.That(Gang.HatOf("bur"), Is.Null, "its own is on, the other one only tried"); yield return Press("Надеть"); Assert.That(Gang.HatOf("bur"), Is.EqualTo("cone"));
+            yield return Press("Имя"); Assert.That(Gang.NameOf("bur"), Is.Not.EqualTo("Бур")); string name = Gang.NameOf("bur");
+            Back(true); yield return Frames(2); Back(false); yield return Frames(3); Assert.That(_gm.MenuView.OnMain, "Back leads to the title");
+
+            _gm.DebugMatch(Campaign.Days[1], true, 3); yield return Frames(5);
+            var m = _gm.SimWorld.Moles.Find(q => q.Hero == "bur"); Assert.That(m.Name, Is.EqualTo(name)); Assert.That(_gm.ViewOf(m).Who, Is.EqualTo("bur"), "still himself under another name");
+            Gang.Forget();
+        }
+
         /// <summary>
         /// For a weapon that strikes where the map is tapped the camera goes over to the enemies, on every place and for
         /// both teams, and then one tap on one of them is enough.
