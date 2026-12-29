@@ -565,7 +565,7 @@ namespace Krotoboom.Game
 
         // ---------------- whose turn ----------------
 
-        RectTransform _band; Image _face, _edgeA, _edgeB; Text _title, _name, _sky, _tap; Image _dim;
+        RectTransform _band; Portrait _face; Image _edgeA, _edgeB; Text _title, _name, _sky, _tap; Image _dim;
         void BuildCurtain()
         {
             var root = Ui.Fill(Root, "Turn");
@@ -573,7 +573,7 @@ namespace Krotoboom.Game
             _band = Ui.Pic(root, null, Ui.Mid, Vector2.zero, new Vector2(3400, 330), Comic.Ink).rectTransform;
             _band.localRotation = Quaternion.Euler(0, 0, 2.2f);
             _edgeA = Ui.Pic(_band, null, new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(3400, 12), Comic.Red); _edgeB = Ui.Pic(_band, null, new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(3400, 12), Comic.Red);
-            _face = Ui.Pic(_band, "face_nyuh", Ui.Mid, new Vector2(-430, 26), new Vector2(430, 330));
+            _face = new Portrait(_band, Ui.Mid, new Vector2(-430, 26), new Vector2(430, 330));
             _title = Ui.Label(_band, "", 96, Ui.Mid, new Vector2(170, 62), new Vector2(900, 120), Comic.Cream, TextAnchor.MiddleCenter, true);
             _name = Ui.Label(_band, "", 50, Ui.Mid, new Vector2(170, -30), new Vector2(900, 60), Comic.Yellow);
             _sky = Ui.Label(_band, "", 29, Ui.Mid, new Vector2(170, -92), new Vector2(900, 44), Comic.Bone);
@@ -586,7 +586,7 @@ namespace Krotoboom.Game
             Curtain.SetActive(true); _curtainT = 0;
             _dim.color = new Color(.05f, .04f, .045f, wait ? .5f : .22f);
             _edgeA.color = _edgeB.color = Comic.Team(team);
-            _title.text = title; _name.text = name; _sky.text = sky; _face.sprite = Comic.Get("face_" + who).Sprite;
+            _title.text = title; _name.text = name; _sky.text = sky; _face.Show(who);
             _tap.gameObject.SetActive(wait);
             TickCurtain(0);
         }
@@ -597,7 +597,7 @@ namespace Krotoboom.Game
             _curtainT += dt;
             float u = Mathf.Clamp01(_curtainT / .22f), k = 1 - (1 - u) * (1 - u) * (1 - u);
             _band.anchoredPosition = new Vector2(Mathf.Lerp(-2600, 0, k), 30);
-            _face.rectTransform.anchoredPosition = new Vector2(-430 - 500 * Mathf.Pow(1 - Mathf.Clamp01((_curtainT - .08f) / .28f), 3), 26);
+            _face.Root.anchoredPosition = new Vector2(-430 - 500 * Mathf.Pow(1 - Mathf.Clamp01((_curtainT - .08f) / .28f), 3), 26);
             _tap.color = Comic.A(Comic.Cream, .65f + .35f * Mathf.Sin(_curtainT * 5));
         }
 

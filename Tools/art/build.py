@@ -15,6 +15,7 @@ import bg
 import cast
 import fx
 import gear
+import hats
 import hook
 import iron
 import nuke
@@ -74,6 +75,7 @@ def jobs():
     for n in gear.PROPS:
         j.append(('cast', 'idle_' + n, 'idle', (n,)))
     j.append(('cast', 'grave', 'grave', ()))
+    j += [('cast', 'hat_' + n, 'hat', (n,)) for n in hats.ALL] + [('cast', f'face_{w}_bare', 'face', (w, True)) for w in hats.WEARERS]
     for t in (0, 1):
         for f in range(3):
             j.append(('world', f'{TEAM[t]}_flag{f}', 'flag', (t, f)))
@@ -134,6 +136,9 @@ def render(job):
         r = drawn(gear.PROPS[a[0]], (-50, -60, 60, 60), .75, 5)
     elif what == 'grave':
         r = drawn(cast.grave, (-50, -8, 50, 80), .75, 5)
+    elif what == 'hat':
+        im, p, _ = drawn(hats.ALL[a[0]], hats.BOX, .75, 5, seed=40 + list(hats.ALL).index(a[0]))
+        r = (im, (p[0] + hats.JOINT[0] * 5, p[1] + hats.JOINT[1] * 5), 5)
     elif what == 'scrap':
         r = drawn(iron.scrap, (-50, -8, 50, 60), .75, 5)
     elif what == 'prop':
@@ -225,7 +230,7 @@ def render(job):
     elif what == 'weapon':
         r = drawn(gear.ICONS[a[0]], (-60, -50, 84, 60), .75, 2.3, ppu=230)
     elif what == 'face':
-        im, p = cast.face(a[0], 2.6)
+        im, p = cast.face(a[0], 2.6, bare=len(a) > 1)
         r = (im, p, 260)
     elif what == 'nuke':
         # world pixels; the origin is the blast

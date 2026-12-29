@@ -86,6 +86,7 @@ namespace Krotoboom.Game
             if (data != null) { data.renderPostProcessing = false; data.renderShadows = false; }
             _cam.allowHDR = false;   // straight onto the screen: no picture in between, less work for a phone, cleaner colours
             _hud = new Hud();
+            Gang.Found();
             _menu = new Menu(_hud);
             _hud.BuildLoading();
             Sound.Create().Cam = _cam;
@@ -125,7 +126,9 @@ namespace Krotoboom.Game
             foreach (var s in _map.Spawns)
             {
                 int k = count[s.Team]++;
-                var m = _world.AddMole(s.Team, Names[s.Team][k], s.X, s.Y);
+                string who = k < 3 ? MoleView.WhoIs(Names[s.Team][k], s.Team, k) : null;
+                var m = _world.AddMole(s.Team, s.Team == 0 && who != null ? Gang.NameOf(who) : Names[s.Team][k], s.X, s.Y);
+                m.Hero = who;
                 if (today != null) m.Hp = today.Hp(s.Team, k);
             }
             today?.Arm(_world);
@@ -141,7 +144,7 @@ namespace Krotoboom.Game
             _team = today != null ? 0 : _rng.Next(2);
             _dayTune = lv != null ? lv.Music : _rng.Next(3) == 0 ? "carnival" : "battle";
             _winner = -1;
-            _turns[0] = _turns[1] = 0;
+            _turns[0] = _turns[1] = 0; _wrecked = _wreckMark = _drowned = 0; _beaten.Clear();
             _weaponOf[0] = _weaponOf[1] = _weapon = WeaponType.Rocket;
             _active = _world.Moles.Find(m => m.Team == _team);
             _covered = true;
@@ -283,6 +286,7 @@ namespace Krotoboom.Game
 
         void EndTurn()
         {
+            Tally();
             // Moles knocked to zero health become tombstones.
             foreach (var m in _world.Moles) if (m.Alive && m.Hp <= 0) Kill(m);
             Take(_weapon);
@@ -345,7 +349,7 @@ namespace Krotoboom.Game
 
         void GameOver()
         {
-            _phase = Phase.GameOver;
+            _phase = Phase.GameOver; Tally();
             bool a = Beaten(0), b = Beaten(1);
             _winner = a == b ? -1 : a ? 1 : 0;
             _hud.WeaponMenuGo.SetActive(false);
@@ -367,8 +371,41 @@ namespace Krotoboom.Game
             _menu.ShowResult(BuildResult());
         }
 
+        // ---------------- what the gang is paid for ----------------
+
+        int _wrecked, _wreckMark, _drowned;
+        readonly Dictionary<Mole, int> _beaten = new Dictionary<Mole, int>();
+
+        /// <summary>At the end of a turn: what broke while the reds had theirs is their work.</summary>
+        void Tally() { if (_team == 0) _wrecked += _world.Wrecked - _wreckMark; _wreckMark = _world.Wrecked; }
+
+        /// <summary>Somebody is gone. In a turn of the reds it goes down to whoever had it.</summary>
+        void Fallen(Mole m)
+        {
+            if (m.Team == 0 || m.Iron || _team != 0 || _active == null || _active.Team != 0) return;
+            _beaten.TryGetValue(_active, out int n); _beaten[_active] = n + 1;
+            if (m.Drowned && !_map.Lava && !_map.Sky && !_map.Space) _drowned++;
+        }
+
+        Payday PayGang(MatchResult r, bool repeat)
+        {
+            if (_setup.Demo) return null;
+            var team = new Dictionary<string, (bool, int)>();
+            int alive = 0, stars = 0;
+            foreach (var m in _world.Moles)
+            {
+                if (m.Team != 0 || m.Hero == null || m.Iron) continue;
+                if (m.Alive) alive++;
+                _beaten.TryGetValue(m, out int n); team[m.Hero] = (m.Alive, n);
+            }
+            for (int i = 0; i < 3; i++) if (r.Star[i]) stars |= 1 << i;
+            return Gang.Settle(new FightFacts { VsBot = _setup.VsBot, Won = _winner == 0, Repeat = repeat, Turns = _turns[0], Wrecked = _wrecked, Alive = alive }, Today, stars, team, _drowned);
+        }
+
         MatchResult BuildResult()
         {
+            bool repeat = Today != null && Progress.Won(Today.Day);
+            Gang.Found();       // before the first stars are kept
             var r = new MatchResult { Winner = _winner, VsBot = _setup.VsBot, Level = Today, Place = Level, Turns = Today != null ? _turns[0] : Mathf.Max(_turns[0], _turns[1]) };
             int lost = 0;
             foreach (var m in _world.Moles) if (m.Team == 0 && !m.Alive && !m.Iron) lost++;     // a cyborg is not one of the family
@@ -381,6 +418,7 @@ namespace Krotoboom.Game
                 r.First = _winner == 0 && !Progress.Won(Level.Day);
                 r.Best = Progress.Save(Level.Day, r.Star);
             }
+            r.Pay = PayGang(r, repeat);
             return r;
         }
 

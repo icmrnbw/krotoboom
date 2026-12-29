@@ -14,6 +14,7 @@ All pictures of the game are drawn by these scripts (numpy + OpenCV + Pillow + f
 - `bg.py`    ruined city, front line, airship
 - `tiles.py` material sheets for blocks and ground; the game adds edge light, halftone and outline itself
 - `cast.py`  the six moles with their faces, limbs and idle props, cut into parts for the skeleton of the game
+- `hats.py`  hats from the shop of the gang: one drawing for all three heroes, hung on the joint of the head; how each head shifts them is in `Core/Gang.cs` (`Hats.Fit`)
 - `ui.py`    plates, icons, stars and the title lettering
 - `panels.py` cuts the pictures of the campaign page out of screenshots of the game (PictureTest, scene `postcards`)
 - `icon.py`  the icon of the game (background, foreground and one-colour layers, a square for the store) and the splash picture, into `Assets/Icon`

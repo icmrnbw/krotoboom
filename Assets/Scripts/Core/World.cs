@@ -7,6 +7,8 @@ namespace Krotoboom.Core
     {
         public int Id, Team;
         public string Name;
+        /// <summary>Which of the characters it is, whatever it is called; null = by its place in the team.</summary>
+        public string Hero;
         public float X, Y;          // feet centre
         public float VX, VY;
         public int Hp = 100;

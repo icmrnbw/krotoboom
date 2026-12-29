@@ -22,7 +22,10 @@ namespace Krotoboom.Game
         readonly SpriteMesh _mesh;
         readonly Spr[] _spr = new Spr[(int)Slot.Count];
         readonly string[] _name = new string[(int)Slot.Count];
-        readonly Spr _grave, _hat;
+        readonly Spr _grave;
+        Spr _hat; string _worn; (float x, float y, float k) _fit;
+        /// <summary>Bigger than life on the page of the gang.</summary>
+        public float Zoom = 1;
         M2 _m;
         float _flip, _foot0, _foot1, _y = float.NaN, _hurt = 9;
         /// <summary>Seconds since death, or less than zero while alive.</summary>
@@ -33,7 +36,7 @@ namespace Krotoboom.Game
         public Color? Ghost;
         float _hatX, _hatY, _hatA;
 
-        public float Unit => Scale * Rig.B.Size;
+        public float Unit => Scale * Rig.B.Size * Zoom;
         public SpriteMesh Mesh => _mesh;
 
         /// <summary>Which of the six characters bears this name.</summary>
@@ -43,17 +46,28 @@ namespace Krotoboom.Game
             _ => MoleRig.Names[team * 3 + index % 3],
         };
 
+        static void Load()
+        {
+            if (_bodies != null) return;
+            string t = Resources.Load<TextAsset>("Comic/cast").text;
+            _bodies = MoleBody.Load(t); _gear = Gear.Parse(t);
+        }
+        public static MoleBody Body(string who) { Load(); return _bodies[who]; }
+
+        /// <summary>Puts on a hat from the shop; null = its own.</summary>
+        public void Wear(string hat)
+        {
+            _worn = hat; _fit = Hats.Fit(Who); _name[(int)Slot.Hat] = null;
+            _hat = Comic.Get(hat != null ? "hat_" + hat : Who + "_hat");
+        }
+
         public MoleView(string who, Transform parent, int order, int seed, int facing)
         {
-            if (_bodies == null)
-            {
-                string t = Resources.Load<TextAsset>("Comic/cast").text;
-                _bodies = MoleBody.Load(t); _gear = Gear.Parse(t);
-            }
+            Load();
             Who = who;
             Rig = new MoleRig(_bodies[who], _gear, seed);
             _mesh = new SpriteMesh(who, parent, Comic.Mat("cast"), order);
-            _grave = Comic.Get(Rig.IsIron ? "scrap" : "grave"); _hat = Comic.Get(who + "_hat");
+            _grave = Comic.Get(Rig.IsIron ? "scrap" : "grave"); Wear(Gang.HatOf(who));
             _flip = facing;
         }
 
@@ -163,9 +177,13 @@ namespace Krotoboom.Game
                 var strip = Rig.Strips[s];
                 if (!Coming(s, out var way, out float spin)) continue;
                 bool far = s is (int)Slot.ArmF or (int)Slot.HandF or (int)Slot.HandFBack or (int)Slot.LegF or (int)Slot.BootF;
+                if (_worn != null && Who == "nyuh" && (s == (int)Slot.Ribbon || s == (int)Slot.Ribbon2)) continue;       // the ends of the rag he has taken off
                 if (strip.On) _mesh.Strip(Pic(s, strip.Sprite), strip.P, strip.N, strip.Width, _m * way, far ? c1 : c0);
                 ref var p = ref Rig.Parts[s];
-                if (p.On) _mesh.Add(Pic(s, p.Sprite), _m * way * M2.At(p.X, p.Y, p.R + spin, p.SX, p.SY), far ? c1 : c0);
+                if (!p.On) continue;
+                var at = _m * way * M2.At(p.X, p.Y, p.R + spin, p.SX, p.SY);
+                if (s == (int)Slot.Hat && _worn != null) at = at * M2.At(_fit.x, _fit.y, 0, _fit.k, _fit.k);
+                _mesh.Add(Pic(s, p.Sprite), at, far ? c1 : c0);
             }
             _mesh.Flush();
         }
@@ -174,7 +192,7 @@ namespace Krotoboom.Game
         {
             if (ReferenceEquals(_name[slot], name)) return _spr[slot];
             _name[slot] = name;
-            string full = slot == (int)Slot.Weapon ? "arm_" + name : slot == (int)Slot.Load || name.StartsWith("idle_", StringComparison.Ordinal) ? name
+            string full = slot == (int)Slot.Hat && _worn != null ? "hat_" + _worn : slot == (int)Slot.Weapon ? "arm_" + name : slot == (int)Slot.Load || name.StartsWith("idle_", StringComparison.Ordinal) ? name
                 : (Rig.IsIron && name is not ("hat" or "torso" or "armN") ? "iron" : Who) + "_" + name;     // a cyborg shows his team only here and there
             return _spr[slot] = Comic.Get(full);
         }

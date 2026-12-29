@@ -50,7 +50,7 @@ namespace Krotoboom.Game
             DayTargets(_dayClock, out _night, out _dusk);
             var count = new int[2];
             foreach (var m in _world.Moles)
-                _views[m] = new MoleView(MoleView.WhoIs(m.Name, m.Team, count[m.Team]++), _root, Order.Moles + m.Id % 7, _setup.Seed + m.Id * 7, m.Facing);
+                _views[m] = new MoleView(m.Hero ?? MoleView.WhoIs(m.Name, m.Team, count[m.Team]++), _root, Order.Moles + m.Id % 7, _setup.Seed + m.Id * 7, m.Facing);
             _menu.Stage = new Stage(_root);
             _menu.Stage.Show(false);
         }
@@ -129,7 +129,7 @@ namespace Krotoboom.Game
             {
                 if (v.Dead < 0)
                 {
-                    v.Die();
+                    v.Die(); Fallen(m);
                     if (m.Drowned) { Say(SunkWords(m), 3.4f); Seen(m.X, _world.WaterLevel + 46); if (_phase == Phase.Settle) _followUser = false; } // nobody is lost unseen
                 }
                 v.UpdateDead(dt, m.X, m.Y, m.Drowned, _world.WaterLevel, _map.Sky);

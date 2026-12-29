@@ -272,7 +272,7 @@ namespace Krotoboom.Game
         {
             var act = MenuAct.None;
             foreach (var p in _ptrs) if (p.Began) { act = _menu.Tap(p.Pos); break; }
-            if (back && !_menu.Back()) act = _menu.OnDays || _menu.OnResult ? MenuAct.Home : MenuAct.Quit;
+            if (back && !_menu.Back()) act = _menu.OnDays || _menu.OnResult || _menu.OnGang ? MenuAct.Home : MenuAct.Quit;
             if (act == MenuAct.None) return;
             Sound.Ui("click");
             int seed = System.Environment.TickCount;
@@ -286,6 +286,7 @@ namespace Krotoboom.Game
                 case MenuAct.Place: Open(new MatchSetup { VsBot = _menu.FreeBot, Free = true, Nerve = Settings.BotNerve, Seed = seed, Level = _menu.Picked }, false); break;
                 case MenuAct.Play: Open(new MatchSetup { VsBot = true, Seed = seed, Level = _menu.Picked }, false); break;
                 case MenuAct.Again: Open(new MatchSetup { VsBot = _setup.VsBot, Free = _setup.Free, Nerve = _setup.Nerve, Seed = seed, Level = Level }, false); break;
+                case MenuAct.Gang: _menu.ShowGang(); break;
                 case MenuAct.Quit: Leave(); break;
                 case MenuAct.Next: _menu.ShowNext(Level.Day + 1); break;
                 case MenuAct.Home: if (_phase == Phase.Menu) _menu.ShowMain(); else Open(new MatchSetup { VsBot = true, Seed = seed }, true); break;

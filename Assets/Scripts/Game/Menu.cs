@@ -17,6 +17,8 @@ namespace Krotoboom.Game
         /// <summary>Where it was fought, null = the towers.</summary>
         public LevelDef Place;
         public readonly bool[] Star = new bool[3];
+        /// <summary>What the gang has got for it, null = nobody is paid.</summary>
+        public Payday Pay;
     }
 
     /// <summary>Stars earned in the campaign, kept between launches. Every star is a goal of its own and stays once it is won.</summary>
@@ -193,14 +195,14 @@ namespace Krotoboom.Game
         }
     }
 
-    public enum MenuAct { None, Campaign, VsBot, HotSeat, Settings, Home, Play, Again, Next, Levels, Place, Quit }
+    public enum MenuAct { None, Campaign, VsBot, HotSeat, Settings, Home, Play, Again, Next, Levels, Place, Quit, Gang }
 
     /// <summary>The screens around the match: title, the days of the campaign, the card of a day and the results.</summary>
-    public sealed class Menu
+    public sealed partial class Menu
     {
         readonly Hud _hud;
         readonly RectTransform _main, _days, _card, _result;
-        Btn _campaign, _bot, _hot, _settings, _daysBack, _cardGo, _cardBack, _again, _next, _home;
+        Text _purse; Btn _band, _campaign, _bot, _hot, _settings, _daysBack, _cardGo, _cardBack, _again, _next, _home;
         public Stage Stage;
         /// <summary>The day whose card is open or the place chosen for a free match.</summary>
         public LevelDef Picked;
@@ -210,15 +212,15 @@ namespace Krotoboom.Game
         {
             _hud = hud;
             _main = Ui.Fill(hud.Menus, "Main"); _days = Ui.Fill(hud.Menus, "Days"); _card = Ui.Fill(hud.Menus, "Day card"); _result = Ui.Fill(hud.Menus, "Result");
-            BuildMain(); BuildDays(); BuildCard(); BuildResult(); BuildToast();
+            BuildMain(); BuildDays(); BuildCard(); BuildResult(); BuildPay(); BuildGang(); BuildToast();
             Hide();
         }
 
-        public bool Open => _main.gameObject.activeSelf || _days.gameObject.activeSelf || _result.gameObject.activeSelf;
+        public bool Open => _main.gameObject.activeSelf || _days.gameObject.activeSelf || _result.gameObject.activeSelf || OnGang;
 
         public void Hide()
         {
-            _main.gameObject.SetActive(false); _days.gameObject.SetActive(false); _card.gameObject.SetActive(false); _result.gameObject.SetActive(false);
+            _main.gameObject.SetActive(false); _days.gameObject.SetActive(false); _card.gameObject.SetActive(false); _result.gameObject.SetActive(false); _gang.gameObject.SetActive(false);
             Stage?.Show(false);
         }
 
@@ -233,6 +235,9 @@ namespace Krotoboom.Game
             _total = Ui.Label(_campaign.Rt, "", 27, new Vector2(.5f, 0), new Vector2(0, 34), new Vector2(500, 40), Comic.Yellow);
             _bot = Ui.Button(_main, Ui.Mid, new Vector2(-146, -152), new Vector2(268, 112), "Против бота", 34);
             _hot = Ui.Button(_main, Ui.Mid, new Vector2(146, -152), new Vector2(268, 112), "Вдвоём", 34);
+            _band = Ui.Button(_main, Ui.Mid, new Vector2(0, -274), new Vector2(560, 112), "Банда", 40); _band.Label.rectTransform.anchoredPosition = new Vector2(-120, 0);
+            Ui.Pic(_band.Rt, "ic_coin", Ui.Mid, new Vector2(56, 0), new Vector2(54, 54));
+            _purse = Ui.Label(_band.Rt, "", 38, Ui.Mid, new Vector2(94, 1), new Vector2(180, 60), Comic.Yellow, TextAnchor.MiddleLeft, pivot: new Vector2(0, .5f));
             _settings = Ui.Button(_main, new Vector2(1, 1), new Vector2(-92, -86), new Vector2(112, 104), icon: "ic_cog", iconSize: .6f);
         }
 
@@ -241,7 +246,10 @@ namespace Krotoboom.Game
             Hide(); _t = 0;
             _main.gameObject.SetActive(true);
             _total.text = $"звёзд: {Progress.Total} из {Campaign.Days.Length * 3}";
+            _purse.text = Coins(Gang.Coins);
             Gather();
+            int old = Gang.OldWages();
+            if (old > 0) Toast($"За прежние звёзды банде выдали монеты: {old}", 6);
         }
 
         float _wide;    // the width of the screen everything has been laid out for: it changes when a phone is unfolded
@@ -253,7 +261,7 @@ namespace Krotoboom.Game
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = 0; Stage.Show(true);
             Stage.Add("bur", -w + d * 1.75f, 84, 1); Stage.Add("kopusha", -w + d * .72f, 78, 1); Stage.Add("nyuh", -w + d * 2.75f, 74, 1);
             Stage.Add("hvost", w - d * 1.75f, 84, -1); Stage.Add("yamka", w - d * .72f, 78, -1); Stage.Add("lopuh", w - d * 2.75f, 74, -1);
-            Stage.Chat = new[] { new Rect(-290, -216, 580, 300), new Rect(-505, _hud.Root.rect.height * .5f - 425, 1010, 400) };      // the buttons and the title
+            Stage.Chat = new[] { new Rect(-290, -340, 580, 424), new Rect(-505, _hud.Root.rect.height * .5f - 425, 1010, 400) };      // the buttons and the title
         }
 
         // ---------------- the days: a page of a comic ----------------
@@ -516,6 +524,7 @@ namespace Krotoboom.Game
             float x0 = redo ? -300 : -350, wide = redo ? 460 : 350;
             _home.Rt.anchoredPosition = new Vector2(x0, 104); _list.Rt.anchoredPosition = new Vector2(x0 + 166, 104);
             _next.Rt.sizeDelta = new Vector2(wide, 132); _next.Rt.anchoredPosition = new Vector2(x0 + (redo ? 166 : 332) + 91 + wide * .5f, 104);
+            ShowPay(r.Pay, level);
             Winners();
             if (won || two) Stage.Confetti(last ? 260 : 170);
         }
@@ -524,12 +533,15 @@ namespace Krotoboom.Game
         void Winners()
         {
             var r = _res; _wide = _hud.Root.rect.width; float w = _wide * .5f, x = Mathf.Min(w - 170, 500 + (w - 500) * .46f);
+            bool pay = r.Pay != null, tight = pay && w < 1150;       // on a short screen the pay-sheet takes the place of the dancers on the right
+            if (pay) { x = (w + PayHalf) * .5f; LayPay(tight ? w - 24 - PayHalf : 0); if (tight) x = w - (w * 2 - 24 - PayHalf * 2) * .5f; }
             Stage.Clear(); Stage.Strip = 96; Stage.Dim = .5f; Stage.Show(true);
             if (r.Winner >= 0)
                 for (int i = 0; i < 3; i++)
                 {
                     bool left = i % 2 == 0;
-                    if (w < 1050 && i == 2) break;
+                    if (w < (pay ? 1420 : 1050) && i == 2) break;
+                    if (tight && !left) continue;
                     Stage.Add(MoleRig.Names[r.Winner * 3 + i], (left ? -1 : 1) * (i == 2 ? x + 175 : x), 78 + (i == 2 ? 26 : 0), left ? 1 : -1, true);
                 }
         }
@@ -556,8 +568,10 @@ namespace Krotoboom.Game
                     if (c.B.Tap(p)) { if (Progress.Open(c.Level.Day)) { ShowCard(c.Level); Sound.Ui("pop"); } else Sound.Ui("deny"); break; }
                 return MenuAct.None;
             }
+            if (OnGang) return TapGang(p);
             if (_result.gameObject.activeSelf)
             {
+                if (_payGang.Tap(p)) return MenuAct.Gang;
                 if (_home.Tap(p)) return MenuAct.Home;
                 if (_again.Tap(p)) return MenuAct.Again;
                 if (_list.Tap(p)) return MenuAct.Levels;
@@ -569,6 +583,7 @@ namespace Krotoboom.Game
                 if (_campaign.Tap(p)) return MenuAct.Campaign;
                 if (_bot.Tap(p)) return MenuAct.VsBot;
                 if (_hot.Tap(p)) return MenuAct.HotSeat;
+                if (_band.Tap(p)) return MenuAct.Gang;
                 if (_settings.Tap(p)) return MenuAct.Settings;
             }
             return MenuAct.None;
@@ -606,7 +621,7 @@ namespace Krotoboom.Game
         {
             float un = Mathf.Min(Time.unscaledDeltaTime, .1f);   // a long frame (loading, coming back to the game) swallows nothing
             _t += un;
-            if (Open && Mathf.Abs(_hud.Root.rect.width - _wide) > 2) { if (OnMain) Gather(); else if (OnDays) Lay(); else if (OnResult) Winners(); }
+            if (Open && Mathf.Abs(_hud.Root.rect.width - _wide) > 2) { if (OnMain) Gather(); else if (OnDays) Lay(); else if (OnResult) Winners(); else if (OnGang) LayGang(); }
             if (_toastT > 0 && (_toastT -= un) <= 0) _toast.gameObject.SetActive(false);
             Stage?.Update(Mathf.Min(un, .05f), cam, Mathf.Max(1080, _hud.Root.rect.height));
             if (_main.gameObject.activeSelf)
@@ -616,8 +631,10 @@ namespace Krotoboom.Game
             }
             if (_card.gameObject.activeSelf) TickCard(un);
             else if (_days.gameObject.activeSelf) TickDays(un);
+            if (OnGang) TickGang(un);
             if (_result.gameObject.activeSelf)
             {
+                TickPay();
                 float s = Bounce(_t); _resBox.localScale = new Vector3(s, s, 1);
                 if (_res.Level != null)
                     for (int i = 0; i < 3; i++)

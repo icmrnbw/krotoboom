@@ -198,6 +198,16 @@ def cross(cv):
     cv.part(P((-32, 22), (-22, 32), (0, 10), (22, 32), (32, 22), (10, 0), (32, -22), (22, -32), (0, -10), (-22, -32), (-32, -22), (-10, 0)), '#d2342a', 5, tex=.7, ow=3.4, bias=.15)
 
 
+def coin(cv):
+    """What the gang is paid in: a mole's paw on it."""
+    cv.part(EL(0, 0, 40, 41), '#f2b632', 12, tex=.8, ow=4.4, bias=.1)
+    cv.flat([LN(3, *[(30 * math.cos(t), 31 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40)])], '#a8691a', .9)
+    cv.flat(EL(0, -8, 13, 11), '#7d4a12')
+    for x, y, q in ((-15, 6, 20), (-5.4, 13, 7), (5.4, 13, -7), (15, 6, -20)):
+        cv.flat(EL(x, y, 3.6, 7, q), '#7d4a12')
+    cv.flat(LN(3.4, (-27, 12), (-20, 24), (-10, 30)), '#fff0b8', .95)
+
+
 def dice(cv):
     c, q = math.cos(.26), math.sin(.26)
     R_ = lambda x, y: (x * c - y * q, x * q + y * c)
@@ -221,7 +231,7 @@ def hand(cv):
 
 
 ICONS = dict(star1=star, star0=lambda c: star(c, False), lock=lock, again=again, home=home, grid=grid, tick=tick, cross=cross, left=lambda c: tri(c, -1), right=tri, up=up, pause=pause, skip=skip, cog=cog, wind=wind,
-             clear=w_clear, night=w_night, dead=w_dead, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, info=info, hand=hand)
+             clear=w_clear, night=w_night, dead=w_dead, windy=w_windy, rain=w_rain, storm=lambda c: w_rain(c, True), snow=w_snow, fog=w_fog, dice=dice, coin=coin, info=info, hand=hand)
 
 
 def logo():

@@ -40,6 +40,8 @@ namespace Krotoboom.Game
         public WeaponType Weapon => _weapon;
         public void DebugNewMatch(bool vsBot) => DebugMatch(null, vsBot, System.Environment.TickCount);
         public void DebugMenu() => NewMatch(new MatchSetup { VsBot = true, Seed = 5 }, true);
+        /// <summary>The fight is over now, and the paymaster comes as he would.</summary>
+        public void DebugFinish(int winner, int turns) { _turns[0] = _turns[1] = turns; foreach (var m in _world.Moles) if (m.Team != winner) m.Hp = 0; }
         public void DebugDismissCurtain()
         {
             if (_phase == Phase.Menu) { _setup.VsBot = false; _menu.Hide(); BeginTurn(); JumpCamera(); }
