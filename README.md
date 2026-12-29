@@ -5,6 +5,7 @@
 - Движок: Unity 6000.3.30f1 (Unity 6.3 LTS), 2D URP, IL2CPP, Burst
 - Платформа: Android 8.0 и новее, ARM64, альбомная ориентация, пакет `com.krotoboom.game`
 - Режимы: кампания из 16 дней, свободный бой на любой из 16 местностей против компьютера или вдвоём на одном телефоне
+- Банда игрока: монеты за бои, звания, имена и шапки трёх красных кротов; всё лежит только на телефоне, шапки меняют только вид (`Core/Gang.cs`, `Game/Gang.cs`, `Game/Menu.Gang.cs`)
 - Интернет не нужен, данные не собираются
 
 ## Где что лежит
@@ -35,7 +36,7 @@
     unity test . --mode PlayMode --filter Krotoboom.Tests.PaceTests        # на слабом телефоне картинка становится чуть проще, на сильном остаётся полной
 
 - `KROTO_DAYS=1+2+3` и фильтр `Krotoboom.Tests.CampaignTest`: компьютер проходит эти дни за обе команды в настоящей игре, от заставки до итогов; в отчёте скорость по частям кадра; `KROTO_CRATE=1` присылает в первом же раунде ящик с киборгом.
-- `KROTO_SHOTS=<папка> KROTO_SCENES=<сцены>` и фильтр `Krotoboom.Tests.PictureTest`: снимки экранов. Сцены через запятую: `menu, start, aim, boom, sky, weapons, ui, days, page, shapes, new, late, night, bye, strike, edges, wet, high, nuke, iron, talk, hook, paws, bat, posters, numbers, postcards, store`; у многих есть уточнение после двоеточия, например `wet:oil5+oil11` или `shapes:1920x1440`; для сцены `store` размер задаёт `KROTO_SIZE` (например, `1920x1440`), картинки для магазина доделывает `Tools/art/store.py`, картинки дней `Tools/art/panels.py`.
+- `KROTO_SHOTS=<папка> KROTO_SCENES=<сцены>` и фильтр `Krotoboom.Tests.PictureTest`: снимки экранов. Сцены через запятую: `menu, start, aim, boom, sky, weapons, ui, days, page, shapes, new, late, night, bye, strike, edges, wet, high, nuke, iron, talk, hook, paws, bat, posters, numbers, postcards, store, gang`; у многих есть уточнение после двоеточия, например `wet:oil5+oil11` или `shapes:1920x1440`; для сцены `store` размер задаёт `KROTO_SIZE` (например, `1920x1440`), картинки для магазина доделывает `Tools/art/store.py`, картинки дней `Tools/art/panels.py`.
 - Сцена `nuke:f<день>` пишет фильм о взрыве самой большой бомбы, а `Tools/art/flashes.py` проверяет, что в нём не больше трёх вспышек в секунду: так безопасно для людей со светочувствительной эпилепсией.
 - `KROTO_FIGHTS=<боёв>` (ещё `KROTO_WHO`, `KROTO_FROM`, `KROTO_CRATE`) и фильтр `DaysTests.HowHardADayIs`: насколько труден каждый день для новичка и для опытного игрока, и что меняет ящик с киборгом.
 - `KROTO_FIRST=<попыток>` (ещё `KROTO_NERVE` от 0 до 2) и фильтр `DaysTests.WhatItsFirstTurnCosts`: сколько здоровья отнимает первый ход компьютера в свободном бою.

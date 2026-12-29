@@ -350,10 +350,13 @@ namespace Krotoboom.Core
             if (b.Hp <= 0) BreakBlock(b);
         }
 
+        /// <summary>How many blocks have been broken since the start.</summary>
+        public int Wrecked;
+
         public void BreakBlock(Block b)
         {
             if (b.Broken) return;
-            b.Broken = true; b.Burning = false;
+            b.Broken = true; b.Burning = false; if (!b.IsFoam) Wrecked++;
             if (b.Rope != null && !b.Rope.Cut) Part(b);
             Breaks.Add(new BreakEvent { X = b.X, Y = b.Y, Mat = b.Mat, Size = b.Area, Pic = b.Pic });
             _physics?.Remove(b);

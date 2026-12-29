@@ -971,7 +971,7 @@ def grave(cv):
         cv.part(EL(x, y, a, b), c, 1, ow=.8, clip=True)
 
 
-def face(who, density, box=(-46, 38, 62, 112), item=None):
+def face(who, density, box=(-46, 38, 62, 112), item=None, bare=False):
     """The head with everything on it as one picture with alpha: (rgba, pivot in the middle)."""
     import build
     from comp import Comp
@@ -995,6 +995,8 @@ def face(who, density, box=(-46, 38, 62, 112), item=None):
     if 'patch' in q:
         todo.append(('patch', *g['patch'], 1))
     todo += [('brow', *g.get('brow', (12, 82)), 1), ('hat', *g['hat'], 1)]
+    if bare:
+        todo.pop()          # the game puts a hat from the shop on it
     if who == 'lopuh':
         todo.append(('hang', *g['hang'], 1))
     todo.append(('collar', 0, 18, 1))

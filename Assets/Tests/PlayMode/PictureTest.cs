@@ -50,6 +50,7 @@ namespace Krotoboom.Tests
                     case "sky": yield return Sky(); break;
                     case "weapons": yield return Guns(parts.Length > 1 ? parts[1] : ""); break;
                     case "ui": yield return Panels(); break;
+                    case "gang": yield return Crew(parts.Length > 1 ? parts[1] : ""); break;
                     case "perf": yield return Perf(); break;
                     case "days": yield return Days(parts.Length > 1 ? parts[1] : ""); break;
                     case "page": yield return Page(); break;
@@ -160,6 +161,38 @@ namespace Krotoboom.Tests
             _gm.DebugDismissCurtain();
             _gm.DebugDayTime(.2f); _gm.DebugWeather(WeatherKind.Clear); _gm.SimWorld.Wind = 3;
             yield return Wait(.6f);
+        }
+
+        /// <summary>The gang: title, page, hats on all three in a fight, the portrait, the pay-sheet. gang[:1920x1080+2400x1080]</summary>
+        IEnumerator Crew(string only)
+        {
+            var was = _rt; var kept = new Dictionary<int, int>(); foreach (var l in Campaign.Days) kept[l.Day] = Progress.Mask(l.Day);
+            foreach (var q in (only == "" ? "2400x1080" : only).Split('+'))
+            {
+                var wh = q.Split('x'); string n = $"gang{wh[0]}_"; _rt = new RenderTexture(int.Parse(wh[0]), int.Parse(wh[1]), 24); _gm.Cam.targetTexture = _rt; var menu = _gm.MenuView;
+                Gang.Forget(); Gang.Set(1240, 6); Gang.Set("nyuh", 0, 0); Gang.Set("kopusha", 240, 7); Gang.Set("bur", 60, 0); foreach (var h in new[] { "lamp", "crown", "bucket" }) Gang.Give(h);
+                Gang.Rename("bur", "Кувалда");
+                _gm.DebugMenu(); yield return Real(1f); Shot(n + "menu");
+                menu.ShowGang(); yield return Real(1f); Shot(n + "page0");
+                Gang.Wear("kopusha", "crown"); Gang.Wear("nyuh", "lamp"); Gang.Wear("bur", "bucket");
+                foreach (var h in new[] { "crown", "tophat", "jester", "fish" }) { menu.DebugLook(1, h); yield return Real(.6f); Shot(n + "try_" + h); }
+                menu.DebugLook(0, "nest"); yield return Real(.6f); Shot(n + "nyuh"); menu.DebugLook(2, null); yield return Real(.6f); Shot(n + "bur");
+                _gm.DebugMatch(Campaign.Days[0], true, 3); yield return Real(.3f); _gm.DebugEndIntro(); yield return Real(.9f); Shot(n + "turn");
+                _gm.DebugDismissCurtain(); yield return Real(.6f); Shot(n + "fight");
+                foreach (var m in _gm.SimWorld.Moles) if (m.Team == 0) { _gm.DebugZoom(80, new Vector3(m.X, m.Y + 50)); yield return Real(.3f); Shot(n + "near" + m.Hero); }
+                foreach (var l in Campaign.Days) Progress.Forget(l.Day);
+                _gm.DebugFinish(0, 5); _gm.DebugSkip();
+                for (float end = Time.unscaledTime + 40; Time.unscaledTime < end && !_gm.ResultShown;) yield return null;
+                Assert.That(_gm.ResultShown, "the results have come"); yield return Real(1f); Shot(n + "pay0"); yield return Real(2.6f); Shot(n + "pay1");
+                var full = new FightFacts { VsBot = true, Won = true, Turns = 7, Wrecked = 73, Alive = 3 }; var all = new Dictionary<string, (bool, int)> { ["nyuh"] = (true, 2), ["kopusha"] = (true, 0), ["bur"] = (true, 1) };
+                Gang.Forget(); Gang.Set(900, 9); Gang.Set("kopusha", 170, 3); Gang.Give("crown"); Gang.Wear("kopusha", "crown");
+                var r = new MatchResult { Winner = 0, VsBot = true, Level = Campaign.Days[6], Turns = 7, Pay = Gang.Settle(full, Campaign.Days[6], 7, all, 2) }; r.Star[0] = r.Star[1] = r.Star[2] = true;
+                _gm.DebugResult(r); yield return Real(3.6f); Shot(n + "pay_full");
+                _gm.DebugResult(new MatchResult { Winner = 1, VsBot = true, Turns = 7, Place = Campaign.Days[4], Pay = Gang.Settle(new FightFacts { VsBot = true, Turns = 7, Wrecked = 12 }, null, 0, all, 0) }); yield return Real(3f); Shot(n + "pay_lost");
+                _gm.DebugResult(new MatchResult { Winner = 1, Turns = 7, Place = Campaign.Days[4], Pay = Gang.Settle(new FightFacts { Turns = 7 }, null, 0, all, 0) }); yield return Real(3f); Shot(n + "pay_two");
+            }
+            Gang.Forget(); foreach (var k in kept) Progress.Set(k.Key, k.Value);
+            _rt = was; _gm.Cam.targetTexture = _rt; _gm.DebugMenu(); yield return null;
         }
 
         /// <summary>The title screen; menu:1920x1440 = on a screen of that size.</summary>
